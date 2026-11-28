@@ -9,6 +9,7 @@ const { createLicensing, PRODUCT_CODE, TRIAL_MS } = require('../electron/licensi
 function fixture(fetchImpl) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'sifer-license-test-'));
   let currentTime = Date.now();
+  let licenseExpiry = null;
   const calls = [];
   const keyPair = crypto.generateKeyPairSync('ed25519');
   const signActivationResponse = options => {
@@ -19,8 +20,9 @@ function fixture(fetchImpl) {
       productCode: PRODUCT_CODE,
       installationId: request.installationId,
       issuedAt: new Date(currentTime).toISOString(),
-      offlineUntil: new Date(currentTime + 7 * 86400000).toISOString(),
-      expiresAt: null
+      offlineUntil: new Date(Math.min(currentTime + 7 * 86400000, licenseExpiry ? Date.parse(licenseExpiry) + 48 * 60 * 60 * 1000 : Infinity)).toISOString(),
+      graceUntil: licenseExpiry ? new Date(Date.parse(licenseExpiry) + 48 * 60 * 60 * 1000).toISOString() : null,
+      expiresAt: licenseExpiry
     };
     const bytes = Buffer.from(JSON.stringify(payload));
     const token = bytes.toString('base64url') + '.' + crypto.sign(null, bytes, keyPair.privateKey).toString('base64url');
@@ -56,6 +58,7 @@ function fixture(fetchImpl) {
     directory,
     signActivationResponse,
     setNow: value => { currentTime = value; },
+    setLicenseExpiry: value => { licenseExpiry = value; },
     advance: value => { currentTime += value; },
     cleanup: () => fs.rmSync(directory, { recursive: true, force: true })
   };
@@ -124,6 +127,18 @@ test('allows a previously validated license offline for the CRM-provided grace p
     const expired = f.licensing.status();
     assert.equal(expired.state, 'license_expired');
     assert.equal(expired.blocked, true);
+  } finally { f.cleanup(); }
+});
+
+test('signed token permits an already activated license through its 48-hour grace period', async () => {
+  const f = fixture();
+  try {
+    f.setLicenseExpiry(new Date(Date.now() - 60 * 60 * 1000).toISOString());
+    await f.licensing.initialize();
+    const activated = await f.licensing.activate('SIC-ABCD1234-EF567890-12345678');
+    assert.equal(activated.state, 'license_grace');
+    assert.equal(activated.blocked, false);
+    assert.ok(activated.graceRemainingMs > 47 * 60 * 60 * 1000);
   } finally { f.cleanup(); }
 });
 

@@ -20,6 +20,7 @@
     if (status.state === "trial") return "Prueba gratuita de 120 horas · quedan " + remaining(status.remainingMs);
     if (status.state === "licensed") return "Licencia activa · validada con CRM-SICOVEN";
     if (status.state === "licensed_offline") return "Licencia activa en modo sin conexión · margen restante " + remaining(status.offlineRemainingMs);
+    if (status.state === "license_grace") return "Licencia vencida · período de gracia de 48 horas · quedan " + remaining(status.graceRemainingMs);
     if (status.state === "trial_expired") return "La prueba gratuita terminó. Activa una licencia para continuar.";
     if (status.state === "revoked") return status.message || "La licencia fue revocada o no tiene equipos disponibles.";
     if (status.state === "license_expired") return status.message || "La licencia requiere validación en CRM-SICOVEN.";
@@ -83,6 +84,8 @@
       description.textContent = "La prueba comienza automáticamente al abrir SIFER360 por primera vez y dura 120 horas. Puedes continuar trabajando o activar un plan desde ahora, sin esperar a que termine.";
     } else if (current && current.state === "licensed_offline") {
       description.textContent = "No hay conexión con CRM-SICOVEN. La licencia permanece habilitada dentro del período offline autorizado por el administrador.";
+    } else if (current && current.state === "license_grace") {
+      description.textContent = "La licencia venció, pero está dentro del período de gracia de 48 horas. El sistema sigue operativo mientras se aprueba la renovación y se sincroniza automáticamente.";
     } else if (current && current.state === "licensed") {
       description.textContent = "Esta instalación está activada para SIFER360 LICORERÍA. La licencia se verifica con CRM-SICOVEN y permite operar offline durante el margen configurado.";
     } else {
