@@ -7,7 +7,8 @@
   "files": [
     "dist/**/*",
     "electron/**/*",
-    "package.json"
+    "package.json",
+    "src/accounting/**/*"
   ],
   "win": {
     "target": [
@@ -19,7 +20,8 @@
         "target": "portable",
         "arch": ["x64"]
       }
-    ]
+    ],
+    "icon": "public/favicon.ico"
   },
   "nsis": {
     "oneClick": false,
@@ -28,9 +30,21 @@
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
     "shortcutName": "SIFER 360 Licorería",
-    "artifactName": "sifer360-licoreria-setup-${version}.exe"
+    "installerIcon": "public/favicon.ico",
+    "uninstallerIcon": "public/favicon.ico",
+    "installerHeaderIcon": "public/favicon.ico",
+    "artifactName": "SIFER360-${version}-Instalador.exe",
+    "deleteAppDataOnUninstall": false
   },
   "portable": {
-    "artifactName": "sifer360-licoreria-${version}-portable.exe"
-  }
+    "artifactName": "SIFER360-${version}-Portable.exe"
+  },
+  "publish": [
+    {
+      "provider": "github",
+      "owner": "fenixlife1978",
+      "repo": "Sifer360-licoreria",
+      "releaseType": "release"
+    }
+  ]
 }

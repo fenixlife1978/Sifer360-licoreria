@@ -6,9 +6,10 @@ concurrency:
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, release/v1.0.0, integration/sqlite-lan-stage-1, integration/sqlite-lan-stage-2-hardening, feature/fiscal-sdk-architecture-validation, feature/dual-printer-manager, integration/crm-licensing-telemetry-1.0.5, integration/ven-nif-security-lan, integration/licensing-120h-v1.1.3 ]
+    tags: [ 'v*' ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ main, master, integration/sqlite-lan-stage-1, release/v1.0.0 ]
   workflow_dispatch:
 
 permissions:
@@ -29,6 +30,12 @@ jobs:
 
       - name: Instalar dependencias
         run: npm ci
+
+      - name: Configurar OAuth Desktop Client ID opcional
+        env:
+          SIFER360_GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.SIFER360_GOOGLE_OAUTH_CLIENT_ID }}
+        run: |
+          node -e "const fs=require('fs'); const id=String(process.env.SIFER360_GOOGLE_OAUTH_CLIENT_ID||'').trim(); if(id && !id.endsWith('.apps.googleusercontent.com')) throw new Error('Client ID de Google inválido.'); fs.writeFileSync('electron/google-drive-oauth.json', JSON.stringify({clientId:id,comment:'Google OAuth Desktop client ID; no client secret.'}, null, 2)); console.log(id ? 'Google Drive OAuth configurado.' : 'Google Drive queda opcional y desactivado hasta configurar el Client ID.');"
 
       - name: Ejecutar pruebas de regresión
         run: npm test
@@ -51,7 +58,7 @@ jobs:
         with:
           name: sifer360-windows-v${{ steps.version.outputs.value }}
           path: |
-            dist-exe/*setup*.exe
-            dist-exe/*portable*.exe
+            dist-exe/*Instalador*.exe
+            dist-exe/*Portable*.exe
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30

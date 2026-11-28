@@ -1,3 +1,9 @@
+test('POS login authenticates against SQLite central before trusting local user cache', () => {
+  assert.match(ui, /authLogin\(\{username/);
+  assert.match(ui, /authHasUsers\(\)/);
+  assert.match(ui, /authVerifySession\(saved\.token\)/);
+  assert.match(ui, /saveSession\(\{username:res\.user\.username/);
+});
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,6 +17,24 @@ const lanAddress = readFileSync(new URL('../electron/lan-address.cjs', import.me
 const preload = readFileSync(new URL('../electron/preload.cjs', import.meta.url), 'utf8');
 const ui = readFileSync(new URL('../public/access.js', import.meta.url), 'utf8');
 const pos = readFileSync(new URL('../public/main.js', import.meta.url), 'utf8');
+
+test('la migración de usuarios heredados solo se ejecuta como bootstrap y no sobrescribe SQLite', () => {
+  const access = readFileSync(new URL('../public/access.js', import.meta.url), 'utf8');
+  const bootstrap = electron.slice(electron.indexOf("ipcMain.handle('auth:initialize-legacy'"), electron.indexOf("ipcMain.handle('auth:login'"));
+  /* La aplicación no siembra usuarios demo ni credenciales en el navegador. */
+  assert.doesNotMatch(access, /Admin360!/);
+  assert.doesNotMatch(access, /localStorage\.setItem\(KEY/);
+  assert.match(bootstrap, /if \(before > 0\)/);
+  assert.doesNotMatch(bootstrap, /UPDATE app_users SET active=0/);
+  assert.match(bootstrap, /INSERT INTO app_users\(username,name,role,cashbox,password_hash,active\)/);
+});
+
+test('la gestión posterior de usuarios exige sesión administrativa y usa operaciones SQLite específicas', () => {
+  assert.match(pos, /authSaveUser\(authSession\.authToken/);
+  assert.match(pos, /authDeleteUser\(authSession\.authToken/);
+  assert.match(electron, /requireAuthSession\(token, true\)/);
+  assert.match(electron, /session\.user = \{ \.\.\.session\.user, name, role, cashbox \}/);
+});
 
 test('el ejecutable implementa un servidor LAN con puerto configurable', () => {
   assert.match(electron, /https\.createServer/);
@@ -135,7 +159,7 @@ test('el cobro solo exige aprobación real para CASHEA', () => {
   assert.ok(pos.includes("const refPrompts={cashea:"));
   assert.ok(!pos.includes("const refPrompts={zelle:"));
   assert.ok(pos.includes("Aprobación CASHEA"));
-  assert.ok(pos.includes("finalize(last,enteredAmts,isCred,cDays,enteredRefs,el)"));
+  assert.ok(pos.includes("finalize(last,enteredAmts,isCred,cDays,enteredRefs,el,$('#payDocumentMode',el)?$('#payDocumentMode',el).value:'')"));
 });
 
 test('el asistente Cashea vuelve al modal de pago y conserva el plan aplicado', () => {
@@ -210,14 +234,20 @@ test('los guardados SQLite locales revierten el cambio en memoria si falla la pe
   assert.match(electron, /function persistMutation\(mutate\)/);
   assert.match(electron, /const snapshot = db\.export\(\)/);
   assert.match(electron, /restoreDatabaseSnapshot\(snapshot\)/);
-  assert.match(electron, /persistMutation\(\(\) => run\('INSERT INTO app_state/);
+  assert.match(electron, /persistMutation\(\(\) => \{[\s\S]*?INSERT INTO app_state/);
   assert.match(electron, /persistMutation\(\(\) => run\('INSERT OR REPLACE INTO fiscal_documents/);
   assert.match(electron, /persistMutation\(\(\) => run\('DELETE FROM fiscal_documents/);
 });
 
-test('la sincronización iniciada por el servidor también revierte su snapshot si falla la escritura', () => {
-  assert.match(electron, /let merged;\s*\n\s*persistMutation\(\(\) => \{/);
-  assert.match(electron, /merged = mergeStateRecords\(row \? JSON\.parse\(row\.payload\) : null, state\)/);
+test('la sincronización iniciada por el servidor guarda estado y eventos contables en una sola mutación durable', () => {
+  const start = electron.indexOf("ipcMain.handle('network:sync-now'");
+  const end = electron.indexOf("\\n  ipcMain.handle(", start + 1);
+  const handler = electron.slice(start, end < 0 ? electron.length : end);
+  assert.match(handler, /const previous = row \? JSON\.parse\(row\.payload\) : \{\}/);
+  assert.match(handler, /const merged = mergeStateRecords\(previous, state\)/);
+  assert.match(handler, /buildAccountingSourceEvents\(previous, merged/);
+  assert.match(handler, /persistMutation\(\(\) => \{/);
+  assert.match(handler, /insertAccountingSourceEvents\(accountingEvents\)/);
 });
 
 
@@ -374,9 +404,12 @@ test('SQLite y su respaldo se vacían a disco antes del reemplazo atómico', () 
   assert.match(electron, /fs\.renameSync\(temporary, target\)/);
 });
 
-test('la inicialización recupera una copia SQLite si falta o está dañada la principal', () => {
+test('la inicialización recupera SQLite sin crear una base vacía si ya existían datos', () => {
   assert.match(electron, /require\('\.\/sqlite-recovery\.cjs'\)/);
-  assert.match(electron, /openOrRecoverDatabase\(\{ SQL, file \}\)/);
+  assert.match(electron, /openOrRecoverDatabase\(\{ SQL, file, allowCreate: !priorUserDataDetected \}\)/);
+  assert.match(electron, /let priorUserDataDetected = false/);
+  assert.match(sqliteRecovery, /La base SQLite principal está dañada/);
+  assert.match(sqliteRecovery, /No se creará una base vacía/);
 });
 
 test('una base recuperada persiste también el esquema actualizado antes de aceptar operaciones', () => {
@@ -535,7 +568,7 @@ test('el endpoint LAN valida Bearer con comparación constante y nunca compara c
 
 test('si falla el bind del servidor LAN restaura la configuración anterior y no deja el equipo marcado como servidor', () => {
   const startup = electron.slice(electron.indexOf('async function startLanServer'), electron.indexOf('function allocateCashboxSequence'));
-  assert.match(startup, /const previousConfig = \{ \.\.\.networkConfig, \.\.\.\(networkConfig\.role === 'server' \? \{ role: 'standalone' \} : \{\}\) \}/);
+  assert.match(startup, /const previousConfig = \{ \.\.\.networkConfig \}/);
   assert.match(startup, /networkServer = null/);
   assert.match(startup, /try \{\s*saveNetworkConfig\(\)/);
   assert.match(startup, /catch \(error\) \{\s*stopDiscoveryServer\(\)/);
@@ -602,4 +635,41 @@ test('una operación pendiente o conflictiva no se marca como capturada en la l�
   assert.match(capture, /if\(!delivery\|\|delivery\.serverConfirmed!==true\|\|delivery\.status!=='acked'\)/);
   assert.match(capture, /throw new Error\(delivery&&delivery\.deliveryError/);
   assert.ok(capture.indexOf('seen.add(identity)') > capture.indexOf('delivery.serverConfirmed!==true'));
+});
+
+
+test('el handler de snapshots cliente vacía y confirma la outbox antes de enviar el snapshot', () => {
+  const handler = electron.slice(electron.indexOf("ipcMain.handle('posdb:save-state'"), electron.indexOf("ipcMain.handle('posdb:list-documents'"));
+  assert.match(handler, /if \(networkConfig\.role === 'client'\)[\s\S]{0,350}await flushClientOutbox\(\);[\s\S]{0,300}clientApi\('\/api\/sync\/state'/);
+});
+
+test('los tombstones de ventas suspendidas se cargan desde el snapshot y sobreviven al reinicio del renderer', () => {
+  assert.match(pos, /S\.heldDeletedIds=Array\.isArray\(d\.heldDeletedIds\)\?d\.heldDeletedIds:\[\]/);
+  assert.match(pos, /if\(!Array\.isArray\(S\.heldDeletedIds\)\)S\.heldDeletedIds=\[\]/);
+  assert.match(pos, /S\.heldDeletedIds\.push\(\{id:String\(hd\.id/);
+});
+
+test('si el servidor LAN no puede reanudarse al iniciar, la aplicación falla cerrada y no crea un modo local paralelo', () => {
+  assert.match(electron, /if \(networkConfig\.role === 'server'\) \{ try \{ await startLanServer\(networkConfig\.port\); \} catch \(error\) \{ throw new Error\('No se pudo reanudar el servidor LAN/);
+  const startup = electron.slice(electron.indexOf('app.whenReady().then'), electron.indexOf("app.on('window-all-closed'"));
+  assert.doesNotMatch(startup, /networkConfig\.role = 'standalone'/);
+  assert.match(startup, /app\.quit\(\)/);
+});
+
+test('el renderer solicita consecutivos sin enviar mínimos calculados desde su snapshot local', () => {
+  const sequence = pos.slice(pos.indexOf('async function nextCajaSequence'), pos.indexOf('async function nextCajaInvoice'));
+  assert.match(sequence, /networkNextSequence\(\{cashbox:String\(box\),operation\}\)/);
+  assert.doesNotMatch(sequence, /let minimum=1|S\.sales|S\.cortesZ|localStorage/);
+  assert.match(electron, /getCashboxSequenceMinimum\(state, cashboxId, operationType\)/);
+  assert.doesNotMatch(electron.slice(electron.indexOf("url.pathname === '\/api\/sequences\/next'"), electron.indexOf("url.pathname === '\/api\/sync\/events'")), /body\.minimum/);
+});
+
+test('al reconectar después de un fallo, el cliente vacía la outbox y recarga el estado autoritativo sin enviar snapshots locales no confirmados', () => {
+  const sync = pos.slice(pos.indexOf('async function networkSyncAttempt'), pos.indexOf('window.SIFERNetworkSync'));
+  assert.match(sync, /if\(persistenceBlocked\)\{[\s\S]{0,300}networkFlushOutbox\(\)/);
+  assert.match(sync, /const authoritative=await posSqliteDriver\.loadState\(\)/);
+  assert.match(sync, /Object\.assign\(S,authoritative\)/);
+  assert.ok(sync.indexOf('if(persistenceBlocked)') < sync.indexOf('networkSyncNow(local)'));
+  assert.match(electron, /ipcMain\.handle\('network:flush-outbox'/);
+  assert.match(preload, /networkFlushOutbox: \(\) => ipcRenderer\.invoke\('network:flush-outbox'\)/);
 });

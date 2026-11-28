@@ -5,6 +5,8 @@ const crypto = require('node:crypto');
 const { spawn, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const PnpProtocol = require('./pnp-protocol.cjs');
+const PnpSerialTransport = require('./pnp-serial-transport.cjs');
+const BinaryArchitecture = require('./binary-architecture.cjs');
 const execFileAsync = promisify(execFile);
 
 const PROVIDERS = Object.freeze({
@@ -17,9 +19,9 @@ const PROVIDERS = Object.freeze({
   ,hasar:{id:'hasar',label:'Hasar',sdkFiles:[],sdkGroups:[],models:['Hasar fiscal compatible (confirmar modelo y SDK con distribuidor)']}
 });
 const USB_SERIAL_DRIVERS = Object.freeze([
-  {id:'prolific',label:'Prolific PL2303',vendorId:'067B'},
-  {id:'ftdi',label:'FTDI VCP',vendorId:'0403'},
-  {id:'silabs',label:'Silicon Labs CP210x',vendorId:'10C4'}
+  {id:'prolific',label:'Prolific PL2303 probable',vendorId:'067B',productIds:['2303']},
+  {id:'ftdi',label:'FTDI VCP probable',vendorId:'0403',productIds:['6001']},
+  {id:'silabs',label:'Silicon Labs CP210x probable',vendorId:'10C4',productIds:['EA60']}
 ]);
 function cleanText(value,max=160){return String(value==null?'':value).trim().slice(0,max);}
 function providerInfo(id){const p=PROVIDERS[cleanText(id,30).toLowerCase()];if(!p)throw new Error('Fabricante fiscal no reconocido.');return p;}
@@ -38,15 +40,57 @@ function normalizeProfile(input={}){
 }
 function getSdkStatus(profile){
   const normalized=normalizeProfile(profile),provider=providerInfo(normalized.provider);
-  const files=provider.sdkFiles.map(filename=>{const filePath=normalized.sdkPaths[filename]||'';let exists=false;try{exists=!!filePath&&fs.statSync(filePath).isFile();}catch{}return{filename,path:filePath,exists};});
-  let bridgeExists=false;try{bridgeExists=!!normalized.bridgePath&&fs.statSync(normalized.bridgePath).isFile();}catch{}
-  const groups=(provider.sdkGroups||[]).map(group=>({alternatives:group,present:group.some(filename=>files.some(file=>file.filename===filename&&file.exists))})); const sdkReady=groups.every(group=>group.present); return {provider:provider.id,providerLabel:provider.label,model:normalized.model,files,groups,bridgePath:normalized.bridgePath,bridgeExists,ready:!!normalized.port&&bridgeExists&&sdkReady,note:bridgeExists?'Puente localizado; falta comprobar que implemente sifer-fiscal-bridge/v1.':'No hay adaptador fiscal ejecutable configurado. Seleccione el puente oficial o autorizado del fabricante.'};
+  const files=provider.sdkFiles.map(filename=>{
+    const filePath=normalized.sdkPaths[filename]||'';let exists=false;
+    try{exists=!!filePath&&fs.statSync(filePath).isFile();}catch{}
+    const binary=/\.(dll|exe)$/i.test(filename);
+    const architecture=exists&&binary?BinaryArchitecture.inspectBinaryArchitecture(filePath):null;
+    return{filename,path:filePath,exists,binary,architecture};
+  });
+  let bridgeExists=false,bridgeArchitecture=null;
+  try{
+    bridgeExists=!!normalized.bridgePath&&fs.statSync(normalized.bridgePath).isFile();
+    if(bridgeExists)bridgeArchitecture=BinaryArchitecture.inspectBinaryArchitecture(normalized.bridgePath);
+  }catch{}
+  const osArchitecture=BinaryArchitecture.detectWindowsArchitecture();
+  const bridgeRuntimeArchitecture=bridgeArchitecture?BinaryArchitecture.resolveBridgeRuntimeArchitecture(osArchitecture,bridgeArchitecture.architecture):'unknown';
+  const groups=(provider.sdkGroups||[]).map(group=>{
+    const candidates=group.map(filename=>files.find(file=>file.filename===filename)).filter(file=>file&&file.exists&&file.binary);
+    const compatible=candidates.filter(file=>bridgeArchitecture&&bridgeArchitecture.architecture!=='unknown'&&BinaryArchitecture.canLoadSdk(bridgeRuntimeArchitecture,file.architecture.architecture)===true);
+    const incompatible=candidates.filter(file=>bridgeArchitecture&&bridgeArchitecture.architecture!=='unknown'&&BinaryArchitecture.canLoadSdk(bridgeRuntimeArchitecture,file.architecture.architecture)===false);
+    return{alternatives:group,present:candidates.length>0,compatible:candidates.length>0&&compatible.length>0,compatibleFiles:compatible.map(file=>file.filename),incompatibleFiles:incompatible.map(file=>file.filename)};
+  });
+  const bridgeRunnable=bridgeArchitecture&&bridgeArchitecture.architecture!=='unknown'?BinaryArchitecture.canRunBridge(osArchitecture,bridgeArchitecture.architecture):null;
+  const architectureVerified=!!bridgeArchitecture&&bridgeArchitecture.architecture!=='unknown'&&bridgeRunnable===true&&groups.every(group=>group.compatible);
+  const architectureIssues=[];
+  if(bridgeExists&&(!bridgeArchitecture||bridgeArchitecture.architecture==='unknown'))architectureIssues.push('No se pudo identificar la arquitectura del puente fiscal.');
+  else if(bridgeExists&&bridgeRunnable!==true)architectureIssues.push('El puente fiscal no coincide con la arquitectura de Windows o esta combinación no está verificada.');
+  for(const group of groups){
+    if(!group.present)architectureIssues.push('No hay una DLL SDK PE válida seleccionada para: '+group.alternatives.join(' / ')+'.');
+    else if(!group.compatible)architectureIssues.push('La arquitectura de las DLL SDK no coincide o no puede verificarse frente al puente fiscal: '+group.alternatives.join(' / ')+'.');
+  }
+  const sdkReady=groups.every(group=>group.present);
+  const configured=!!normalized.port&&bridgeExists&&sdkReady;
+  const ready=configured&&architectureVerified;
+  const note=ready
+    ?'Puente y SDK localizados. Arquitectura PE comprobada y compatible entre el adaptador y al menos una DLL de cada grupo.'
+    :architectureIssues.length
+      ?architectureIssues.join(' ')
+      :bridgeExists
+        ?'Puente localizado; falta comprobar que implemente sifer-fiscal-bridge/v1.'
+        :'No hay adaptador fiscal ejecutable configurado. Seleccione el puente oficial o autorizado del fabricante.';
+  return{
+    provider:provider.id,providerLabel:provider.label,model:normalized.model,files,groups,
+    bridgePath:normalized.bridgePath,bridgeExists,bridgeArchitecture,
+    hostProcessArchitecture:BinaryArchitecture.normalizeRuntimeArchitecture(process.arch),osArchitecture,bridgeRuntimeArchitecture,bridgeRunnable,
+    architectureVerified,architectureIssues,configured,ready,note
+  };
 }
 async function listSerialPorts(options={}){
   const platform=options.platform||process.platform;if(platform!=='win32')return{supported:false,ports:[],message:'La detección de puertos COM está disponible en Windows.'};
   const exec=options.execFileAsync||execFileAsync;
   const script="$ErrorActionPreference='Stop'; $ports=@(); try { $ports=Get-CimInstance Win32_PnPEntity | Where-Object { $_.Name -match '\\(COM\\d+\\)' } | ForEach-Object { [PSCustomObject]@{ port=([regex]::Match($_.Name,'COM\\d+').Value); name=$_.Name; status=$_.Status; instanceId=$_.PNPDeviceID } } } catch {}; if($ports.Count -eq 0){ $ports=[System.IO.Ports.SerialPort]::GetPortNames() | ForEach-Object { [PSCustomObject]@{port=$_;name=$_;status='Unknown';instanceId=''} } }; ConvertTo-Json -InputObject @($ports) -Compress";
-  try{const{stdout}=await exec('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command',script],{windowsHide:true,timeout:8000,maxBuffer:1048576});let parsed=JSON.parse(String(stdout||'[]').trim()||'[]');if(!Array.isArray(parsed))parsed=[parsed];const seen=new Set();const ports=parsed.filter(x=>x&&/^COM[1-9]\d{0,2}$/i.test(String(x.port||''))).map(x=>{const instanceId=String(x.instanceId||'');const match=instanceId.match(/VID_([0-9A-F]{4})/i);const vendorId=match?match[1].toUpperCase():'';const driver=USB_SERIAL_DRIVERS.find(d=>d.vendorId===vendorId);return{port:String(x.port).toUpperCase(),name:cleanText(x.name||x.port,240),status:cleanText(x.status||'Unknown',40),vendorId,driverId:driver?driver.id:''};}).filter(x=>!seen.has(x.port)&&seen.add(x.port));return{supported:true,ports,message:ports.length?'':'Windows no detectó puertos seriales. Compruebe el cable y el controlador USB-Serial.'};}catch(error){return{supported:true,ports:[],message:'No se pudieron enumerar los puertos COM: '+(error.message||String(error))};}
+  try{const{stdout}=await exec('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command',script],{windowsHide:true,timeout:8000,maxBuffer:1048576});let parsed=JSON.parse(String(stdout||'[]').trim()||'[]');if(!Array.isArray(parsed))parsed=[parsed];const seen=new Set();const ports=parsed.filter(x=>x&&/^COM[1-9]\d{0,2}$/i.test(String(x.port||''))).map(x=>{const instanceId=String(x.instanceId||'');const match=instanceId.match(/VID_([0-9A-F]{4})/i);const pidMatch=instanceId.match(/PID_([0-9A-F]{4})/i);const vendorId=match?match[1].toUpperCase():'';const productId=pidMatch?pidMatch[1].toUpperCase():'';const driver=USB_SERIAL_DRIVERS.find(d=>d.vendorId===vendorId&&d.productIds.includes(productId));return{port:String(x.port).toUpperCase(),name:cleanText(x.name||x.port,240),status:cleanText(x.status||'Unknown',40),vendorId,productId,driverId:driver?driver.id:'',driverLabel:driver?driver.label:'Controlador USB-Serial no identificado'};}).filter(x=>!seen.has(x.port)&&seen.add(x.port));return{supported:true,ports,message:ports.length?'':'Windows no detectó puertos seriales. Compruebe el cable y el controlador USB-Serial.'};}catch(error){return{supported:true,ports:[],message:'No se pudieron enumerar los puertos COM: '+(error.message||String(error))};}
 }
 async function testSerialPort(profile,options={}){
   const p=normalizeProfile(profile);if(!p.port)throw new Error('Seleccione un puerto COM antes de probar la conexión.');if((options.platform||process.platform)!=='win32')throw new Error('La prueba directa de puertos COM requiere Windows.');
@@ -75,17 +119,86 @@ function runBridge(profile,action,payload={},options={}){
     child.stdin.end(JSON.stringify(request)+'\n');
   });
 }
+function mapInvoiceToPnp(invoice) {
+  const customer = invoice.customer || {};
+  const origin = invoice.origin || {};
+  const cashbox = String(origin.cashbox || invoice.cashbox || '').replace(/\s+/g,' ').trim();
+  const cashier = String(origin.cashier || invoice.cashier || '').replace(/\s+/g,' ').trim();
+  const terminal = String(origin.terminal || '').replace(/\s+/g,' ').trim();
+  const footerLines = [
+    cashbox ? 'CAJA: '+cashbox : '',
+    cashier ? 'CAJERO: '+cashier : '',
+    terminal ? 'TERMINAL: '+terminal : ''
+  ].filter(Boolean).map(value=>value.slice(0,40));
+  const lines = Array.isArray(invoice.lines) ? invoice.lines : [];
+  if (!lines.length) throw new Error('La factura no contiene renglones para la impresora PNP.');
+  const items = lines.map((line,index) => {
+    const quantity = Number(line.quantity);
+    const unitPrice = Number(line.unitPriceVes);
+    let rate = Number(line.taxRate || 0);
+    if (rate > 0 && rate <= 1) rate *= 100;
+    if (!Number.isFinite(rate) || rate < 0 || rate > 100) throw new Error('Alícuota inválida en renglón ' + (index + 1) + '.');
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new Error('Precio en bolívares inválido en renglón ' + (index + 1) + '.');
+    const netAmount = Number(line.netVes);
+    if (!Number.isFinite(netAmount) || netAmount < 0) throw new Error('Base neta en bolívares inválida en renglón ' + (index + 1) + '.');
+    return {
+      description:line.description || line.desc || line.code || ('Producto ' + (index + 1)),
+      quantity, unitPrice, netAmount,
+      taxRate:'.' + String(Math.round(rate * 100)).padStart(4,'0')
+    };
+  });
+  const totals = invoice.totals || {};
+  const expectedBase = Number(totals.taxableBaseVes);
+  const expectedTotal = Number(totals.totalVes);
+  if (!Number.isFinite(expectedBase) || !Number.isFinite(expectedTotal)) throw new Error('La factura no contiene totales en bolívares para conciliación PNP.');
+  const igtfVes = Number(totals.igtfVes || 0);
+  const payments = Array.isArray(invoice.payments) ? invoice.payments : [];
+  const foreignCurrencyAmount = payments.reduce((sum,payment) => {
+    const id = String(payment.id || '').toLowerCase();
+    if (payment.cur !== 'USD' || !['efusd','zelle'].includes(id)) return sum;
+    return sum + Math.max(0,Number(payment.amount) || 0);
+  },0);
+  if (igtfVes > 0.01) {
+    const rate = Number(invoice.exchangeRate);
+    const totalUsd = Number(totals.totalUsd);
+    if (!Number.isFinite(rate) || rate <= 0 || !Number.isFinite(totalUsd)) throw new Error('No se puede verificar la tasa y el total USD necesarios para calcular el IGTF PNP.');
+    const nonIgtfUsd = payments.reduce((sum,payment) => {
+      const id = String(payment.id || '').toLowerCase();
+      if (['efusd','zelle'].includes(id)) return sum;
+      if (payment.cur === 'USD') return sum + Math.max(0,Number(payment.amount) || 0);
+      if (payment.cur === 'VES') return sum + Math.max(0,Number(payment.amount) || 0) / rate;
+      return sum;
+    },0);
+    const usdApplied = Math.min(foreignCurrencyAmount / 1.03,Math.max(0,totalUsd - nonIgtfUsd));
+    const expectedIgtfVes = Math.round((usdApplied * 0.03 * rate + Number.EPSILON) * 100) / 100;
+    if (foreignCurrencyAmount <= 0 || Math.abs(expectedIgtfVes - igtfVes) > 0.02) {
+      throw new Error('El IGTF calculado por el POS no coincide con el monto en divisas que recibirá la impresora PNP. Emisión bloqueada para evitar una percepción fiscal incorrecta.');
+    }
+  }
+  return {
+    idempotencyKey:invoice.idempotencyKey,
+    customerName:customer.name || customer.razonSocial || 'Consumidor final',
+    customerRif:customer.rif || '',
+    items, expectedBase, expectedTotal, footerLines,
+    closeMode:igtfVes > 0.01 ? 'U' : 'T',
+    foreignCurrencyAmount:foreignCurrencyAmount.toFixed(2)
+  };
+}
+
 async function emitInvoice(profile,invoice,options={}){
   if(!invoice||typeof invoice!=='object'||Array.isArray(invoice))throw new Error('Datos de factura inválidos.');
   const requestId=cleanText(invoice.idempotencyKey,120);if(!requestId)throw new Error('La emisión fiscal exige una clave de idempotencia persistida antes del envío.');
   const normalized = normalizeProfile(profile);
   if (normalized.provider === 'pnp') {
+    const pnpInvoice = mapInvoiceToPnp(invoice);
     const status = await testPnpFiscalStatus(normalized, options);
-    if (!status.ready) {
-      throw new Error('Emisión fiscal bloqueada por el estado de la impresora PNP: ' + status.statusDescription +
-        (status.warnings.length ? ' ' + status.warnings.join(' ') : '') +
-        ' No se envió la factura al adaptador.');
-    }
+    if (!status.ready) throw new Error('Emisión fiscal bloqueada por el estado de la impresora PNP: ' + status.statusDescription +
+      (status.warnings.length ? ' ' + status.warnings.join(' ') : '') + ' No se envió la factura.');
+    const issued = await PnpSerialTransport.emitFiscalInvoice(pnpInvoice,{
+      exchange:(frame,meta)=>exchangePnpFrame(normalized,frame,{...options,timeoutMs:meta.timeoutMs})
+    },options);
+    if (!issued.fiscalDocumentNumber || !issued.fiscalSerial) throw new Error('La impresora PNP no confirmó número de factura y serial fiscal.');
+    return {ok:true,fiscalDocumentNumber:issued.fiscalDocumentNumber,fiscalSerial:issued.fiscalSerial,authorization:'',raw:issued};
   }
   const response=await runBridge(normalized,'emitInvoice',{...invoice,requestId},options);
   const fiscalDocumentNumber=cleanText(response.fiscalDocumentNumber||response.documentNumber,80),fiscalSerial=cleanText(response.fiscalSerial||response.serialNumber,100);
@@ -135,35 +248,59 @@ function interpretPnpStatus(fields) {
   return { printerStatus, fiscalStatus, currentStatusCode, statusDescription, printerFlags, fiscalFlags, printerFaults, fiscalFaults, fiscalMemoryNearFull, ready, warnings };
 }
 
+async function exchangePnpFrame(profile, frame, options = {}) {
+  const p = normalizeProfile(profile);
+  if (p.provider !== 'pnp') throw new Error('El transporte serial PNP solo aplica al ecosistema PNP.');
+  if (!p.port) throw new Error('Seleccione el puerto COM de la impresora PNP.');
+  if ((options.platform || process.platform) !== 'win32') throw new Error('La comunicación serial PNP directa requiere Windows.');
+  const bytes = Buffer.isBuffer(frame) ? frame : Buffer.from(frame || []);
+  if (bytes.length < 8 || bytes[0] !== PnpProtocol.STX) throw new Error('La trama PNP que se va a transmitir no es válida.');
+  const hex = bytes.toString('hex');
+  const parityName = p.parity[0].toUpperCase() + p.parity.slice(1);
+  const stopName = p.stopBits === 1 ? 'One' : 'Two';
+  const timeoutMs = Math.min(60000, Math.max(1000, Number(options.timeoutMs) || p.timeoutMs));
+  const script = "$ErrorActionPreference='Stop'; " +
+    "$p=[System.IO.Ports.SerialPort]::new('" + p.port + "'," + p.baudRate + ",[System.IO.Ports.Parity]::" + parityName + "," + p.dataBits + ",[System.IO.Ports.StopBits]::" + stopName + "); " +
+    "try { $p.ReadTimeout=250; $p.WriteTimeout=" + timeoutMs + "; $p.Open(); $p.DiscardInBuffer(); " +
+    "$hex='" + hex + "'; $bytes=New-Object byte[] ($hex.Length/2); for($i=0;$i -lt $bytes.Length;$i++){ $bytes[$i]=[Convert]::ToByte($hex.Substring($i*2,2),16) }; " +
+    "$p.Write($bytes,0,$bytes.Length); $stream=New-Object System.IO.MemoryStream; $deadline=[DateTime]::UtcNow.AddMilliseconds(" + timeoutMs + "); $etxEnd=-1; " +
+    "while([DateTime]::UtcNow -lt $deadline){ try{$v=$p.ReadByte()}catch [System.TimeoutException]{continue}; " +
+    "if($v -eq 18){$deadline=$deadline.AddMilliseconds(800);continue}; " +
+    "if($v -eq 2 -and $stream.Length -gt 0){$stream.SetLength(0);$etxEnd=-1}; " +
+    "$stream.WriteByte([byte]$v); if($v -eq 3 -and $etxEnd -lt 0){$etxEnd=$stream.Length}; " +
+    "if($etxEnd -ge 0 -and $stream.Length -ge ($etxEnd+4)){break} }; " +
+    "if($etxEnd -lt 0 -or $stream.Length -lt ($etxEnd+4)){throw 'La impresora no devolvió una trama PNP completa.'}; " +
+    "[Console]::WriteLine([Convert]::ToBase64String($stream.ToArray())) } finally { if($p -and $p.IsOpen){$p.Close()}; if($p){$p.Dispose()} }";
+  if (typeof options.serialExchange === 'function') {
+    try { return Buffer.from(await options.serialExchange(p, bytes, { timeoutMs })); }
+    catch (error) { throw new Error('Error de transporte serial PNP en ' + p.port + ': ' + (error.message || String(error)) + '. No se reenvió el comando.'); }
+  }
+  const exec = options.execFileAsync || execFileAsync;
+  try {
+    const encoded = Buffer.from(script, 'utf16le').toString('base64');
+    const { stdout } = await exec('powershell.exe', ['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',encoded], {
+      windowsHide:true, timeout:timeoutMs+4000, maxBuffer:65536
+    });
+    const output = String(stdout || '').trim().split(/\r?\n/).filter(Boolean).pop();
+    if (!output) throw new Error('Windows no devolvió una respuesta de la impresora.');
+    return Buffer.from(output,'base64');
+  } catch (error) {
+    throw new Error('Error de transporte serial PNP en ' + p.port + ': ' + (error.message || String(error)) + '. No se reenvió el comando.');
+  }
+}
+
 async function testPnpFiscalStatus(profile, options = {}) {
   const p = normalizeProfile(profile);
   if (p.provider !== 'pnp') throw new Error('La consulta de estado PNP solo aplica al ecosistema PNP.');
   if (!p.port) throw new Error('Seleccione el puerto COM de la impresora PNP.');
-  if ((options.platform || process.platform) !== 'win32') throw new Error('La consulta PNP directa requiere Windows.');
   const previousSequence = pnpSequence;
   pnpSequence = crypto.randomInt(0x20, 0x80);
   if (pnpSequence === previousSequence) pnpSequence = pnpSequence >= 0x7f ? 0x20 : pnpSequence + 1;
   const sequence = pnpSequence;
   const request = PnpProtocol.createStatusQuery(sequence);
-  const hex = request.toString('hex');
-  const parityName = p.parity[0].toUpperCase() + p.parity.slice(1);
-  const stopName = p.stopBits === 1 ? 'One' : 'Two';
-  const script = "$ErrorActionPreference='Stop'; " +
-    "$p=[System.IO.Ports.SerialPort]::new('" + p.port + "'," + p.baudRate + ",[System.IO.Ports.Parity]::" + parityName + "," + p.dataBits + ",[System.IO.Ports.StopBits]::" + stopName + "); " +
-    "try { $p.ReadTimeout=250; $p.WriteTimeout=" + p.timeoutMs + "; $p.Open(); $p.DiscardInBuffer(); " +
-    "$hex='" + hex + "'; $bytes=New-Object byte[] ($hex.Length/2); for($i=0;$i -lt $bytes.Length;$i++){ $bytes[$i]=[Convert]::ToByte($hex.Substring($i*2,2),16) }; " +
-    "$p.Write($bytes,0,$bytes.Length); $stream=New-Object System.IO.MemoryStream; $deadline=[DateTime]::UtcNow.AddMilliseconds(" + p.timeoutMs + "); $etxEnd=0; " +
-    "while([DateTime]::UtcNow -lt $deadline){ try{$v=$p.ReadByte()}catch [System.TimeoutException]{continue}; if($v -eq 18){$deadline=$deadline.AddMilliseconds(800);continue}; " +
-    "$stream.WriteByte([byte]$v); if($v -eq 3 -and $etxEnd -eq 0){$etxEnd=$stream.Length}; if($etxEnd -gt 0 -and $stream.Length -ge ($etxEnd+4)){break} }; " +
-    "if($etxEnd -eq 0 -or $stream.Length -lt ($etxEnd+4)){throw 'La impresora no devolvió una trama PNP completa.'}; " +
-    "[Console]::WriteLine([Convert]::ToBase64String($stream.ToArray())) } finally { if($p -and $p.IsOpen){$p.Close()}; if($p){$p.Dispose()} }";
-  const exec = options.execFileAsync || execFileAsync;
   try {
-    const encoded = Buffer.from(script, 'utf16le').toString('base64');
-    const { stdout } = await exec('powershell.exe', ['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',encoded], { windowsHide:true, timeout:p.timeoutMs+4000, maxBuffer:65536 });
-    const output = String(stdout || '').trim().split(/\r?\n/).filter(Boolean).pop();
-    if (!output) throw new Error('Windows no devolvió datos de la impresora.');
-    const response = PnpProtocol.decodeFrame(Buffer.from(output, 'base64'));
+    const raw = await exchangePnpFrame(p, request, options);
+    const response = PnpProtocol.decodeFrame(raw);
     PnpProtocol.validateResponse(response, { sequence, command:0x38 });
     const interpreted = interpretPnpStatus(response.fields);
     return {
@@ -182,4 +319,51 @@ async function testPnpFiscalStatus(profile, options = {}) {
   }
 }
 
-module.exports={PROVIDERS,USB_SERIAL_DRIVERS,normalizeProfile,getSdkStatus,listSerialPorts,testSerialPort,testPnpFiscalStatus,interpretPnpStatus,runBridge,emitInvoice};
+async function getPnpFiscalIdentity(profile,options={}) {
+  const p=normalizeProfile(profile);
+  if(p.provider!=='pnp')throw new Error('La consulta de serial fiscal solo aplica a PNP.');
+  const sequence=crypto.randomInt(0x20,0x80);
+  const frame=PnpProtocol.createFiscalSerialQuery(sequence);
+  const raw=await exchangePnpFrame(p,frame,options);
+  const response=PnpProtocol.decodeFrame(raw);
+  if(response.sequence!==sequence)throw new Error('La secuencia de respuesta del serial fiscal PNP no coincide.');
+  return PnpSerialTransport.parseFiscalSerial(response);
+}
+
+async function testBridge(profile,options={}) {
+  const p=normalizeProfile(profile);
+  if(p.provider==='pnp') {
+    const status=await testPnpFiscalStatus(p,options);
+    if(!status.ready)throw new Error('La impresora PNP no está lista: '+status.statusDescription);
+    const identity=await getPnpFiscalIdentity(p,options);
+    return {ok:true,protocol:'pnp-native-v5.4',deviceConnected:true,fiscalReady:true,canEmitFiscalDocuments:true,serial:identity.machineSerial,rif:identity.taxpayerRif,message:'Comunicación serial PNP y serial fiscal verificados.'};
+  }
+  return runBridge(p,'status',{requestId:crypto.randomUUID()},options);
+}
+
+async function checkFiscalReadiness(profile,options={}){
+ try {
+  const p=normalizeProfile(profile);
+  if(!p.enabled)return{ready:false,message:'La impresora fiscal no está habilitada para esta caja.'};
+  if(p.provider==='pnp') {
+    const probe=options.pnpStatusProbe||testPnpFiscalStatus;
+    const physical=await probe(p,options);
+    if(!physical||physical.ready!==true)return{ready:false,message:physical&&physical.message?physical.message:'La impresora PNP no confirmó estado fiscal listo.'};
+    const identityProbe=options.pnpIdentityProbe||getPnpFiscalIdentity;
+    const identity=await identityProbe(p,options);
+    if(!identity||!identity.machineSerial)return{ready:false,message:'La impresora PNP no confirmó su serial fiscal.'};
+    return{ready:true,provider:p.provider,model:p.model,port:p.port,serial:identity.machineSerial,deviceConnected:true,fiscalReady:true,canEmitFiscalDocuments:true,message:'Impresora PNP conectada por protocolo nativo v5.4, lista y con serial fiscal confirmado.'};
+  }
+  const sdk=getSdkStatus(p);
+  if(!sdk.configured)return{ready:false,message:'Falta configuración básica para probar la impresora fiscal: seleccione el puerto, el puente y los archivos SDK requeridos. '+sdk.note};
+  // La arquitectura PE es un diagnóstico preventivo, no una barrera de emisión.
+  // La prueba real del puente decide si el hardware responde y puede emitir.
+  const bridgeProbe=options.bridgeProbe||((normalized)=>runBridge(normalized,'status',{requestId:crypto.randomUUID()},options));
+  const bridge=await bridgeProbe(p,options);
+  if(!bridge||bridge.deviceConnected!==true||bridge.fiscalReady!==true||bridge.canEmitFiscalDocuments!==true)return{ready:false,message:'El puente fiscal no confirmó dispositivo conectado, estado fiscal listo y capacidad real de emitir documentos fiscales.'};
+  return{ready:true,provider:p.provider,model:p.model,port:p.port,architectureVerified:sdk.architectureVerified,architectureIssues:sdk.architectureIssues,message:sdk.architectureVerified?'Impresora fiscal conectada, operativa y habilitada para emitir documentos fiscales.':'La comunicación real confirmó la impresora y la capacidad de emisión. Advertencia de arquitectura: '+(sdk.architectureIssues||[]).join(' ')};
+ } catch(error) {
+  return{ready:false,message:'No se pudo validar la impresora fiscal: '+(error&&error.message?error.message:String(error))};
+ }
+}
+module.exports={PROVIDERS,USB_SERIAL_DRIVERS,normalizeProfile,getSdkStatus,listSerialPorts,testSerialPort,exchangePnpFrame,testPnpFiscalStatus,getPnpFiscalIdentity,testBridge,interpretPnpStatus,runBridge,emitInvoice,checkFiscalReadiness,mapInvoiceToPnp};

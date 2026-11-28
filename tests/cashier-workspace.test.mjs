@@ -33,7 +33,9 @@ test('cashier opening state is isolated to the authenticated browser session',()
 
 test('cashier toolbar shows only sales workflow actions',()=>{
   assert.match(access,/cajero:\['nueva','buscar','cliente','suspender','recuperar','descuento','quitar','ventas','cortez','tasa','salidas'\]/);
-  assert.doesNotMatch(access,/btnAccountingTop|accounting|contabilidad/i);
+  /* El cajero no puede entrar a contabilidad; el botón existe pero queda oculto para su perfil. */
+  assert.doesNotMatch(access,/cajero:\[[^\]]*contabilidad/);
+  assert.match(access,/btnAccountingTop','btnSeniatTop','btnMenu/);
   assert.match(access,/btnSeniatTop/);
 });
 

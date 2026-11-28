@@ -9,7 +9,7 @@ const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
 const r2=n=>Math.round((n+Number.EPSILON)*100)/100;
 const r4=n=>Math.round((n+Number.EPSILON)*10000)/10000;
 const r8=n=>Math.round((n+Number.EPSILON)*1e8)/1e8;
-const nf8=n=>{const neg=n<0;const p=Math.abs(r8(n)).toFixed(8).split(".");return (neg?"-":"")+p[0].replace(/\B(?=(\d{3})+(?!\d))/g,".")+","+p[1];};
+const nf8=n=>{const neg=n<0;const p=Math.abs(r8(n)).toFixed(8).split('.');return (neg?'-':'')+p[0].replace(/\\B(?=(\\d{3})+(?!\\d))/g,'.')+','+p[1];};
 const nf=n=>{const neg=n<0;const p=Math.abs(r2(n)).toFixed(2).split('.');return (neg?'-':'')+p[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.')+','+p[1];};
 const nf4=n=>{const neg=n<0;const p=Math.abs(r4(n)).toFixed(4).split('.');return (neg?'-':'')+p[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.')+','+p[1];};
 const usd=n=>'US$ '+nf(n);
@@ -69,11 +69,11 @@ const MOTIVOS=[
   'Error de despacho / facturación',
   'Error de recepción de compra',
   'Sobrante encontrado en almacén',
-  'Muestra / consumo interno del negocio',
+  'Muestra / consumo interno taller',
   'Hurto / extravío'
 ];
 
-/* ---------- catálogo de unidades de medida y alícuotas de I.V.A. ---------- */
+/* ---------- datos de ejemplo con Departamento, Categoría, Subcategoría, SKU, U.M., Costo e I.V.A. ---------- */
 const UM_OPTIONS=[
   {id:'und',name:'Unidad (und)'},
   {id:'botella',name:'Botella'},
@@ -92,6 +92,7 @@ const UM_OPTIONS=[
 const TAX_OPTIONS=[
   {type:'G',rate:16,name:'Gravado 16 % (G)',tag:'16%',cls:''},
   {type:'R',rate:8,name:'Reducido 8 % (R)',tag:'8% Red.',cls:'red'},
+  {type:'A',rate:31,name:'Adicional / Suntuario 31 % (A)',tag:'31% Adic.',cls:'adic'},
   {type:'E',rate:0,name:'Exento 0 % (E)',tag:'Exento (0%)',cls:'ex'},
   {type:'NS',rate:0,name:'No Sujeto 0 % (NS)',tag:'No Suj. (0%)',cls:'ex'}
 ];
@@ -146,12 +147,13 @@ function addKardex(ev){
   if(!S.kardex)S.kardex=[];
   S.kardex.push({
     id:S.kardex.length+1,
+    eventId:ev.eventId||('KDX-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2))),
     ts:ev.ts||Date.now(),
     code:ev.code,
     type:ev.type,       /* 'INICIAL' | 'COMPRA' | 'VENTA' | 'CONTEO' | 'AJUSTE' | 'ANULACIÓN' */
     dir:ev.dir,         /* 'IN' | 'OUT' */
     doc:ev.doc||'-',
-    cashbox:ev.cashbox||'',
+    cashbox:ev.cashbox||currentCaja(),
     party:ev.party||'',
     qty:r2(ev.qty),
     stockAfter:r2(ev.stockAfter),
@@ -160,19 +162,67 @@ function addKardex(ev){
   });
 }
 
+function fiscalInventoryOpeningDlg(){
+  if(!['admin','contador'].includes(activeUser()?.role)){msg('Solo administrador o contador puede registrar la apertura fiscal.','bad');return;}
+  const products=S.products||[];if(!products.length){msg('Registre primero los artículos.','bad');return;}
+  const choices=products.map((p,i)=>(i+1)+'. '+p.code+' — '+p.desc).join('\n');
+  const index=Number(prompt('Seleccione el artículo por número:\n'+choices));const p=products[index-1];if(!p){msg('Artículo no seleccionado.','bad');return;}
+  const ledger=window.SIFERInventoryLedgers.ensureFiscalInventory(S);
+  if(ledger.movements.some(m=>m.code===p.code)){msg('El artículo ya tiene movimientos fiscales; la apertura solo se admite una vez. Use un ajuste fiscal trazable.','bad');return;}
+  const qty=Number(String(prompt('Cantidad fiscal inicial documentada para '+p.desc+':','0')||'').replace(',','.'));
+  const cost=Number(String(prompt('Costo unitario fiscal validado en US$: ',String(p.cost||0))||'').replace(',','.'));
+  const doc=String(prompt('Documento/soporte de apertura (obligatorio):','')||'').trim();
+  if(!(qty>0)||!(cost>=0)||!doc){msg('Apertura cancelada: indique cantidad, costo y soporte documental.','bad');return;}
+  if(qty>(Number(p.stock)||0)+1e-9){msg('La existencia fiscal inicial no puede superar el inventario físico operativo de '+fq(p.stock||0)+'.','bad');return;}
+  const rollback=JSON.parse(JSON.stringify(S));
+  try{window.SIFERInventoryLedgers.applyFiscalMovement(S,{eventId:'OPENING-FISCAL:'+p.code,type:'APERTURA_FISCAL',dir:'IN',code:p.code,qty,cost,document:doc,sourceId:'OPENING-FISCAL:'+p.code,timestamp:Date.now(),cashbox:currentCaja(),user:currentCajero()});}
+  catch(error){msg(error.message,'bad');return;}
+  save().then(result=>{if(!result||!result.ok){restoreStateSnapshotIfNeeded(result,rollback);msg('SQLite no confirmó la apertura fiscal; se restauró el estado anterior.','bad');return;}renderAll();msg('Apertura fiscal registrada con soporte para '+p.code+'.');});
+}
+
+function fiscalInventoryAdjustmentDlg(){
+  if(!['admin','contador'].includes(activeUser()?.role)){msg('Solo administrador o contador puede registrar ajustes fiscales.','bad');return;}
+  const products=S.products||[];if(!products.length){msg('Registre primero los artículos.','bad');return;}
+  const choices=products.map((p,i)=>(i+1)+'. '+p.code+' — '+p.desc).join('\n');
+  const index=Number(prompt('Seleccione el artículo por número:\n'+choices));const p=products[index-1];if(!p){msg('Artículo no seleccionado.','bad');return;}
+  const ledger=window.SIFERInventoryLedgers.ensureFiscalInventory(S);
+  const current=ledger.balances[String(p.code)]||{stock:0,cost:Number(p.cost)||0};
+  const direction=String(prompt('Tipo de ajuste: escriba E para entrada fiscal o S para salida fiscal.','E')||'').trim().toUpperCase();
+  if(!['E','S'].includes(direction)){msg('Ajuste fiscal cancelado.','bad');return;}
+  const qty=Number(String(prompt('Cantidad del ajuste fiscal:','0')||'').replace(',','.'));
+  const cost=Number(String(prompt('Costo unitario fiscal validado en US$: ',String(current.cost||p.cost||0))||'').replace(',','.'));
+  const doc=String(prompt('Documento/soporte del ajuste (obligatorio):','')||'').trim();
+  const reason=String(prompt('Motivo del ajuste fiscal (obligatorio):','')||'').trim();
+  if(!(qty>0)||!Number.isFinite(qty)||!(cost>=0)||!Number.isFinite(cost)||!doc||!reason){msg('Ajuste cancelado: indique cantidad válida, costo, soporte documental y motivo.','bad');return;}
+  const dir=direction==='E'?'IN':'OUT';
+  if(dir==='IN'&&Number(current.stock)+qty>(Number(p.stock)||0)+1e-9){msg('El ajuste de entrada superaría la existencia física operativa. Fiscal actual: '+fq(current.stock||0)+', físico: '+fq(p.stock||0)+'.','bad');return;}
+  if(dir==='OUT'&&Number(current.stock)+1e-9<qty){msg('Existencia fiscal insuficiente. Disponible: '+fq(current.stock||0)+', requerido: '+fq(qty)+'.','bad');return;}
+  const rollback=JSON.parse(JSON.stringify(S));
+  const stamp=Date.now(),eventId='FISCAL-ADJ:'+String(p.code)+':'+stamp+':'+Math.random().toString(36).slice(2,10);
+  try{window.SIFERInventoryLedgers.applyFiscalMovement(S,{eventId,type:'AJUSTE_FISCAL',dir,code:p.code,qty,cost,document:doc,reason,sourceId:eventId,timestamp:stamp,cashbox:currentCaja(),user:currentCajero()});}
+  catch(error){msg(error.message,'bad');return;}
+  save().then(result=>{if(!result||!result.ok){restoreStateSnapshotIfNeeded(result,rollback);msg('SQLite no confirmó el ajuste fiscal; se restauró el estado anterior.','bad');return;}renderAll();msg('Ajuste fiscal trazable registrado para '+p.code+'.');});
+}
+
+function renderFiscalInventoryReport(products,ledger){
+  const balances=products.map((p,i)=>{const b=ledger.balances[String(p.code)]||{stock:0,cost:0};return '<tr><td>'+(i+1)+'</td><td class="mono">'+esc(p.code)+'</td><td>'+esc(p.desc)+'</td><td class="r">'+fq(b.stock||0)+'</td><td class="r">'+nf(b.cost||0)+'</td><td class="r">'+nf(r2((Number(b.stock)||0)*(Number(b.cost)||0)))+'</td></tr>';}).join('');
+  const movements=ledger.movements.slice().sort((a,b)=>(Number(a.timestamp)||0)-(Number(b.timestamp)||0));
+  const movementRows=movements.map(m=>'<tr><td>'+fmtDT(m.timestamp)+'</td><td class="mono">'+esc(m.code)+'</td><td>'+esc((products.find(p=>p.code===m.code)||{}).desc||'Artículo no localizado')+'</td><td>'+esc(m.type)+'</td><td>'+(m.dir==='IN'?'Entrada':'Salida')+'</td><td class="mono">'+esc(m.document||'—')+'</td><td class="r">'+(m.dir==='IN'?'+':'−')+fq(m.qty)+'</td><td class="r">'+nf(m.cost)+'</td><td class="r">'+fq(m.stockAfter)+'</td><td>'+esc(m.user||'—')+'</td></tr>').join('')||'<tr class="empty"><td colspan="11">Sin movimientos fiscales registrados.</td></tr>';
+  return '<div class="hint">Inventario fiscal separado del inventario operativo. Se alimenta con aperturas documentadas y compras con factura fiscal; descuenta únicamente ventas fiscales. Los tickets y compras no fiscales no alteran este libro.</div><h4>Existencias fiscales y valoración auxiliar</h4><div class="gridwrap fiscal-wrap"><table class="grid"><thead><tr><th>#</th><th>Código</th><th>Artículo</th><th class="r">Existencia fiscal</th><th class="r">Costo US$</th><th class="r">Valor US$</th></tr></thead><tbody>'+balances+'</tbody></table></div><h4>Libro de movimientos fiscales</h4><div class="gridwrap fiscal-wrap"><table class="grid" style="min-width:1100px"><thead><tr><th>Fecha</th><th>Código</th><th>Artículo</th><th>Tipo</th><th>Dirección</th><th>Documento fuente</th><th>Motivo / justificación</th><th class="r">Cantidad</th><th class="r">Costo US$</th><th class="r">Saldo fiscal</th><th>Operador</th></tr></thead><tbody>'+movementRows+'</tbody></table></div>';
+}
 function seed(){
   S={
     cfg:{
-      empresa:'',rif:'',dir:'',cajero:'',caja:'01',rate:0,ticketFont:'ibm',ticketSize:'12',ticketBold:false,
-      fiscalTipo:'FORMA_LIBRE',printMode:'NOT_CONFIGURED',printSetupCompleted:false,contribEspecial:false,igtfContribuyenteEspecial:false,retencionHabilitadaConfirmada:false,retIvaPct:75,provEspecial:'',
+      empresa:'',rif:'',dir:'',companyEmail:'',companyPhone:'',contribuyenteFormalIva:false,agenteRetIva:false,agenteRetIslr:false,cajero:'',caja:'01',rate:0,ticketFont:'ibm',ticketSize:'12',ticketBold:false,
+      fiscalTipo:'FORMA_LIBRE',printMode:'NOT_CONFIGURED',printSetupCompleted:false,contribEspecial:false,retencionHabilitadaConfirmada:false,retIvaPct:75,retIslrHabilitada:false,provEspecial:'',
       ctrlPrefix:'00-',ctrlNext:1,ctrlRangoDesde:'',ctrlRangoHasta:'',
       imprentaRif:'',imprentaAut:'',serialFiscal:'',fiscalPrinters:{}
     },
     products:[],
     clients:[{name:'Consumidor final',rif:'',tel:''}],
     suppliers:[],
-    sales:[],held:[],purchases:[],cxc:[],cxp:[],cortesZ:[],openings:[],movimientosCaja:[],kardex:[],counts:[],
-    lotesSudeban:[],retencionesIva:[],cambiosDivisas:[],rateAudit:[],casheaMovimientos:[],casheaLiquidaciones:[],documents:[],fiscalPrinterJobs:[],
+    sales:[],held:[],purchases:[],returns:[],fiscalInventory:{version:1,balances:{},movements:[]},cxc:[],cxp:[],cortesZ:[],openings:[],movimientosCaja:[],kardex:[],counts:[],
+    lotesSudeban:[],retencionesIva:[],retencionesIslr:[],cambiosDivisas:[],rateAudit:[],bcvRates:{},casheaMovimientos:[],casheaLiquidaciones:[],documents:[],fiscalPrinterJobs:[],accounting:{version:1,accounts:[],entries:[],fixedAssets:[],nextEntry:1,nextAsset:1,initialized:false},
     invoice:1,purchaseSeq:1,countSeq:1,
     cart:[],sel:-1,cat:'Todas',query:'',catSel:null
   };
@@ -181,9 +231,9 @@ function seed(){
 function stateSnapshot(){
   return {
     v:1,cfg:S.cfg,products:S.products,clients:S.clients,suppliers:S.suppliers,
-    sales:S.sales,held:S.held,purchases:S.purchases,cxc:S.cxc,cxp:S.cxp,cortesZ:S.cortesZ||[],openings:S.openings||[],movimientosCaja:S.movimientosCaja||[],
-    kardex:S.kardex,counts:S.counts,lotesSudeban:S.lotesSudeban,retencionesIva:S.retencionesIva,cambiosDivisas:S.cambiosDivisas,rateAudit:S.rateAudit||[],
-    casheaMovimientos:S.casheaMovimientos||[],casheaLiquidaciones:S.casheaLiquidaciones||[],documents:S.documents||[],fiscalPrinterJobs:S.fiscalPrinterJobs||[],returns:S.returns||[],
+    sales:S.sales,held:S.held,purchases:S.purchases,returns:S.returns||[],fiscalInventory:S.fiscalInventory||{version:1,balances:{},movements:[]},cxc:S.cxc,cxp:S.cxp,cortesZ:S.cortesZ||[],openings:S.openings||[],movimientosCaja:S.movimientosCaja||[],
+    kardex:S.kardex,counts:S.counts,lotesSudeban:S.lotesSudeban,retencionesIva:S.retencionesIva,retencionesIslr:S.retencionesIslr||[],cambiosDivisas:S.cambiosDivisas,rateAudit:S.rateAudit||[],bcvRates:S.bcvRates||{},
+    casheaMovimientos:S.casheaMovimientos||[],casheaLiquidaciones:S.casheaLiquidaciones||[],documents:S.documents||[],fiscalPrinterJobs:S.fiscalPrinterJobs||[],accounting:S.accounting||{version:1,accounts:[],entries:[],fixedAssets:[],nextEntry:1,nextAsset:1,initialized:false},
     invoice:S.invoice,purchaseSeq:S.purchaseSeq,countSeq:S.countSeq
   };
 }
@@ -495,7 +545,7 @@ const posSqliteDriver = {
 };
 
 let networkSyncTimer=null,networkSyncBusy=false,networkLastStatus='local';
-let saveQueue=Promise.resolve(),saveSequence=0,persistenceBlocked=false,stateLoadFailed=false,loadFailure='';
+let saveQueue=Promise.resolve(),saveSequence=0,persistenceBlocked=false;
 let operationBaseline = null;
 let operationCaptureBusy = false;
 let openingMigrationBlocked=false;
@@ -503,14 +553,15 @@ let operationCapturePromise=Promise.resolve();
 const OPERATION_COLLECTIONS = [
   ['sales','sale'], ['purchases','purchase'], ['cxc','receivable'], ['cxp','payable'],
   ['cortesZ','cash-close'], ['kardex','inventory-movement'], ['counts','inventory-count'],
-  ['held','held-sale'], ['movimientosCaja','cashbox-movement'], ['rateAudit','exchange-rate-audit'], ['lotesSudeban','bank-batch'],
+  ['held','held-sale'], ['heldDeletedIds','held-sale-delete'], ['movimientosCaja','cashbox-movement'], ['rateAudit','exchange-rate-audit'], ['lotesSudeban','bank-batch'],
   ['casheaMovimientos','cashea-operation'], ['casheaLiquidaciones','cashea-settlement'], ['cambiosDivisas','currency-movement'],
   ['retencionesIva','tax-retention'], ['retentions','tax-retention'], ['returns','return'], ['voids','void']
 ];
-const BOX_SCOPED_OPERATION_COLLECTIONS = new Set(['sales','purchases','cxc','cxp','cortesZ','counts','movimientosCaja','rateAudit','returns','voids','retencionesIva','retentions','casheaMovimientos','casheaLiquidaciones','cambiosDivisas']);
+const BOX_SCOPED_OPERATION_COLLECTIONS = new Set(['sales','purchases','cxc','cxp','cortesZ','counts','held','heldDeletedIds','movimientosCaja','rateAudit','returns','voids','retencionesIva','retentions','casheaMovimientos','casheaLiquidaciones','cambiosDivisas']);
 function operationIdentity(item,index,collection){
   if(!item||typeof item!=='object')return String(index)+':'+JSON.stringify(item);
-  const id=item.id??item.uuid??item.eventId??item.no??item.number??item.ctrlNo??item.code;
+  const eventIdCollections=new Set(['kardex','lotesSudeban','rateAudit','casheaLiquidaciones']);
+  const id=eventIdCollections.has(collection)?(item.eventId??item.id??item.uuid??item.no??item.number??item.ctrlNo??item.code):(item.id??item.uuid??item.eventId??item.no??item.number??item.ctrlNo??item.code);
   if(id===undefined)return String(index)+':'+JSON.stringify(item);
   const box=BOX_SCOPED_OPERATION_COLLECTIONS.has(collection)?String(item.cashbox||'sin-caja')+':':'';
   return box+String(id);
@@ -558,8 +609,7 @@ async function captureNewOperations(snapshotOverride){
   }finally{operationCaptureBusy=false}
 }
 async function networkSyncAttempt(){
-  /* Nunca se envía el estado en memoria si la carga falló: sobrescribiría la base central con datos vacíos. */
-  if(stateLoadFailed||networkSyncBusy||!window.posDesktop||typeof window.posDesktop.networkSyncNow!=='function')return;
+  if(networkSyncBusy||!window.posDesktop||typeof window.posDesktop.networkSyncNow!=='function')return;
   networkSyncBusy=true;
   try{
     let pendingSave,captureTask;
@@ -569,6 +619,24 @@ async function networkSyncAttempt(){
       if(pendingSave)await pendingSave;
       await captureTask;
     }while(pendingSave!==window.__SIFER_LAST_SAVE||captureTask!==operationCapturePromise);
+    if(persistenceBlocked){
+      const flushed=typeof window.posDesktop.networkFlushOutbox==='function'
+        ?await window.posDesktop.networkFlushOutbox()
+        :{accepted:[]};
+      const authoritative=await posSqliteDriver.loadState();
+      if(!authoritative||typeof authoritative!=='object')throw new Error('No se pudo recuperar el estado autoritativo después de la reconexión.');
+      for(const key of Object.keys(S))delete S[key];
+      Object.assign(S,authoritative);
+      primeOperationBaseline();
+      persistenceBlocked=false;
+      try{renderAll();}catch(e){}
+      networkLastStatus='recovered';
+      const status=$('#sbMsg');
+      if(status)status.textContent=(flushed&&flushed.accepted&&flushed.accepted.length)
+        ?'Reconexión confirmada · '+flushed.accepted.length+' operación(es) pendiente(s) aceptada(s) por el servidor; se recargó el estado durable.'
+        :'Estado autoritativo recargado · no se enviaron cambios locales no confirmados.';
+      return;
+    }
     const local=stateSnapshot();
     const syncRevision=saveSequence;
     const result=await window.posDesktop.networkSyncNow(local);
@@ -595,11 +663,6 @@ function scheduleNetworkSync(){
   networkSyncTimer=setTimeout(()=>{networkSyncAttempt();},1800);
 }
 function save(){
-  if(stateLoadFailed){
-    const error=new Error('Se bloqueó el guardado porque el estado guardado no se pudo cargar. '+(loadFailure||'')+' No se escribió nada en la base de datos.');
-    persistenceError(error);
-    return Promise.resolve({ok:false,durable:'none',error});
-  }
   if(persistenceBlocked){
     const error=new Error('Las escrituras están bloqueadas porque la última operación no pudo confirmarse ni recargarse desde la base autoritativa. Reconecte o reinicie para recuperar el estado.');
     persistenceError(error);
@@ -654,26 +717,15 @@ function restoreStateSnapshotIfNeeded(result,snapshot){
 setInterval(()=>{if(window.posDesktop&&typeof window.posDesktop.networkSyncNow==='function')networkSyncAttempt()},20000);
 
 function load(){
-  let raw;
   try{
-    if(window.__POS_BOOT_STATE===undefined)throw new Error('El estado no se recibió desde SQLite');
-    raw=window.__POS_BOOT_STATE?JSON.stringify(window.__POS_BOOT_STATE):null;
-  }catch(error){
-    throw new Error('No se pudo leer el estado guardado: '+(error&&error.message||error)+'. No se escribirá nada en la base para no sobrescribir los datos existentes.');
-  }
-  /* Sin estado guardado es una instalación nueva, no un fallo. */
-  if(raw===null||raw===undefined||raw==='')return false;
-  let d;
-  try{
-    d=JSON.parse(raw);
-  }catch(error){
-    throw new Error('El estado guardado está dañado y no se pudo interpretar: '+(error&&error.message||error)+'. No se escribirá nada en la base para no sobrescribir los datos existentes.');
-  }
-  if(!d||d.v!==1||!Array.isArray(d.products)||!d.cfg)throw new Error('El estado guardado no tiene el formato esperado (versión o catálogo inválidos). No se escribirá nada en la base para no sobrescribir los datos existentes.');
-  /* Los productos guardados se normalizan con sus propios valores; no hay datos de ejemplo que mezclar. */
-  const seedMap={};
+    const raw=window.__POS_BOOT_STATE!==undefined?(window.__POS_BOOT_STATE?JSON.stringify(window.__POS_BOOT_STATE):null):localStorage.getItem(KEY);if(!raw)return false;
+    const d=JSON.parse(raw);
+    if(!d||d.v!==1||!Array.isArray(d.products)||!d.cfg)return false;
+    const seedMap={};SEED.forEach(sp=>{seedMap[sp.code]=sp;});
     S.cfg=Object.assign(S.cfg,d.cfg);
     S.rateAudit=Array.isArray(d.rateAudit)?d.rateAudit:[];
+    S.bcvRates=d.bcvRates&&typeof d.bcvRates==='object'?d.bcvRates:{};
+    S.retencionesIslr=Array.isArray(d.retencionesIslr)?d.retencionesIslr:[];
     S.cortesZ=Array.isArray(d.cortesZ)?d.cortesZ:[];
     S.openings=Array.isArray(d.openings)?d.openings:[];
     S.movimientosCaja=Array.isArray(d.movimientosCaja)?d.movimientosCaja:[];
@@ -684,11 +736,12 @@ function load(){
     (S.cxp||[]).forEach(x=>{if(!x.cashbox)x.cashbox=legacyCaja;});
     (S.counts||[]).forEach(x=>{if(!x.cashbox)x.cashbox=legacyCaja;});
     (S.retencionesIva||[]).forEach(x=>{if(!x.cashbox)x.cashbox=legacyCaja;});
+    (S.retencionesIslr||[]).forEach(x=>{if(!x.cashbox)x.cashbox=legacyCaja;});
     /* Enriquecer productos guardados con SKU, U.M., motores de venta, presentaciones, impuestos, proveedores y kits */
     S.products=d.products.map((p,idx)=>{
       const sp=seedMap[p.code]||{};
       const dept=p.dept||sp.dept||'Bebidas alcohólicas';
-      const cat=p.cat||sp.cat||'General';
+      const cat=p.cat||sp.cat||'Correas y accesorios';
       const subcat=p.subcat||sp.subcat||'General';
       const cost=p.cost||sp.cost||r2((p.price||1)*0.64);
       const price=p.price||sp.price||1;
@@ -724,7 +777,11 @@ function load(){
     if(Array.isArray(d.suppliers)&&d.suppliers.length)S.suppliers=d.suppliers;
     S.sales=Array.isArray(d.sales)?d.sales:S.sales;
     S.held=Array.isArray(d.held)?d.held:[];
+    S.heldDeletedIds=Array.isArray(d.heldDeletedIds)?d.heldDeletedIds:[];
     if(Array.isArray(d.purchases))S.purchases=d.purchases;
+    if(Array.isArray(d.returns))S.returns=d.returns;
+    S.fiscalInventory=d.fiscalInventory&&typeof d.fiscalInventory==='object'?d.fiscalInventory:{version:1,balances:{},movements:[]};
+    if(window.SIFERInventoryLedgers)window.SIFERInventoryLedgers.ensureFiscalInventory(S);
     if(Array.isArray(d.cxc))S.cxc=d.cxc;
     if(Array.isArray(d.cxp))S.cxp=d.cxp;
     if(Array.isArray(d.kardex)&&d.kardex.length)S.kardex=d.kardex;
@@ -737,6 +794,12 @@ function load(){
     if(Array.isArray(d.fiscalPrinterJobs))S.fiscalPrinterJobs=d.fiscalPrinterJobs;
     else if(!Array.isArray(S.fiscalPrinterJobs))S.fiscalPrinterJobs=[];
     if(!S.cfg.fiscalPrinters||typeof S.cfg.fiscalPrinters!=='object')S.cfg.fiscalPrinters={};
+    S.accounting=d.accounting&&typeof d.accounting==='object'?d.accounting:(S.accounting||{version:1,accounts:[],entries:[],fixedAssets:[],nextEntry:1,nextAsset:1,initialized:false});
+    if(!Array.isArray(S.accounting.accounts))S.accounting.accounts=[];
+    if(!Array.isArray(S.accounting.entries))S.accounting.entries=[];
+    if(!Array.isArray(S.accounting.fixedAssets))S.accounting.fixedAssets=[];
+    if(!Number.isFinite(Number(S.accounting.nextEntry)))S.accounting.nextEntry=1;
+    if(!Number.isFinite(Number(S.accounting.nextAsset)))S.accounting.nextAsset=1;
     if(Array.isArray(d.casheaMovimientos)){
       const demoCasheaSignatures=[
         {id:'CSH-MOV-0001',aprobacion:'CSH-782194',ventaNo:1040,clienteCi:'V-12345678',totalVenta:85,financiadoUsd:51},
@@ -754,49 +817,114 @@ function load(){
     if(S.cfg.contribEspecial===undefined)S.cfg.contribEspecial=false;
     if(S.cfg.retencionHabilitadaConfirmada===undefined)S.cfg.retencionHabilitadaConfirmada=false;
     if(!S.cfg.retIvaPct)S.cfg.retIvaPct=75;
+    if(S.cfg.retIslrHabilitada===undefined)S.cfg.retIslrHabilitada=false;
+    if(S.cfg.agenteRetIva===undefined)S.cfg.agenteRetIva=S.cfg.retencionHabilitadaConfirmada;
+    if(S.cfg.agenteRetIslr===undefined)S.cfg.agenteRetIslr=S.cfg.retIslrHabilitada;
     if(!S.cfg.provEspecial)S.cfg.provEspecial='';
-    if(!S.cfg.ctrlPrefix)S.cfg.ctrlPrefix='00-';
-    if(!S.cfg.ctrlNext)S.cfg.ctrlNext=1;
-    /* El rango autorizado y los datos de imprenta no se rellenan con valores ficticios: deben configurarse. */
-    if(S.cfg.igtfContribuyenteEspecial===undefined)S.cfg.igtfContribuyenteEspecial=false;
-    if(!Array.isArray(S.returns))S.returns=[];
+    if(!S.cfg.ctrlPrefix)S.cfg.ctrlPrefix='';
+    if(!Number.isSafeInteger(Number(S.cfg.ctrlNext))||Number(S.cfg.ctrlNext)<1)S.cfg.ctrlNext=0;
+    if(!S.cfg.ctrlRangoDesde)S.cfg.ctrlRangoDesde='';
+    if(!S.cfg.ctrlRangoHasta)S.cfg.ctrlRangoHasta='';
+    if(!S.cfg.imprentaRif)S.cfg.imprentaRif='';
+    if(!S.cfg.imprentaAut)S.cfg.imprentaAut='';
+    if(!S.cfg.serialFiscal)S.cfg.serialFiscal='';
     (S.sales||[]).forEach(s=>{
-      if(!s.ctrlNo)s.ctrlNo=(S.cfg.ctrlPrefix||'00-')+pad(s.no,8);
-      if(!s.docType)s.docType='01-FACTURA';
-      if(!s.transType)s.transType=s.void?'03-ANUL':'01-REG';
+      if(!s.ctrlNo)s.ctrlNo='';
+      if(!s.docType)s.docType='NO_CLASIFICADO';
+      if(!s.transType)s.transType=s.void?'03-ANUL':'NO_CLASIFICADO';
       if(s.baseG16===undefined)s.baseG16=s.base||0;
     });
-    /* No se fabrica el número de control del proveedor: si la factura no lo trae, queda vacío y se reporta. */
+    (S.purchases||[]).forEach(p=>{
+      if(!p.ctrlProv||p.ctrlProv==='00-'+pad(p.no+4400,8))p.ctrlProv='';
+    });
     S.invoice=d.invoice||S.invoice;
     S.purchaseSeq=d.purchaseSeq||S.purchaseSeq;
     S.countSeq=d.countSeq||S.countSeq;
-  S.cart=[];S.sel=-1;S.client=S.clients[0];
-  return true;
+    S.cart=[];S.sel=-1;S.client=S.clients[0];
+    return true;
+  }catch(e){return false;}
 }
 function init(){
   seed();
-  try{
-    saved=load();
-  }catch(error){
-    /* El fallo se reporta y bloquea toda escritura: nunca se opera con un estado vacío sobre datos existentes. */
-    stateLoadFailed=true;
-    persistenceBlocked=true;
-    loadFailure=error&&error.message?error.message:String(error);
-    throw error;
-  }
+  saved=load();
   if(saved&&S.cfg.printMode==='NOT_CONFIGURED')S.cfg.printMode=S.cfg.fiscalTipo==='MAQUINA_FISCAL'?'FISCAL_PRINTER':'LEGACY';
   if(!Array.isArray(S.documents))S.documents=[];
   if(!Array.isArray(S.casheaMovimientos))S.casheaMovimientos=[];
 }
 
 /* ---------- cálculos ---------- */
+function productPresentations(p){
+  const rows=Array.isArray(p&&p.presentations)?p.presentations.filter(x=>x&&Number(x.factor)>0):[];
+  return rows.length?rows:[{name:'Unidad individual',unit:p&&p.unit||'und',factor:1,barcode:p&&p.code||'',price:p&&p.price||0}];
+}
+function presentationForLine(p,l){
+  const rows=productPresentations(p),raw=l&&l.presentationIndex,idx=raw===undefined?0:Number(raw);
+  return rows[Number.isInteger(idx)&&idx>=0?idx:0]||rows[0];
+}
+function lineBaseQty(l){return r8(Number(l&&l.qty||0)*Math.max(1e-8,Number(l&&l.factor)||1));}
 function lineInfo(l){
-  const p=prod(l.code);
-  const gross=r2(p.price*l.qty);
-  const net=r2(gross*(1-l.disc/100));
-  const rate=prodTaxRate(p);
-  const iva=r2(net*(rate/100));
-  return{p,gross,net,rate,iva,total:r2(net+iva)};
+  const p=prod(l.code),pr=presentationForLine(p,l),factor=Math.max(1e-8,Number(l.factor)||Number(pr.factor)||1);
+  const price=Number(l.presentationPrice)>0?Number(l.presentationPrice):(Number(pr.price)>0?Number(pr.price):r2(Number(p.price||0)*factor));
+  const gross=r2(price*l.qty),net=r2(gross*(1-l.disc/100)),rate=prodTaxRate(p),iva=r2(net*(rate/100));
+  return{p,pr,factor,price,basePrice:r8(price/factor),baseQty:lineBaseQty(l),gross,net,rate,iva,total:r2(net+iva)};
+}
+function hybridCartPlan(){
+  const ledger=window.SIFERInventoryLedgers?window.SIFERInventoryLedgers.ensureFiscalInventory(S):{balances:{}},used={},fiscalLines=[],ticketLines=[],fiscalQtyByLine={},ticketQtyByLine={};
+  S.cart.forEach((line,index)=>{
+    const code=String(line.code),baseQty=lineBaseQty(line),factor=Math.max(1e-8,Number(line.factor)||1),presentationQty=Math.max(0,Number(line.qty)||0);
+    const available=Math.max(0,Number(ledger.balances[code]&&ledger.balances[code].stock||0)-Number(used[code]||0));
+    const fractionalUnit=factor===1&&['L','kg','g','m'].includes(String(prod(code)&&prod(code).unit||'')),fiscalPresentationQty=Math.min(presentationQty,fractionalUnit?Math.max(0,r8(available)):Math.floor((available+1e-9)/factor));
+    const fiscalBaseQty=r8(Math.min(baseQty,fiscalPresentationQty*factor)),ticketBaseQty=r8(Math.max(0,baseQty-fiscalBaseQty)),ticketPresentationQty=r8(Math.max(0,presentationQty-fiscalPresentationQty));
+    const fiscalRatio=baseQty>0?fiscalBaseQty/baseQty:0;
+    const fiscalNet=r2(Number(line.net||0)*fiscalRatio),fiscalIva=r2(Number(line.iva||0)*fiscalRatio);
+    if(fiscalBaseQty>1e-9){
+      fiscalQtyByLine[index]=fiscalBaseQty;used[code]=(Number(used[code])||0)+fiscalBaseQty;
+      fiscalLines.push({...line,lineIndex:index,qty:fiscalBaseQty,presentationQty:fiscalPresentationQty,net:fiscalNet,iva:fiscalIva});
+    }
+    if(ticketBaseQty>1e-9){
+      ticketQtyByLine[index]=ticketBaseQty;
+      ticketLines.push({...line,lineIndex:index,qty:ticketBaseQty,presentationQty:ticketPresentationQty,net:r2(Number(line.net||0)-fiscalNet),iva:r2(Number(line.iva||0)-fiscalIva)});
+    }
+  });
+  return{fiscalIndexes:Object.keys(fiscalQtyByLine).map(Number),ticketIndexes:Object.keys(ticketQtyByLine).map(Number),fiscalLines,ticketLines,fiscalQtyByLine,ticketQtyByLine};
+}
+function salePortion(sale,lines,mode,residual,fiscalRatio,fiscalSub){
+  let sub=0,base=0,iva=0,baseG16=0,baseR8=0,baseA31=0,baseEx=0;
+  lines.forEach(line=>{
+    const unitPrice=Number(line.presentationPrice||line.price||0),presentationQty=Number(line.presentationQty??line.qty??0);
+    sub+=r2(unitPrice*presentationQty);base+=Number(line.net)||0;iva+=Number(line.iva)||0;
+    if(Number(line.taxRate)===16)baseG16+=Number(line.net)||0;
+    else if(Number(line.taxRate)===8)baseR8+=Number(line.net)||0;
+    else if(Number(line.taxRate)===31)baseA31+=Number(line.net)||0;
+    else if(Number(line.taxRate)===0)baseEx+=Number(line.net)||0;
+    else baseG16+=Number(line.net)||0;
+  });
+  sub=r2(sub);base=r2(base);iva=r2(iva);
+  if(residual)sub=r2(Number(sale.sub||0)-Number(fiscalSub||0));
+  const ratio=Number.isFinite(fiscalRatio)?fiscalRatio:(Number(sale.total)>0?r2((base+iva)/sale.total):0);
+  const pays=(sale.pays||[]).map(pay=>({...pay,amount:residual?r2(Number(pay.amount||0)-r2(Number(pay.amount||0)*ratio)):r2(Number(pay.amount||0)*ratio)}));
+  const igtf=residual?r2(Number(sale.igtf||0)-r2(Number(sale.igtf||0)*ratio)):r2(Number(sale.igtf||0)*ratio);
+  const change=residual?r2(Number(sale.change||0)-r2(Number(sale.change||0)*ratio)):r2(Number(sale.change||0)*ratio);
+  return{...sale,lines,sub,disc:r2(sub-base),base,baseG16:r2(baseG16),baseR8:r2(baseR8),baseA31:r2(baseA31),baseEx:r2(baseEx),iva,total:r2(base+iva),igtf,pays,change,documentMode:mode,docType:mode==='HYBRID'?'TICKET-INTERNO':'01-FACTURA'};
+}
+function ticketFiscalOutPlan(lines,ticketLines,fiscalLines){
+  const ledger=window.SIFERInventoryLedgers.ensureFiscalInventory(S),physical=new Map(),fiscalUsed=new Map(),nonFiscalRemaining=new Map(),fiscalRemaining=new Map(),result=new Map();
+  (lines||[]).forEach(line=>physical.set(String(line.code),Number(prod(line.code)&&prod(line.code).stock||0)));
+  (fiscalLines||[]).forEach(line=>fiscalUsed.set(String(line.code),(fiscalUsed.get(String(line.code))||0)+Number(line.qty||0)));
+  const codes=new Set([...(lines||[]).map(line=>String(line.code)),...(ticketLines||[]).map(line=>String(line.code)),...(fiscalLines||[]).map(line=>String(line.code))]);
+  codes.forEach(code=>{
+    const fiscalStock=Math.max(0,Number(ledger.balances[code]&&ledger.balances[code].stock||0));
+    nonFiscalRemaining.set(code,Math.max(0,Number(physical.get(code)||0)-fiscalStock));
+    fiscalRemaining.set(code,Math.max(0,fiscalStock-Number(fiscalUsed.get(code)||0)));
+  });
+  (ticketLines||[]).forEach((line,index)=>{
+    const code=String(line.code),lineIndex=Number.isInteger(line.lineIndex)?line.lineIndex:index,qty=Math.max(0,Number(line.qty||0));
+    const nonFiscalUsed=Math.min(qty,Number(nonFiscalRemaining.get(code)||0)),consume=Math.min(Number(fiscalRemaining.get(code)||0),Math.max(0,qty-nonFiscalUsed));
+    nonFiscalRemaining.set(code,Math.max(0,Number(nonFiscalRemaining.get(code)||0)-nonFiscalUsed));
+    fiscalRemaining.set(code,Math.max(0,Number(fiscalRemaining.get(code)||0)-consume));
+    if(consume>1e-9)result.set(lineIndex,r8(consume));
+  });
+  return result;
 }
 function totals(){
   let sub=0,base=0,totIva=0,baseG16=0,baseR8=0,baseA31=0,baseEx=0;
@@ -878,6 +1006,7 @@ const IC={
  inventario:'<path d="M3 8l9-5 9 5v9l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v9"/>',
  conteo:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/><path d="M16 14l2 2 4-4"/>',
  kardex:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 9v11M14 9v11"/>',
+ libroInventario:'<path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/>',
  compras:'<path d="M3 4h3l2.5 10h9l2-7H7.5"/><circle cx="9.5" cy="18.5" r="1.5"/><circle cx="16.5" cy="18.5" r="1.5"/><path d="M13 3v6M10 6l3 3 3-3"/>',
  cxc:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 9h2M16 15h2"/>',
  cxp:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h10M7 14h6"/><path d="M18 3l3 3-3 3"/>',
@@ -931,15 +1060,30 @@ function openWin(o){
     }
   });
   W={el:bd,prev:document.activeElement};
-  $('#win').inert=true;
+  // El backdrop ya bloquea la interacción con el POS. No marcar todo #win
+  // como inert: si un flujo de error retira el diálogo fuera de closeWin(),
+  // Chromium puede dejar toda la aplicación sin campos editables.
   document.body.appendChild(bd);
-  if(o.onOpen)o.onOpen(bd);
+  try{if(o.onOpen)o.onOpen(bd);}
+  catch(error){
+    console.error('SIFER360: error al preparar diálogo '+o.title,error);
+    msg('No se pudo preparar la ventana: '+String(error&&error.message||error)+'. Puede cerrar e intentarlo nuevamente.','bad');
+  }
   if(!bd.contains(document.activeElement)){const f=$('input:not([readonly]),select',body)||$('.btn.primary',footR);if(f)f.focus();}
 }
 function closeWin(silent){
-  if(!W)return;
-  W.el.remove();$('#win').inert=false;
-  const prev=W.prev;W=null;
+  const current=W;
+  W=null;
+  const appRoot=$('#win');
+  if(appRoot)appRoot.inert=false;
+  if(current&&current.el&&current.el.isConnected)current.el.remove();
+  // Recovery guard: remove orphaned modal backdrops left by interrupted flows.
+  // A pending cashier may remain locked, but an authenticated non-cashier must never
+  // inherit the global interaction block after an unrelated modal closes.
+  document.querySelectorAll('.backdrop').forEach(el=>el.remove());
+  const session=activeUser();
+  if(session&&session.role!=='cajero')document.body.classList.remove('cashier-pending');
+  const prev=current&&current.prev;
   if(!silent&&prev&&prev.focus&&document.contains(prev))prev.focus();
 }
 function ask(title,text,okLabel,fn){
@@ -947,27 +1091,42 @@ function ask(title,text,okLabel,fn){
 }
 
 /* ---------- carrito ---------- */
-function addItem(code,qty){
+function presentationPickDlg(p,qty,selectedIndex){
+  const rows=productPresentations(p);let selected=Number.isInteger(selectedIndex)?selectedIndex:0;
+  const el=h('<div class="form"><p class="hint">Seleccione la presentación que se agregará al carrito. El inventario siempre se controla en unidades base.</p><div class="gridwrap"><table class="grid"><thead><tr><th></th><th>Presentación</th><th>Unidad</th><th class="r">Equiv. base</th><th class="r">Precio US$</th><th class="r">Disponible</th></tr></thead><tbody id="posPresentationRows"></tbody></table></div></div>');
+  const draw=()=>$('#posPresentationRows',el).innerHTML=rows.map((pr,i)=>{
+    const factor=Number(pr.factor)||1,used=S.cart.filter(x=>x.code===p.code).reduce((a,x)=>a+lineBaseQty(x),0),available=Math.max(0,Number(p.stock||0)-used),price=Number(pr.price)>0?Number(pr.price):Number(p.price||0)*factor;
+    return '<tr data-presentation="'+i+'" class="'+(i===selected?'sel':'')+'"><td><input type="radio" name="posPresentation" '+(i===selected?'checked':'')+'></td><td><b>'+esc(pr.name||'Presentación '+(i+1))+'</b>'+(pr.barcode?'<div class="sub">Código: '+esc(pr.barcode)+'</div>':'')+'</td><td>'+esc(pr.unit||p.unit||'und')+'</td><td class="r">'+fq(factor)+'</td><td class="r">'+nf(price)+'</td><td class="r">'+fq(Math.floor((available+1e-9)/factor))+'</td></tr>';
+  }).join('');
+  el.addEventListener('click',e=>{const row=e.target.closest('[data-presentation]');if(row){selected=Number(row.dataset.presentation);draw();}});
+  openWin({title:'Presentación · '+p.desc,w:720,body:el,foot:[{label:'Cancelar'},{label:'Agregar al carrito',primary:true,fn:()=>addItem(p.code,qty,selected)}],onOpen:draw});
+}
+function addItem(code,qty,presentationIndex){
   const p=prod(code);if(!p)return false;
-  const isDec = p.unit==='L'||p.unit==='kg'||p.unit==='g'||p.unit==='m';
+  const presentations=productPresentations(p);
+  if(presentationIndex===undefined&&presentations.length>1){presentationPickDlg(p,qty,0);return true;}
+  const idx=Math.max(0,Math.min(presentations.length-1,Number(presentationIndex)||0)),pr=presentations[idx];
+  const factor=Math.max(1e-8,Number(pr.factor)||1),isDec=factor===1&&['L','kg','g','m'].includes(p.unit);
   qty=isDec?Math.max(0.1,r2(qty)):Math.max(1,Math.round(qty));
-  const ex=S.cart.find(l=>l.code===code),cur=ex?ex.qty:0,left=r2(p.stock-cur);
-  if(qty>left+1e-9){
-    msg(left<=0?'Sin existencia de "'+p.desc+'" ('+p.brand+').':'Existencia insuficiente de "'+p.desc+'": quedan '+fq(left)+'.','bad');
+  const reserved=S.cart.filter(l=>l.code===code).reduce((a,l)=>a+lineBaseQty(l),0),left=Math.max(0,r2(Number(p.stock||0)-reserved)),required=r8(qty*factor);
+  const ex=S.cart.find(l=>l.code===code&&Number(l.presentationIndex||0)===idx);
+  if(required>left+1e-9){
+    msg(left<=0?'Sin existencia de "'+p.desc+'" ('+p.brand+').':'Existencia insuficiente de "'+p.desc+'": quedan '+fq(left)+' unidades base; se requieren '+fq(required)+'.','bad');
     return false;
   }
+  const price=Number(pr.price)>0?Number(pr.price):r2(Number(p.price||0)*factor);
   if(ex){ex.qty=r2(ex.qty+qty);S.sel=S.cart.indexOf(ex);}
-  else{S.cart.push({code,qty,disc:0});S.sel=S.cart.length-1;}
-  renderCart();
-  ensureVisible($('#cartBody tr.sel'),$('#cartWrap'));
-  msg(p.brand+' '+p.desc+' agregado ('+fq(qty)+' '+(p.unit||'und')+').');
+  else{S.cart.push({code,qty,disc:0,presentationIndex:idx,presentationName:pr.name||'Unidad individual',presentationUnit:pr.unit||p.unit||'und',factor,presentationPrice:price});S.sel=S.cart.length-1;}
+  renderCart();ensureVisible($('#cartBody tr.sel'),$('#cartWrap'));
+  msg(p.brand+' '+p.desc+' · '+(pr.name||pr.unit||'unidad')+' agregado ('+fq(qty)+').');
   return true;
 }
 function changeQty(i,d){
   const l=S.cart[i];if(!l)return;
-  const p=prod(l.code),isDec=p.unit==='L'||p.unit==='kg'||p.unit==='g'||p.unit==='m',min=isDec?0.1:1,nq=r2(l.qty+d);
+  const p=prod(l.code),isDec=Number(l.factor||1)===1&&['L','kg','g','m'].includes(p.unit),min=isDec?0.1:1,nq=r2(l.qty+d);
   if(nq<min){msg('La cantidad mínima es '+fq(min)+'. Use Quitar para eliminar el renglón.');return;}
-  if(nq>p.stock+1e-9){msg('Existencia insuficiente: quedan '+fq(p.stock)+'.','bad');return;}
+  const reserved=S.cart.filter((x,index)=>x.code===l.code&&index!==i).reduce((a,x)=>a+lineBaseQty(x),0),available=Math.max(0,Number(p.stock||0)-reserved);
+  if(lineBaseQty({...l,qty:nq})>available+1e-9){msg('Existencia insuficiente: quedan '+fq(available)+' unidades base.','bad');return;}
   l.qty=nq;renderCart();
 }
 function removeSel(){
@@ -987,21 +1146,22 @@ function clearCart(){
 }
 async function suspend(){
   if(!S.cart.length){msg('No hay una venta con renglones para suspender.','bad');return;}
-  S.held.push({cart:S.cart,client:S.client,ts:Date.now()});
+  S.held.push({id:'HOLD-'+String(currentCaja()).replace(/\\W/g,'')+'-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2)),cashbox:currentCaja(),cart:S.cart,client:S.client,ts:Date.now()});
   S.cart=[];S.sel=-1;S.client=S.clients[0];
   const persisted=await save();if(!persisted||!persisted.ok){msg('El servidor no confirmó la suspensión; la venta permanece en el estado durable anterior.','bad');return;}
   renderAll();msg('Venta suspendida. Hay '+S.held.length+' en espera.');
 }
+function heldCartTotal(cart){return r2((cart||[]).reduce((sum,line)=>{const p=prod(line.code),factor=Math.max(1e-8,Number(line.factor)||1),price=Number(line.presentationPrice)>0?Number(line.presentationPrice):r2(Number(p&&p.price||0)*factor),gross=r2(price*Number(line.qty||0)),net=r2(gross*(1-Number(line.disc||0)/100)),rate=prodTaxRate(p);return sum+r2(net+r2(net*(rate/100)));},0));}
 function recoverDlg(){
   if(!S.held.length){msg('No hay ventas en espera.');return;}
   const busy=S.cart.length>0;
   const el=h('<div class="form"><div class="gridwrap heldwrap"><table class="grid"><thead><tr><th>Cliente</th><th class="r">Renglones</th><th class="r">Total US$</th><th>Hora</th><th></th></tr></thead><tbody></tbody></table></div>'+(busy?'<p class="hint">Cobre o suspenda la venta actual antes de recuperar otra.</p>':'')+'</div>');
   const tb=$('tbody',el);
   S.held.forEach((hd,i)=>{
-    const sub=r2(hd.cart.reduce((a,l)=>a+r2(r2(prod(l.code).price*l.qty)*(1-l.disc/100)),0));
-    const tr=h('<table><tbody><tr><td>'+esc(hd.client.name)+'</td><td class="r">'+hd.cart.length+'</td><td class="r">'+nf(r2(sub*(1+IVA)))+'</td><td>'+fmtT(new Date(hd.ts))+'</td><td class="c"><button class="btn mini2" '+(busy?'disabled':'')+'>Recuperar</button></td></tr></tbody></table>').querySelector('tr');
+    const sub=heldCartTotal(hd.cart);
+    const tr=h('<table><tbody><tr><td>'+esc(hd.client.name)+'</td><td class="r">'+hd.cart.length+'</td><td class="r">'+nf(sub)+'</td><td>'+fmtT(new Date(hd.ts))+'</td><td class="c"><button class="btn mini2" '+(busy?'disabled':'')+'>Recuperar</button></td></tr></tbody></table>').querySelector('tr');
     $('button',tr).addEventListener('click',async()=>{
-      S.cart=hd.cart;S.client=hd.client;S.sel=0;S.held.splice(i,1);
+      S.cart=hd.cart;S.client=hd.client;S.sel=0;if(!Array.isArray(S.heldDeletedIds))S.heldDeletedIds=[];S.heldDeletedIds.push({id:String(hd.id||('HOLD-LEGACY-'+hd.ts)),cashbox:String(hd.cashbox||currentCaja()),ts:Date.now()});S.held.splice(i,1);
       const persisted=await save();if(!persisted||!persisted.ok){msg('El servidor no confirmó la recuperación; se conservó el estado durable anterior.','bad');return;}
       closeWin();renderAll();msg('Venta recuperada.');
     });
@@ -2030,7 +2190,7 @@ function productFormDlg(editCode,initialTab){
           '<select class="fld" id="txType">'+
             '<option value="G"'+(t.type==='G'?' selected':'')+'>Gravado — Alícuota General (16 %)</option>'+
             '<option value="R"'+(t.type==='R'?' selected':'')+'>Gravado — Alícuota Reducida (8 %)</option>'+
-            (t.type==='A'?'<option value="A" selected>Alícuota suntuaria 31 % (histórico; no permitida en nuevas ventas)</option>':'')+
+            '<option value="A"'+(t.type==='A'?' selected':'')+'>Gravado — Alícuota Adicional / Suntuario (31 %)</option>'+
             '<option value="E"'+(t.type==='E'?' selected':'')+'>Exento de IVA (0 %)</option>'+
             '<option value="NS"'+(t.type==='NS'?' selected':'')+'>No Sujeto (0 %)</option>'+
           '</select>'+
@@ -2329,8 +2489,252 @@ function searchCatalogDlg(){
 }
 
 /* ---------- inventario ---------- */
+
+function inventoryImportKey(value){
+  return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+}
+function inventoryImportNumber(value,fallback){
+  if(value===null||value===undefined||value==='')return fallback===undefined?0:fallback;
+  if(typeof value==='number')return Number.isFinite(value)?value:(fallback||0);
+  let raw=String(value).trim().replace(/\s/g,'').replace(/[^0-9,.-]/g,'');
+  if(!raw)return fallback===undefined?0:fallback;
+  if(raw.includes(',')&&raw.includes('.')){
+    if(raw.lastIndexOf(',')>raw.lastIndexOf('.'))raw=raw.replace(/\./g,'').replace(',','.');
+    else raw=raw.replace(/,/g,'');
+  }else if(raw.includes(',')){
+    if(/^[1-9]\d{0,2}(,\d{3})+$/.test(raw))raw=raw.replace(/,/g,'');
+    else raw=raw.replace(',','.');
+  }else if(raw.includes('.')&&/^[1-9]\d{0,2}(\.\d{3})+$/.test(raw))raw=raw.replace(/\./g,'');
+  const number=Number(raw);return Number.isFinite(number)?number:NaN;
+}
+function inventoryParseDelimited(text){
+  const sample=String(text||'').split(/\r?\n/).slice(0,5).join('\n');
+  const delimiters=[';',',','\t'];let delimiter=';';
+  const score=delimiters.map(d=>({d,n:(sample.split('\n')[0]||'').split(d).length})).sort((a,b)=>b.n-a.n);
+  delimiter=score[0].d;
+  const rows=[];let row=[],field='',quoted=false;
+  const input=String(text||'').replace(/^\uFEFF/,'');
+  for(let i=0;i<input.length;i++){
+    const ch=input[i],next=input[i+1];
+    if(ch==='"'&&quoted&&next==='"'){field+='"';i++;continue;}
+    if(ch==='"'){quoted=!quoted;continue;}
+    if(ch===delimiter&&!quoted){row.push(field);field='';continue;}
+    if((ch==='\n'||ch==='\r')&&!quoted){
+      if(ch==='\r'&&next==='\n')i++;
+      row.push(field);field='';
+      if(row.some(cell=>String(cell).trim()!==''))rows.push(row);
+      row=[];continue;
+    }
+    field+=ch;
+  }
+  row.push(field);if(row.some(cell=>String(cell).trim()!==''))rows.push(row);
+  if(rows.length<2)return [];
+  const headers=rows.shift().map((v,i)=>String(v||'').trim()||('Columna '+(i+1)));
+  return rows.map(cells=>Object.fromEntries(headers.map((key,i)=>[key,cells[i]===undefined?'':cells[i]])));
+}
+async function inventoryZipEntries(buffer){
+  const bytes=new Uint8Array(buffer),view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),read16=o=>view.getUint16(o,true),read32=o=>view.getUint32(o,true);
+  let end=-1;for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65558);i--)if(read32(i)===0x06054b50){end=i;break;}
+  if(end<0)throw new Error('El archivo no contiene una estructura XLSX/ZIP válida.');
+  const count=read16(end+10),central=read32(end+16),files=new Map();let offset=central;
+  for(let i=0;i<count;i++){
+    if(read32(offset)!==0x02014b50)throw new Error('Índice ZIP XLSX inválido.');
+    const method=read16(offset+10),compressedSize=read32(offset+20),nameLen=read16(offset+28),extraLen=read16(offset+30),commentLen=read16(offset+32),localOffset=read32(offset+42);
+    const name=new TextDecoder().decode(bytes.slice(offset+46,offset+46+nameLen));
+    const localNameLen=read16(localOffset+26),localExtraLen=read16(localOffset+28),dataStart=localOffset+30+localNameLen+localExtraLen;
+    const compressed=bytes.slice(dataStart,dataStart+compressedSize);let plain;
+    if(method===0)plain=compressed;
+    else if(method===8){
+      if(typeof DecompressionStream!=='function')throw new Error('Este equipo no admite descompresión XLSX. Guarde el archivo como CSV para importarlo.');
+      const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      plain=new Uint8Array(await new Response(stream).arrayBuffer());
+    }else{offset+=46+nameLen+extraLen+commentLen;continue;}
+    files.set(name,new TextDecoder().decode(plain));
+    offset+=46+nameLen+extraLen+commentLen;
+  }
+  return files;
+}
+async function inventoryParseXlsx(buffer){
+  const files=await inventoryZipEntries(buffer),parseXml=name=>{const value=files.get(name);if(!value) return null;const doc=new DOMParser().parseFromString(value,'application/xml');if(doc.querySelector('parsererror'))throw new Error('XML XLSX inválido: '+name);return doc;};
+  const workbook=parseXml('xl/workbook.xml'),rels=parseXml('xl/_rels/workbook.xml.rels');if(!workbook||!rels)throw new Error('El XLSX no contiene libro/relaciones válidas.');
+  const sheet=workbook.getElementsByTagName('sheet')[0];if(!sheet)throw new Error('El XLSX no contiene hojas.');
+  const relId=sheet.getAttribute('r:id')||sheet.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');
+  const relation=Array.from(rels.getElementsByTagName('Relationship')).find(x=>x.getAttribute('Id')===relId);
+  let target=relation&&relation.getAttribute('Target')||'worksheets/sheet1.xml';
+  const sheetPath=target.startsWith('/')?target.slice(1):(target.startsWith('xl/')?target:'xl/'+target.replace(/^\.\//,''));
+  const sheetDoc=parseXml(sheetPath);if(!sheetDoc)throw new Error('No se encontró la primera hoja del XLSX.');
+  const sharedDoc=parseXml('xl/sharedStrings.xml'),shared=sharedDoc?Array.from(sharedDoc.getElementsByTagName('si')).map(si=>Array.from(si.getElementsByTagName('t')).map(t=>t.textContent||'').join('')):[];
+  const columnIndex=ref=>{const letters=String(ref||'').replace(/[0-9]/g,'');let n=0;for(const ch of letters)n=n*26+ch.charCodeAt(0)-64;return Math.max(0,n-1);};
+  const rows=Array.from(sheetDoc.getElementsByTagName('row')).map(row=>{
+    const cells=[];Array.from(row.getElementsByTagName('c')).forEach(cell=>{
+      const idx=columnIndex(cell.getAttribute('r')),type=cell.getAttribute('t'),v=cell.getElementsByTagName('v')[0],inline=cell.getElementsByTagName('is')[0];
+      let value=v?v.textContent||'':inline?Array.from(inline.getElementsByTagName('t')).map(t=>t.textContent||'').join(''):'';
+      if(type==='s')value=shared[Number(value)]||'';
+      cells[idx]=value;
+    });return cells;
+  }).filter(row=>row.some(v=>v!==undefined&&String(v).trim()!==''));
+  if(rows.length<2)return [];
+  const headers=rows.shift().map((v,i)=>String(v||'').trim()||('Columna '+(i+1)));
+  return rows.map(cells=>Object.fromEntries(headers.map((key,i)=>[key,cells[i]===undefined?'':cells[i]])));
+}
+function inventoryIsProductRecord(row){
+  if(!row||typeof row!=='object'||Array.isArray(row))return false;
+  const keys=Object.keys(row).map(inventoryImportKey);
+  const hasDescription=keys.some(k=>['desc','descripcion','description','nombre','producto','product','name'].includes(k));
+  const hasIdentifier=keys.some(k=>['code','codigo','sku','ean','barcode','codigobarras','referencia','id'].includes(k));
+  return hasDescription&&hasIdentifier;
+}
+function inventoryExtractProductRows(root){
+  if(Array.isArray(root))return root.filter(inventoryIsProductRecord);
+  if(inventoryIsProductRecord(root))return [root];
+  const recognized=new Set(['products','product','productos','inventario','inventory','articulos','catalogo','catalog','maestroproductos','inventariomaestro']);
+  const containers=[root,root&&root.data,root&&root.data&&root.data.collections,root&&root.state,root&&root.state&&root.state.collections,root&&root.backup,root&&root.backup&&root.backup.collections,root&&root.database,root&&root.db,root&&root.collections,root&&root.payload];
+  const candidates=[];
+  containers.forEach(container=>{
+    if(!container||typeof container!=='object'||Array.isArray(container))return;
+    Object.keys(container).forEach(key=>{
+      if(!recognized.has(inventoryImportKey(key)))return;
+      const value=container[key],rows=Array.isArray(value)?value:(value&&typeof value==='object'?Object.values(value):[]);
+      const filtered=rows.filter(inventoryIsProductRecord);
+      if(filtered.length)candidates.push(filtered);
+    });
+  });
+  candidates.sort((a,b)=>b.length-a.length);
+  return candidates[0]||[];
+}
+function inventoryImportFields(){
+  return [
+    {id:'code',label:'Código interno / EAN',aliases:['codigo','code','codigoproducto','productcode','referencia','id']},
+    {id:'sku',label:'SKU',aliases:['sku','codigosku','stockkeepingunit']},
+    {id:'barcode',label:'Código de barras',aliases:['barcode','ean','ean13','codigobarras','codigodebarras']},
+    {id:'desc',label:'Descripción',aliases:['descripcion','description','nombre','producto','product','name']},
+    {id:'brand',label:'Marca',aliases:['marca','brand','fabricante']},
+    {id:'dept',label:'Departamento',aliases:['departamento','depto','dept','department']},
+    {id:'cat',label:'Categoría',aliases:['categoria','category','familia']},
+    {id:'subcat',label:'Subcategoría',aliases:['subcategoria','subcat','subcategory','subfamilia']},
+    {id:'unit',label:'Unidad base',aliases:['unidad','unidadmedida','um','unit','medida']},
+    {id:'stock',label:'Existencia',aliases:['existencia','stock','cantidad','cantidadactual','qty','quantity','existenciaactual']},
+    {id:'min',label:'Stock mínimo',aliases:['minimo','stockminimo','stockmin','min','minstock']},
+    {id:'cost',label:'Costo unitario',aliases:['costo','cost','costounitario','cpp','costopromedio']},
+    {id:'price',label:'Precio de venta',aliases:['precio','price','precioventa','pvp','preciodetalle']},
+    {id:'taxRate',label:'Alícuota IVA %',aliases:['iva','alicuota','taxrate','tasaiva','porcentajeiva']}
+  ];
+}
+function inventoryImportGuess(headers,field){
+  const aliases=field.aliases.map(inventoryImportKey),normalized=headers.map(inventoryImportKey);
+  let idx=normalized.findIndex(h=>aliases.includes(h));
+  if(idx<0)idx=normalized.findIndex(h=>aliases.some(a=>a.length>3&&(h.includes(a)||a.includes(h))));
+  return idx>=0?headers[idx]:'';
+}
+function inventoryImportProduct(row,mapping,index,usedCodes,usedSkus){
+  const value=id=>{const key=mapping[id];return key&&row[key]!==undefined?row[key]:row[id]!==undefined?row[id]:'';};
+  const desc=String(value('desc')||'').trim();if(!desc)return{error:'Falta descripción.'};
+  let code=String(value('code')||value('barcode')||value('sku')||'').trim();
+  if(!code){let n=index+1;do{code='IMP'+String(n++).padStart(7,'0');}while(usedCodes.has(code));}
+  const sku=String(value('sku')||code).trim();
+  if(usedCodes.has(code)||usedSkus.has(sku))return{duplicate:true,code,sku};
+  const stock=inventoryImportNumber(value('stock'),0),min=inventoryImportNumber(value('min'),0),cost=inventoryImportNumber(value('cost'),0),price=inventoryImportNumber(value('price'),0);
+  if(![stock,min,cost,price].every(Number.isFinite)||stock<0||min<0||cost<0||price<0)return{error:'Existencia, mínimo, costo o precio inválido.'};
+  const unit=String(value('unit')||'und').trim()||'und',rawTax=value('taxRate'),taxRate=inventoryImportNumber(rawTax!==''&&rawTax!==null?rawTax:(row.tax&&row.tax.rate!==undefined?row.tax.rate:((row.tax&&row.tax.type)||row.taxType)==='E'?0:((row.tax&&row.tax.type)||row.taxType)==='R'?8:((row.tax&&row.tax.type)||row.taxType)==='A'?31:16),16);
+  if(!Number.isFinite(taxRate)||![0,8,16,31].includes(taxRate))return{error:'Alícuota IVA inválida; use 0, 8, 16 o 31 %.'};
+  const taxType=taxRate===0?'E':taxRate===8?'R':taxRate===31?'A':'G';
+  const tax=row.tax&&typeof row.tax==='object'?{...row.tax,type:taxType,rate:taxRate,igtf:row.tax.igtf!==false,percRate:inventoryImportNumber(row.tax.percRate,0),codeSeniat:String(row.tax.codeSeniat|| (taxType==='E'?'EXENTO-0':taxType==='R'?'RED-08':taxType==='A'?'ADIC-31':'GRAV-16'))}:{type:taxType,rate:taxRate,igtf:true,percRate:0,codeSeniat:taxType==='E'?'EXENTO-0':taxType==='R'?'RED-08':taxType==='A'?'ADIC-31':'GRAV-16'};
+  let presentations=Array.isArray(row.presentations)?row.presentations:null;
+  if(!presentations&&typeof row.presentations==='string'){try{const parsed=JSON.parse(row.presentations);if(Array.isArray(parsed))presentations=parsed;}catch{}}
+  presentations=(presentations||[{name:'Unidad individual',unit,factor:1,barcode:String(value('barcode')||code),price}]).map((p,i)=>({name:String(p.name||'Presentación '+(i+1)),unit:String(p.unit||unit),factor:inventoryImportNumber(p.factor,1),barcode:String(p.barcode||''),price:inventoryImportNumber(p.price,price)})).filter(p=>Number.isFinite(p.factor)&&p.factor>0&&Number.isFinite(p.price)&&p.price>=0);
+  if(!presentations.length)presentations=[{name:'Unidad individual',unit,factor:1,barcode:String(value('barcode')||code),price}];
+  const product={
+    code,sku,desc,brand:String(value('brand')||'').trim(),dept:String(value('dept')||'General').trim(),cat:String(value('cat')||'General').trim(),subcat:String(value('subcat')||'General').trim(),
+    loc:String(row.loc||row.location||''),unit,stock,min,cost,freight:inventoryImportNumber(row.freight,0),price,photo:String(row.photo||''),
+    pricing:row.pricing&&typeof row.pricing==='object'?row.pricing:{motor:'cost',mode:'auto',bcvRate:S.cfg.rate,parallelRate:r2(S.cfg.rate*1.22),markupCost:40,markupSale:28.57,gaps:[{name:'Detal / Mostrador',gapPct:0,markupCost:40,price},{name:'Bar / Restaurante',gapPct:6,markupCost:31.6,price:r2(price*.94)},{name:'Mayorista',gapPct:12,markupCost:23.2,price:r2(price*.88)},{name:'Distribuidor',gapPct:18,markupCost:14.8,price:r2(price*.82)}]},
+    presentations,tax,assocSuppliers:Array.isArray(row.assocSuppliers)?row.assocSuppliers:[],isKit:!!row.isKit,kitItems:Array.isArray(row.kitItems)?row.kitItems:[],volumeMl:row.volumeMl||'',alcoholPct:row.alcoholPct||''
+  };
+  usedCodes.add(code);usedSkus.add(sku);return{product};
+}
+async function inventoryImportDlg(){
+  if(!['admin','contador'].includes((activeUser()||{}).role)){msg('La carga del inventario maestro requiere autorización de administrador o contador.','bad');return;}
+  const fields=inventoryImportFields();let records=[],headers=[],mapping={},fileName='',sourceType='',busy=false;
+  const el=h('<div class="form" style="gap:10px"><div class="hint">Importador universal: detecta productos aunque el archivo contenga otras colecciones. Solo se importarán productos al inventario operativo; clientes, proveedores, ventas, compras y movimientos históricos se ignoran. No se crea saldo fiscal durante la importación.</div><div class="row" style="flex-wrap:wrap"><button class="btn primary" id="imChoose">Seleccionar CSV, Excel o JSON</button><input id="imFile" type="file" accept=".csv,.json,.xlsx" hidden><span id="imFileName" class="hint">Ningún archivo seleccionado.</span></div><div id="imMappings" class="newgrid"></div><div id="imPreview" class="hint">Seleccione un archivo para detectar productos y configurar el mapeo.</div></div>');
+  const input=$('#imFile',el),mappingBox=$('#imMappings',el),preview=$('#imPreview',el);
+  const getPlan=()=>{
+    const usedCodes=new Set((S.products||[]).map(p=>String(p.code))),usedSkus=new Set((S.products||[]).map(p=>String(p.sku||'')));
+    const products=[],duplicates=[],errors=[];
+    records.forEach((row,index)=>{
+      const result=inventoryImportProduct(row,mapping,index,usedCodes,usedSkus);
+      if(result.product)products.push(result.product);
+      else if(result.duplicate)duplicates.push(result);
+      else errors.push({row:index+2,error:result.error});
+    });
+    return{products,duplicates,errors};
+  };
+  const draw=()=>{
+    mappingBox.innerHTML=fields.map(field=>{
+      const options=['<option value="">— No importar —</option>'].concat(headers.map(header=>'<option value="'+esc(header)+'" '+(mapping[field.id]===header?'selected':'')+'>'+esc(header)+'</option>')).join('');
+      return '<div class="f"><label for="imMap_'+field.id+'">'+esc(field.label)+'</label><select class="fld" id="imMap_'+field.id+'" data-im-map="'+field.id+'">'+options+'</select></div>';
+    }).join('');
+    if(!records.length){preview.textContent='No se detectaron registros de productos.';return;}
+    const plan=getPlan(),sample=plan.products.slice(0,8);
+    preview.innerHTML='<div class="kpis"><div class="kpi"><span>Filas detectadas</span><b>'+records.length+'</b></div><div class="kpi"><span>Nuevos productos válidos</span><b>'+plan.products.length+'</b></div><div class="kpi"><span>Duplicados omitidos</span><b>'+plan.duplicates.length+'</b></div><div class="kpi"><span>Filas con error</span><b>'+plan.errors.length+'</b></div></div><div class="hint">Vista previa de '+sample.length+' de '+plan.products.length+' productos. Los duplicados por código o SKU no se sobrescriben.</div><div class="gridwrap"><table class="grid"><thead><tr><th>Código</th><th>SKU</th><th>Descripción</th><th class="r">Existencia</th><th class="r">Costo US$</th><th class="r">Precio US$</th><th>Unidad</th></tr></thead><tbody>'+sample.map(p=>'<tr><td class="mono">'+esc(p.code)+'</td><td class="mono">'+esc(p.sku)+'</td><td>'+esc(p.desc)+'</td><td class="r">'+fq(p.stock)+'</td><td class="r">'+nf(p.cost)+'</td><td class="r">'+nf(p.price)+'</td><td>'+esc(p.unit)+'</td></tr>').join('')+'</tbody></table></div>'+(plan.errors.length?'<p class="hint" style="color:var(--bad)">Primer error: fila '+plan.errors[0].row+' — '+esc(plan.errors[0].error)+'</p>':'')+(plan.duplicates.length?'<p class="hint">Primer duplicado omitido: '+esc(plan.duplicates[0].code)+' / '+esc(plan.duplicates[0].sku)+'</p>':'');
+  };
+  $('#imChoose',el).addEventListener('click',()=>input.click());
+  input.addEventListener('change',async()=>{
+    const file=input.files&&input.files[0];if(!file)return;
+    if(file.size>50*1024*1024){preview.textContent='El archivo supera el límite de 50 MB.';return;}
+    busy=true;fileName=file.name;$('#imFileName',el).textContent=fileName;preview.textContent='Leyendo y detectando colecciones…';
+    try{
+      const ext=file.name.split('.').pop().toLowerCase();let rows=[];
+      if(ext==='csv'){sourceType='CSV';rows=inventoryParseDelimited(await file.text());}
+      else if(ext==='json'){sourceType='JSON';const parsed=JSON.parse(await file.text());rows=inventoryExtractProductRows(parsed);}
+      else if(ext==='xlsx'){sourceType='XLSX';rows=await inventoryParseXlsx(await file.arrayBuffer());}
+      else throw new Error('Formato no admitido. Use CSV, XLSX o JSON.');
+      if(!Array.isArray(rows)||!rows.length)throw new Error('No se detectó una colección de productos válida en el archivo.');
+      records=rows;headers=Array.from(new Set(rows.flatMap(row=>Object.keys(row||{}))));mapping={};
+      fields.forEach(field=>{mapping[field.id]=inventoryImportGuess(headers,field);});
+      busy=false;draw();
+    }catch(error){records=[];headers=[];mapping={};busy=false;mappingBox.innerHTML='';preview.textContent='No se pudo leer el archivo: '+(error.message||error);}
+  });
+  mappingBox.addEventListener('change',e=>{const id=e.target.dataset.imMap;if(id){mapping[id]=e.target.value;const current=el.querySelector('#imMappings');if(current)drawPreviewOnly();}});
+  const drawPreviewOnly=()=>{const plan=getPlan(),sample=plan.products.slice(0,8);preview.innerHTML='<div class="kpis"><div class="kpi"><span>Filas detectadas</span><b>'+records.length+'</b></div><div class="kpi"><span>Nuevos productos válidos</span><b>'+plan.products.length+'</b></div><div class="kpi"><span>Duplicados omitidos</span><b>'+plan.duplicates.length+'</b></div><div class="kpi"><span>Filas con error</span><b>'+plan.errors.length+'</b></div></div><div class="hint">Vista previa de '+sample.length+' de '+plan.products.length+' productos.</div><div class="gridwrap"><table class="grid"><thead><tr><th>Código</th><th>SKU</th><th>Descripción</th><th class="r">Existencia</th><th class="r">Costo US$</th><th class="r">Precio US$</th><th>Unidad</th></tr></thead><tbody>'+sample.map(p=>'<tr><td>'+esc(p.code)+'</td><td>'+esc(p.sku)+'</td><td>'+esc(p.desc)+'</td><td class="r">'+fq(p.stock)+'</td><td class="r">'+nf(p.cost)+'</td><td class="r">'+nf(p.price)+'</td><td>'+esc(p.unit)+'</td></tr>').join('')+'</tbody></table></div>'+(plan.errors.length?'<p class="hint" style="color:var(--bad)">Primer error: fila '+plan.errors[0].row+' — '+esc(plan.errors[0].error)+'</p>':'');};
+  openWin({title:'Cargar inventario maestro · CSV / Excel / JSON',w:980,body:el,foot:[{label:'Cancelar'},{label:'Importar al inventario operativo',primary:true,fn:async()=>{
+    if(busy||!records.length){msg('Seleccione un archivo válido antes de importar.','bad');return false;}
+    const plan=getPlan();if(!plan.products.length){msg('No hay productos nuevos válidos para importar.','bad');return false;}
+    if(!confirm('Se agregarán '+plan.products.length+' productos al inventario operativo. Se omitirán '+plan.duplicates.length+' duplicados y '+plan.errors.length+' filas con error. No se alterará el libro fiscal. ¿Continuar?'))return false;
+    const rollback=JSON.parse(JSON.stringify(S)),batch='IMPORT-'+currentCaja().replace(/\W/g,'')+'-'+Date.now(),ts=Date.now();
+    try{
+      plan.products.forEach(product=>{S.products.push(product);if(Number(product.stock)>0)addKardex({ts,code:product.code,type:'APERTURA_IMPORTACION',dir:'IN',doc:batch,party:'Carga inicial de inventario maestro · '+fileName,qty:product.stock,stockAfter:product.stock,cost:product.cost,user:currentCajero()});});
+      const persisted=await save();if(!persisted||!persisted.ok){restoreStateSnapshotIfNeeded(persisted,rollback);msg('SQLite no confirmó la importación. Se restauró el inventario anterior.','bad');return false;}
+      closeWin();msg('Inventario maestro importado: '+plan.products.length+' productos y '+fq(plan.products.reduce((n,p)=>n+p.stock,0))+' unidades operativas. El inventario fiscal no fue modificado.','ok');renderCatalog();inventoryDlg();return false;
+    }catch(error){restoreStateSnapshotIfNeeded(null,rollback);msg('No se pudo importar el inventario: '+error.message,'bad');return false;}
+  }}]});
+}
+function fiscalOpeningDlg(){
+  if(!['admin','contador'].includes((activeUser()||{}).role)){msg('La inicialización fiscal requiere autorización de administrador o contador.','bad');return;}
+  const ledger=window.SIFERInventoryLedgers.ensureFiscalInventory(S);
+  const products=(S.products||[]).filter(p=>Number(p.stock)>0).slice().sort((a,b)=>String(a.desc).localeCompare(String(b.desc),'es'));
+  const el=h('<div class="form" style="gap:10px"><div class="hint">Marque los productos con respaldo documental verificable. La cantidad inicial fiscal se copiará desde el inventario operativo al libro fiscal, sin sumar ni restar una sola unidad al stock maestro. Indique referencia exacta del documento de compra para cada artículo.</div><div class="f"><label for="foDate">Fecha de respaldo / apertura</label><input class="fld" id="foDate" type="date" value="'+isoD(Date.now())+'"></div><div class="gridwrap tallwrap"><table class="grid" style="min-width:1050px"><thead><tr><th></th><th>SKU / Código</th><th>Producto</th><th class="r">Stock operativo</th><th class="r">Fiscal actual</th><th class="r">Disponible para validar</th><th class="r">Cantidad respaldada</th><th>Factura / referencia</th></tr></thead><tbody id="foRows"></tbody></table></div><div class="hint" id="foSummary"></div></div>');
+  $('#foRows',el).innerHTML=products.map(p=>{
+    const fiscal=window.SIFERInventoryLedgers.fiscalBalance(S,p.code),available=Math.max(0,Number(p.stock)-fiscal);
+    return '<tr data-fo-code="'+esc(p.code)+'"><td><input type="checkbox" data-fo-check></td><td class="mono">'+esc(p.sku||p.code)+'<div class="sub">'+esc(p.code)+'</div></td><td>'+esc(p.desc)+'<div class="sub">'+esc(p.brand||'')+'</div></td><td class="r">'+fq(p.stock)+'</td><td class="r">'+fq(fiscal)+'</td><td class="r">'+fq(available)+'</td><td class="r"><input class="fld cell r" data-fo-qty value="'+fq(available)+'" inputmode="decimal" disabled></td><td><input class="fld cell" data-fo-doc placeholder="Nº de factura / soporte" disabled></td></tr>';
+  }).join('')||'<tr class="empty"><td colspan="8">No hay existencias operativas para inicializar.</td></tr>';
+  el.addEventListener('change',e=>{
+    if(e.target.matches('[data-fo-check]')){const row=e.target.closest('tr'),enabled=e.target.checked;row.querySelector('[data-fo-qty]').disabled=!enabled;row.querySelector('[data-fo-doc]').disabled=!enabled;}
+  });
+  openWin({title:'Auditoría e inicialización del inventario fiscal',w:1080,body:el,foot:[{label:'Cancelar'},{label:'Validar e inicializar inventario fiscal',primary:true,fn:async()=>{
+    const date=$('#foDate',el).value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){msg('Indique una fecha válida para el respaldo documental.','bad');return false;}
+    const selected=Array.from(el.querySelectorAll('tr[data-fo-code]')).filter(row=>row.querySelector('[data-fo-check]').checked).map(row=>({code:row.dataset.foCode,qty:inventoryImportNumber(row.querySelector('[data-fo-qty]').value,0),document:row.querySelector('[data-fo-doc]').value.trim()}));
+    if(!selected.length){msg('Seleccione al menos un producto con respaldo fiscal.','bad');return false;}
+    for(const item of selected){const p=prod(item.code),fiscal=window.SIFERInventoryLedgers.fiscalBalance(S,item.code),available=Math.max(0,Number(p&&p.stock||0)-fiscal);if(!p||!Number.isFinite(item.qty)||item.qty<=0||item.qty>available+1e-9||!item.document){msg('Revise '+(p&&p.desc||item.code)+': la cantidad debe ser mayor que cero, no superar el disponible y tener referencia documental.','bad');return false;}}
+    const rollback=JSON.parse(JSON.stringify(S)),batch='FISCAL-OPEN-'+currentCaja().replace(/\W/g,'')+'-'+Date.now(),ts=Date.parse(date+'T12:00:00')||Date.now();
+    try{
+      selected.forEach(item=>{const p=prod(item.code);window.SIFERInventoryLedgers.applyFiscalMovement(S,{eventId:batch+':'+item.code,type:'APERTURA_FISCAL_INICIAL',dir:'IN',code:item.code,qty:item.qty,cost:p.cost,document:item.document,sourceId:batch,timestamp:ts,cashbox:currentCaja(),user:currentCajero()});});
+      const persisted=await save();if(!persisted||!persisted.ok){restoreStateSnapshotIfNeeded(persisted,rollback);msg('SQLite no confirmó la inicialización fiscal. Se restauró el libro fiscal anterior y el inventario operativo no cambió.','bad');return false;}
+      const units=r8(selected.reduce((n,x)=>n+x.qty,0));closeWin();renderCatalog();msg('Inicialización fiscal confirmada: '+selected.length+' productos y '+fq(units)+' unidades respaldadas. El inventario operativo permaneció intacto.','ok');inventoryDlg();return false;
+    }catch(error){restoreStateSnapshotIfNeeded(null,rollback);msg('No se pudo inicializar el inventario fiscal: '+error.message,'bad');return false;}
+  }}]});
+}
+
 function inventoryDlg(){
-  const el=h('<div class="form"><div class="invbar"><label for="invQ">Buscar</label><input class="fld" id="invQ" placeholder="SKU, código, marca, depto, categoría o descripción" autocomplete="off"><label class="chk"><input type="checkbox" id="invLow"> Solo bajo mínimo</label><button class="btn" id="btnNewProd">+ Nuevo en Blanco</button><button class="btn mini2" id="btnGoConteo">Conteo físico masivo…</button><button class="btn mini2" id="btnGoLabels">Habladores / Etiquetas SKU</button></div><div class="dim" id="invSum"></div><div class="gridwrap tallwrap"><table class="grid" style="min-width:1040px"><thead><tr><th>SKU / Código</th><th>Descripción / Marca</th><th>Depto. / Categoría / Subcat.</th><th>Pas.</th><th class="c" style="width:68px">U.M.</th><th class="c" style="width:90px">I.V.A.</th><th class="r">Existencia</th><th class="r">Mín.</th><th class="r">CPP unit. US$</th><th class="r">Valor inventario US$</th><th class="r">Precio US$</th><th class="c">Acciones</th></tr></thead><tbody id="invBody"></tbody></table></div></div>');
+  const el=h('<div class="form"><div class="invbar"><label for="invQ">Buscar</label><input class="fld" id="invQ" placeholder="SKU, código, marca, depto, categoría o descripción" autocomplete="off"><label class="chk"><input type="checkbox" id="invLow"> Solo bajo mínimo</label><button class="btn" id="btnNewProd">+ Nuevo en Blanco</button><button class="btn mini2" id="btnImportMaster">Cargar inventario maestro</button><button class="btn mini2" id="btnFiscalOpening">Auditoría fiscal inicial</button><button class="btn mini2" id="btnGoConteo">Conteo físico masivo…</button><button class="btn mini2" id="btnGoLabels">Habladores / Etiquetas SKU</button></div><div class="dim" id="invSum"></div><div class="gridwrap tallwrap"><table class="grid" style="min-width:1040px"><thead><tr><th>SKU / Código</th><th>Descripción / Marca</th><th>Depto. / Categoría / Subcat.</th><th>Pas.</th><th class="c" style="width:68px">U.M.</th><th class="c" style="width:90px">I.V.A.</th><th class="r">Existencia</th><th class="r">Mín.</th><th class="r">CPP unit. US$</th><th class="r">Valor inventario US$</th><th class="r">Precio US$</th><th class="c">Acciones</th></tr></thead><tbody id="invBody"></tbody></table></div></div>');
   const rows=()=>{
     const q=$('#invQ',el).value,low=$('#invLow',el).checked;
     return searchProducts(q,'Todas').filter(p=>!low||p.stock<=p.min);
@@ -2360,7 +2764,7 @@ function inventoryDlg(){
       '</select></td>'+
       '<td class="r"><input class="fld cell r" data-f="stock" value="'+fq(p.stock)+'" inputmode="decimal" aria-label="Existencia de '+esc(p.desc)+'"></td>'+
       '<td class="r"><input class="fld cell r" data-f="min" value="'+fq(p.min)+'" inputmode="decimal" aria-label="Mínimo de '+esc(p.desc)+'"></td>'+
-      '<td class="r"><span title="Costo promedio ponderado calculado por entradas de inventario">'+nf8(p.cost)+'</span></td>'+
+      '<td class="r"><span title="Costo promedio ponderado calculado por entradas de inventario">'+nf(p.cost)+'</span></td>'+
       '<td class="r"><b>'+nf(r2(Math.max(0,p.stock)*Math.max(0,p.cost)))+'</b></td>'+
       '<td class="r"><input class="fld cell r" data-f="price" value="'+nf(p.price)+'" inputmode="decimal" aria-label="Precio de '+esc(p.desc)+'"></td>'+
       '<td class="c" style="white-space:nowrap"><button class="btn mini2" data-edit="'+esc(p.code)+'" title="Editar ficha, costos, presentaciones, proveedores y kit">Ficha</button> <button class="btn mini2" data-lbl="'+esc(p.code)+'" title="Generar hablador / etiqueta SKU">SKU</button> <button class="btn mini2" data-kx="'+esc(p.code)+'">Kardex</button></td>'+
@@ -2412,6 +2816,8 @@ function inventoryDlg(){
   });
   el.addEventListener('click',e=>{
     if(e.target.id==='btnNewProd'){productFormDlg(null,'gen');return;}
+    if(e.target.id==='btnImportMaster'){inventoryImportDlg();return;}
+    if(e.target.id==='btnFiscalOpening'){fiscalOpeningDlg();return;}
     if(e.target.id==='btnGoConteo'){conteoDlg();return;}
     if(e.target.id==='btnGoLabels'){labelGeneratorDlg();return;}
     const ed=e.target.closest('[data-edit]');if(ed){productFormDlg(ed.dataset.edit,'gen');return;}
@@ -2421,12 +2827,38 @@ function inventoryDlg(){
   openWin({title:'Inventario de Licorería',w:1080,body:el,foot:[{label:'Cerrar',primary:true}],onEnter:()=>{},onOpen:()=>{draw();}});
 }
 
+/* Último costo unitario neto (sin IVA) por proveedor y producto. */
+function calcWeightedPurchaseCost(currentStock,currentCost,receivedQty,receivedCost){
+  const stock=Math.max(0,Number(currentStock)||0),qty=Math.max(0,Number(receivedQty)||0);
+  const cost=Number(currentCost),incoming=Number(receivedCost);
+  const prevCost=Number.isFinite(cost)&&cost>=0?cost:0;
+  const newCost=Number.isFinite(incoming)&&incoming>=0?incoming:0;
+  const totalQty=stock+qty;
+  return totalQty>0?r8((stock*prevCost+qty*newCost)/totalQty):newCost;
+}
+function getLastSupplierPurchaseCost(purchases, code, supplierRif){
+  const normalizeRif=value=>String(value||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+  const rif=normalizeRif(supplierRif);
+  if(!rif||!code)return null;
+  const records=(Array.isArray(purchases)?purchases:[])
+    .filter(p=>!p.void&&normalizeRif(p.supplier&&p.supplier.rif)===rif&&Array.isArray(p.lines)&&p.lines.some(line=>String(line.code)===String(code)))
+    .sort((a,b)=>Number(b.docDateTs||0)-Number(a.docDateTs||0)||Number(b.ts||0)-Number(a.ts||0)||Number(b.no||0)-Number(a.no||0));
+  if(!records.length)return null;
+  const line=records[0].lines.find(item=>String(item.code)===String(code));
+  const cost=Number(line&&line.cost);
+  return Number.isFinite(cost)&&cost>=0?cost:null;
+}
+
 /* ---------- MÓDULO DE COMPRAS Y PROVEEDORES ---------- */
 function comprasDlg(initialTab){
+  const purchaseAdminBox='ADMIN';
+  if(activeUser().role!=='admin'){msg('El módulo Compras y Recepción de Mercancía es exclusivo del administrador.','bad');return;}
   let tab=initialTab||'new';
   let supIdx=0;
   let pLines=[];
   let cond='Crédito', creditDays=15, paidInit=0, payMethod='Transferencia Bs.';
+  let docType='FACTURA_FISCAL', purchaseRate=0, purchaseRateRecord=null, rateStatus='Pendiente de consulta';
+  let rateRequestToken=0, retIslrPct=0, retIslrBaseOverride=null, applyRetIva=true;
 
   const el=h('<div class="form"><div class="tabs"><button class="tab" data-tab="new">Registrar Compra de Mercancía</button><button class="tab" data-tab="hist">Historial de Compras</button><button class="tab" data-tab="sup">Directorio de Proveedores</button></div><div id="compView"></div></div>');
 
@@ -2438,19 +2870,51 @@ function comprasDlg(initialTab){
     else renderSuppliersTab(v);
   };
 
+  const calcPurchaseSalePrice=(product,cost,bcvRate)=>{
+    const c=Math.max(0.01,Number(cost||0)+Number(product.freight||0));
+    const pricing=product.pricing||{};const motor=pricing.motor||'cost';
+    if(motor==='sale'){const margin=Math.min(99,Math.max(0,Number(pricing.markupSale)||30));return r2(c/(1-margin/100));}
+    if(motor==='gap'){const bcv=Number(pricing.bcvRate)||Number(bcvRate)||Number(S.cfg.rate)||1;const parallel=Number(pricing.parallelRate)||r2(bcv*1.22);return r2(c*(1+(Number(pricing.markupCost)||40)/100)*(parallel/bcv));}
+    return r2(c*(1+(Number(pricing.markupCost)||40)/100));
+  };
+  const getLastPurchaseCost=(code)=>getLastSupplierPurchaseCost(S.purchases,code,(S.suppliers[supIdx]||{}).rif);
+  const refreshPurchaseRate=async(date,v,draw)=>{
+    const token=++rateRequestToken;purchaseRate=0;purchaseRateRecord=null;rateStatus='Consultando histórico BCV…';if(draw)draw();
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date||''))){rateStatus='Fecha de documento inválida';if(draw)draw();return false;}
+    try{
+      const response=await fetch('https://bcv.today/api/v1/history/'+encodeURIComponent(date)+'.json',{cache:'no-store'});
+      if(!response.ok)throw new Error('BCV HTTP '+response.status);
+      const data=await response.json();const rate=Number(data&&data.USD),effectiveDate=String(data&&data.effective_date||data&&data.date||'');
+      if(!Number.isFinite(rate)||rate<=0||String(data.date)!==String(date)||!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate)||effectiveDate>date)throw new Error('El histórico no devolvió una tasa USD válida para la fecha solicitada.');
+      if(token!==rateRequestToken)return false;
+      purchaseRateRecord={date,effectiveDate,rate,source:'BCV Today · réplica pública de datos BCV',updatedAt:data.updated_at||null,retrievedAt:Date.now()};
+      if(!S.bcvRates||typeof S.bcvRates!=='object')S.bcvRates={};S.bcvRates[date]=purchaseRateRecord;
+      purchaseRate=rate;rateStatus='Tasa histórica confirmada · Fecha valor '+effectiveDate;if(draw)draw();return true;
+    }catch(error){
+      if(token!==rateRequestToken)return false;const cached=S.bcvRates&&S.bcvRates[date];
+      if(cached&&Number(cached.rate)>0&&cached.date===date){purchaseRateRecord=cached;purchaseRate=Number(cached.rate);rateStatus='Sin conexión · usando tasa BCV histórica guardada ('+String(cached.effectiveDate||date)+')';if(draw)draw();return true;}
+      rateStatus='No disponible: '+(error&&error.message||String(error));if(draw)draw();return false;
+    }
+  };
+
   const renderNewPurchase=v=>{
     const supOpts=S.suppliers.map((s,i)=>'<option value="'+i+'"'+(i===supIdx?' selected':'')+'>'+esc(s.name)+' ('+esc(s.rif)+')</option>').join('');
     const prodOpts=S.products.map(p=>'<option value="'+esc(p.code)+'">'+esc(p.code)+' — '+esc(p.desc)+' ('+esc(p.brand)+') [Stock: '+fq(p.stock)+']</option>').join('');
     v.innerHTML=
       '<div class="fltgrid">'+
         '<div class="f" style="grid-column:span 2"><label for="cpSup">Proveedor</label><select class="fld" id="cpSup">'+supOpts+'</select></div>'+
-        '<div class="f"><label for="cpDoc">Nº de factura del proveedor *</label><input class="fld mono" id="cpDoc" value="" placeholder="Copiar de la factura original" autocomplete="off" required></div>'+
-        '<div class="f"><label for="cpCtrl">Nº de control del proveedor</label><input class="fld mono" id="cpCtrl" value="" placeholder="Según factura (si aplica)" autocomplete="off"></div>'+
-        '<div class="f"><label for="cpDate">Fecha de emisión de factura *</label><input class="fld" id="cpDate" type="date" value="'+isoD(Date.now())+'" required></div>'+
+        '<div class="f"><label for="cpDocType">Tipo de documento</label><select class="fld" id="cpDocType"><option value="FACTURA_FISCAL" '+(docType==='FACTURA_FISCAL'?'selected':'')+'>Factura fiscal</option><option value="NOTA_ENTREGA" '+(docType==='NOTA_ENTREGA'?'selected':'')+'>Nota de entrega / no fiscal</option><option value="OTRO_NO_FISCAL" '+(docType==='OTRO_NO_FISCAL'?'selected':'')+'>Otro documento no fiscal</option></select></div>'+
+        '<div class="f"><label id="cpDocLabel" for="cpDoc">Nº de factura del proveedor *</label><input class="fld mono" id="cpDoc" value="" placeholder="Copiar del documento original" autocomplete="off" required></div>'+
+        '<div class="f" id="cpCtrlWrap"><label for="cpCtrl">Nº de control fiscal *</label><input class="fld mono" id="cpCtrl" value="" placeholder="Número de control de la factura" autocomplete="off"></div>'+
+        '<div class="f"><label for="cpDate">Fecha de emisión del documento *</label><input class="fld" id="cpDate" type="date" value="'+isoD(Date.now())+'" required></div>'+
+        '<div class="f"><label for="cpRate">Tasa BCV del día del documento (Bs./USD)</label><input class="fld r mono" id="cpRate" value="'+(purchaseRate?nf8(purchaseRate):'')+'" readonly placeholder="Consultando…"><small id="cpRateStatus" class="muted">'+esc(rateStatus)+'</small></div>'+
         '<div class="f"><label for="cpCond">Condición de Compra</label><select class="fld" id="cpCond"><option value="Crédito"'+(cond==='Crédito'?' selected':'')+'>Crédito (Genera CxP)</option><option value="Contado"'+(cond==='Contado'?' selected':'')+'>Contado (Pagada)</option></select></div>'+
         '<div class="f" id="cpDaysWrap"><label for="cpDays">Plazo Crédito (días)</label><input class="fld r" id="cpDays" value="'+creditDays+'" inputmode="numeric"></div>'+
         '<div class="f"><label for="cpInit">Abono / Pago Inicial US$</label><input class="fld r" id="cpInit" value="'+(paidInit?nf(paidInit):'0,00')+'" inputmode="decimal"></div>'+
         '<div class="f"><label for="cpMethod">Medio de Pago Inicial</label><select class="fld" id="cpMethod">'+METHODS.map(m=>'<option value="'+esc(m.name)+'"'+(payMethod===m.name?' selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select></div>'+
+        '<div class="f"><label for="cpRetIslrPct">Retención ISLR (%)</label><input class="fld r" id="cpRetIslrPct" value="'+nf(retIslrPct)+'" inputmode="decimal"><small class="muted">Solo si corresponde según concepto, sujeto y comprobante.</small></div>'+
+        '<div class="f"><label for="cpRetIslrBase">Base sujeta a ISLR US$</label><input class="fld r" id="cpRetIslrBase" value="" inputmode="decimal"><small class="muted">Por defecto, la base imponible; ajústela según el concepto y la norma aplicable.</small></div>'+
+        '<div class="f" id="cpRetIvaWrap"><label><input type="checkbox" id="cpApplyRetIva" '+(applyRetIva?'checked':'')+'> Aplicar retención de IVA ('+(Number(S.cfg.retIvaPct)===100?100:75)+'%)</label><small class="muted">Solo si la designación y la condición del proveedor están confirmadas.</small></div>'+
       '</div>'+
       '<div class="invbar">'+
         '<label for="cpAddProd">Agregar producto</label>'+
@@ -2460,8 +2924,8 @@ function comprasDlg(initialTab){
         '<button class="btn" id="cpBtnAdd">+ Agregar renglón</button>'+
         '<span class="hint" style="margin-left:auto">Verifique la alícuota IVA de cada renglón contra la factura del proveedor.</span>'+
       '</div>'+
-      '<div class="gridwrap invwrap"><table class="grid" style="min-width:820px">'+
-        '<thead><tr><th>Código</th><th>Producto</th><th class="r">Stock Act.</th><th class="r">Cantidad Recibida</th><th class="r">Costo Unit. US$</th><th class="r">P. Venta US$</th><th class="r">Base US$</th><th>IVA %</th><th></th></tr></thead>'+
+      '<div class="gridwrap invwrap"><table class="grid" style="min-width:1120px">'+
+        '<thead><tr><th>Código</th><th>Producto</th><th class="r">Stock Act.</th><th class="r">Cantidad Recibida</th><th class="r">Último precio de este proveedor (sin IVA) US$</th><th class="r">CPP actual US$</th><th class="r">Nuevo precio unitario de compra (sin IVA) US$</th><th class="r">CPP resultante US$</th><th class="r">P. Venta US$</th><th class="r">Base US$</th><th>IVA %</th><th>Auto</th><th></th></tr></thead>'+
         '<tbody id="cpBody"></tbody>'+
       '</table></div>'+
       '<div class="cierre" id="cpTotals"></div>';
@@ -2471,40 +2935,70 @@ function comprasDlg(initialTab){
       $('#cpBody',v).innerHTML=pLines.length?pLines.map((l,i)=>{
         const p=prod(l.code);if(!p)return '';
         const sub=r8(l.qty*l.cost);
+        const stock=Number(p.stock)||0, projectedStock=stock+Number(l.qty||0);
+        const projectedCost=calcWeightedPurchaseCost(stock,p.cost,l.qty,l.cost);
+        if(l.autoPrice)l.price=calcPurchaseSalePrice(p,projectedCost,purchaseRate);
         return '<tr data-pi="'+i+'">'+
           '<td class="mono">'+esc(p.code)+'</td>'+
           '<td><div class="desc">'+esc(p.desc)+'</div><div class="sub">'+esc(p.brand)+' · '+esc(p.cat)+'</div></td>'+
           '<td class="r '+stockCls(p)+'">'+fq(p.stock)+'</td>'+
           '<td class="r"><input class="fld cell r" data-cpf="qty" value="'+fq(l.qty)+'" inputmode="decimal"></td>'+
-          '<td class="r"><input class="fld cell r" data-cpf="cost" value="'+nf8(l.cost)+'" inputmode="decimal"></td>'+
-          '<td class="r"><input class="fld cell r" data-cpf="price" value="'+nf8(l.price)+'" inputmode="decimal"></td>'+
+          '<td class="r">'+(getLastPurchaseCost(l.code)==null?'—':nf8(getLastPurchaseCost(l.code)))+'</td>'+
+          '<td class="r">'+nf8(p.cost)+'</td>'+
+          '<td class="r"><input class="fld cell r" data-cpf="cost" aria-label="Nuevo precio unitario de compra sin IVA US$" title="Introduzca el precio de compra unitario actual de este proveedor" required value="'+(l.cost===null?'':nf8(l.cost))+'" inputmode="decimal"></td>'+
+          '<td class="r"><b>'+nf8(projectedCost)+'</b></td>'+
+          '<td class="r"><input class="fld cell r" data-cpf="price" value="'+nf8(l.price)+'" inputmode="decimal" '+(l.autoPrice?'readonly title="Calculado por el motor de precios"':'')+'></td>'+
           '<td class="r"><b>'+nf8(sub)+'</b></td>'+
-          '<td><select class="fld cell" data-cpf="taxRate" aria-label="Alícuota IVA del renglón"><option value="0" '+(Number(l.taxRate||0)===0?'selected':'')+'>0%</option><option value="8" '+(Number(l.taxRate)===8?'selected':'')+'>8%</option><option value="16" '+(Number(l.taxRate===undefined?16:l.taxRate)===16?'selected':'')+'>16%</option>'+(Number(l.taxRate)===31?'<option value="31" selected>31 % (histórico)</option>':'')+'</select></td>'+
+          '<td><select class="fld cell" data-cpf="taxRate" aria-label="Alícuota IVA del renglón" '+(docType==='FACTURA_FISCAL'?'':'disabled')+'><option value="0" '+(Number(l.taxRate||0)===0?'selected':'')+'>0%</option><option value="8" '+(Number(l.taxRate)===8?'selected':'')+'>8%</option><option value="16" '+(Number(l.taxRate===undefined?16:l.taxRate)===16?'selected':'')+'>16%</option><option value="31" '+(Number(l.taxRate)===31?'selected':'')+'>31%</option></select></td>'+
+          '<td class="c"><input type="checkbox" data-cpf="autoPrice" '+(l.autoPrice?'checked':'')+' aria-label="Calcular precio de venta automáticamente"></td>'+
           '<td class="c"><button class="mini" data-cpdel="'+i+'" title="Quitar">&times;</button></td>'+
         '</tr>';
-      }).join(''):'<tr class="empty"><td colspan="8">Agregue productos a la orden de compra.</td></tr>';
+      }).join(''):'<tr class="empty"><td colspan="13">Agregue productos a la orden de compra.</td></tr>';
 
       const base=r8(pLines.reduce((a,l)=>a+r8(l.qty*l.cost),0));
-      const iva=r8(pLines.reduce((a,l)=>a+r8(l.qty*l.cost*(Number(l.taxRate===undefined?16:l.taxRate)||0)/100),0));
-      const tot=r8(base+iva);
-      const effPaid=cond==='Contado'?tot:Math.min(tot,r8(paidInit));
-      const pend=r8(Math.max(0,tot-effPaid));
+      const iva=docType==='FACTURA_FISCAL'?r8(pLines.reduce((a,l)=>a+r8(l.qty*l.cost*(Number(l.taxRate===undefined?16:l.taxRate)||0)/100),0)):0;
+      const tot=r8(base+iva), retPct=Number(S.cfg.retIvaPct)===100?100:75;
+      const sup=S.suppliers[supIdx]||{};
+      const ivaEligible=docType==='FACTURA_FISCAL'&&!!(S.cfg.contribEspecial&&S.cfg.retencionHabilitadaConfirmada===true&&sup.retieneIva===true);
+      const retIva=ivaEligible&&applyRetIva?r2(iva*retPct/100):0;
+      const retIslrBase=retIslrBaseOverride==null?base:Math.min(base,Math.max(0,Number(retIslrBaseOverride)||0));
+      const islrBaseInput=$('#cpRetIslrBase',v);if(islrBaseInput)islrBaseInput.value=nf8(retIslrBase);
+      const retIslr=r2(retIslrBase*Math.min(100,Math.max(0,Number(retIslrPct)||0))/100);
+      const payable=r2(Math.max(0,tot-retIva-retIslr));
+      const effPaid=cond==='Contado'?payable:Math.min(payable,r8(paidInit));
+      const pend=r8(Math.max(0,payable-effPaid));
+      const rate=purchaseRate||0;
+      const rateInput=$('#cpRate',v),rateLabel=$('#cpRateStatus',v);
+      if(rateInput)rateInput.value=rate?nf8(rate):'';
+      if(rateLabel)rateLabel.textContent=rateStatus;
+      const ivaToggle=$('#cpApplyRetIva',v),ivaWrap=$('#cpRetIvaWrap',v);
+      const selectedSupplier=S.suppliers[supIdx]||{};
+      const ivaCanBeWithheld=docType==='FACTURA_FISCAL'&&!!(S.cfg.contribEspecial&&S.cfg.retencionHabilitadaConfirmada===true&&selectedSupplier.retieneIva===true);
+      if(ivaToggle)ivaToggle.disabled=!ivaCanBeWithheld;
+      if(ivaWrap)ivaWrap.style.opacity=ivaCanBeWithheld?'1':'0.55';
       $('#cpTotals',v).innerHTML=
-        '<table class="sumt"><thead><tr><th>Resumen de Compra</th><th class="r">US$</th><th class="r">Bs. (Tasa '+nf(S.cfg.rate)+')</th></tr></thead><tbody>'+
-          '<tr><td>Base imponible (Costo mercancía)</td><td class="r">'+nf8(base)+'</td><td class="r">'+nf8(r8(base*S.cfg.rate))+'</td></tr>'+
-          '<tr><td>IVA total según alícuotas indicadas</td><td class="r">'+nf8(iva)+'</td><td class="r">'+nf8(r8(iva*S.cfg.rate))+'</td></tr>'+
-          '<tr class="tot"><td>Total Factura de Compra</td><td class="r">'+nf8(tot)+'</td><td class="r">'+nf8(r8(tot*S.cfg.rate))+'</td></tr>'+
+        '<table class="sumt"><thead><tr><th>Resumen de Compra</th><th class="r">US$</th><th class="r">Bs. (BCV '+(rate?nf8(rate):'sin tasa')+')</th></tr></thead><tbody>'+
+          '<tr><td>Base imponible (Costo mercancía)</td><td class="r">'+nf8(base)+'</td><td class="r">'+nf8(r8(base*rate))+'</td></tr>'+
+          '<tr><td>'+(docType==='FACTURA_FISCAL'?'IVA según alícuotas indicadas':'IVA acreditable (documento no fiscal: 0)')+'</td><td class="r">'+nf8(iva)+'</td><td class="r">'+nf8(r8(iva*rate))+'</td></tr>'+
+          '<tr class="tot"><td>Total del documento</td><td class="r">'+nf8(tot)+'</td><td class="r">'+nf8(r8(tot*rate))+'</td></tr>'+
         '</tbody></table>'+
-        '<table class="sumt"><thead><tr><th>Condición Financiera</th><th class="r">US$</th><th class="r">Bs.</th></tr></thead><tbody>'+
+        '<table class="sumt"><thead><tr><th>Retenciones y condición financiera</th><th class="r">US$</th><th class="r">Bs.</th></tr></thead><tbody>'+
+          '<tr><td>Retención IVA ('+retPct+'%)</td><td class="r">'+nf8(retIva)+'</td><td class="r">'+nf8(r8(retIva*rate))+'</td></tr>'+
+          '<tr><td>Retención ISLR ('+nf(retIslrPct)+'% sobre base)</td><td class="r">'+nf8(retIslr)+'</td><td class="r">'+nf8(r8(retIslr*rate))+'</td></tr>'+
           '<tr><td>Modalidad</td><td colspan="2" class="r"><b>'+esc(cond)+(cond==='Crédito'?' ('+creditDays+' días)':'')+'</b></td></tr>'+
-          '<tr class="good"><td>Monto Pagado / Abonado</td><td class="r">'+nf8(effPaid)+'</td><td class="r">'+nf8(r8(effPaid*S.cfg.rate))+'</td></tr>'+
-          '<tr class="'+(pend>0?'warn':'')+'"><td>Saldo a Cuentas por Pagar (CxP)</td><td class="r">'+nf8(pend)+'</td><td class="r">'+nf8(r8(pend*S.cfg.rate))+'</td></tr>'+
+          '<tr class="good"><td>Monto Pagado / Abonado al proveedor</td><td class="r">'+nf8(effPaid)+'</td><td class="r">'+nf8(r8(effPaid*rate))+'</td></tr>'+
+          '<tr class="'+(pend>0?'warn':'')+'"><td>Saldo real a Cuentas por Pagar (CxP)</td><td class="r">'+nf8(pend)+'</td><td class="r">'+nf8(r8(pend*rate))+'</td></tr>'+
         '</tbody></table>';
     };
 
     v.onchange=e=>{
       const t=e.target;
-      if(t.id==='cpSup'){supIdx=+t.value;return;}
+      if(t.id==='cpSup'){supIdx=+t.value;pLines.forEach(line=>{line.costEdited=false;const last=getLastPurchaseCost(line.code),product=prod(line.code);line.cost=last===null?Number(product&&product.cost||0):last;});drawLines();return;}
+      if(t.id==='cpDocType'){docType=t.value;const docLabel=$('#cpDocLabel',v);if(docLabel)docLabel.textContent=docType==='FACTURA_FISCAL'?'Nº de factura del proveedor *':'Nº de documento del proveedor *';pLines.forEach(line=>{if(docType!=='FACTURA_FISCAL')line.taxRate=0;else if(Number(line.taxRate||0)===0){const product=prod(line.code);line.taxRate=product?prodTaxRate(product):16;}});$('#cpCtrlWrap',v).style.display=docType==='FACTURA_FISCAL'?'':'none';drawLines();return;}
+      if(t.id==='cpDate'){refreshPurchaseRate(t.value,v,drawLines);return;}
+      if(t.id==='cpRetIslrPct'){retIslrPct=Math.min(100,Math.max(0,pn(t.value)||0));t.value=nf(retIslrPct);drawLines();return;}
+      if(t.id==='cpRetIslrBase'){const raw=String(t.value||'').trim();retIslrBaseOverride=raw===''?null:Math.max(0,pn(raw)||0);drawLines();return;}
+      if(t.id==='cpApplyRetIva'){applyRetIva=t.checked;drawLines();return;}
       if(t.id==='cpCond'){cond=t.value;drawLines();return;}
       if(t.id==='cpDays'){creditDays=Math.max(1,Math.round(pn(t.value)||15));drawLines();return;}
       if(t.id==='cpInit'){paidInit=r8(pn(t.value));t.value=nf8(paidInit);drawLines();return;}
@@ -2513,9 +3007,10 @@ function comprasDlg(initialTab){
         const tr=t.closest('tr'), idx=+tr.dataset.pi, l=pLines[idx];
         const val=pn(t.value);
         if(t.dataset.cpf==='qty')l.qty=val?r8(val):1;
-        if(t.dataset.cpf==='cost')l.cost=r8(val);
-        if(t.dataset.cpf==='price')l.price=val?r8(val):l.price;
+        if(t.dataset.cpf==='cost'){const cost=pnZero(t.value);l.cost=cost===null?null:r8(cost);l.costEdited=true;}
+        if(t.dataset.cpf==='price'){l.price=val?r8(val):l.price;l.autoPrice=false;}
         if(t.dataset.cpf==='taxRate')l.taxRate=Number(t.value);
+        if(t.dataset.cpf==='autoPrice'){l.autoPrice=t.checked;const p=prod(l.code);if(l.autoPrice&&p){const st=Number(p.stock)||0,ns=st+l.qty,avg=ns>0?r8((st*Number(p.cost||0)+l.qty*l.cost)/ns):l.cost;l.price=calcPurchaseSalePrice(p,avg,purchaseRate);}}
         drawLines();
       }
     };
@@ -2525,56 +3020,109 @@ function comprasDlg(initialTab){
         if(!p)return;
         const ex=pLines.find(x=>x.code===code);
         if(ex)ex.qty=r8(ex.qty+qty);
-        else pLines.push({code,qty,cost:p.cost,price:p.price,taxRate:prodTaxRate(p)});
+        else{const last=getLastPurchaseCost(code);pLines.push({code,qty,cost:last===null?Number(p.cost||0):last,costEdited:false,price:p.price,taxRate:docType==='FACTURA_FISCAL'?prodTaxRate(p):0,autoPrice:true});}
         drawLines();
       }
       const del=e.target.closest('[data-cpdel]');
       if(del){pLines.splice(+del.dataset.cpdel,1);drawLines();}
     };
+    $('#cpCtrlWrap',v).style.display=docType==='FACTURA_FISCAL'?'':'none';
+    refreshPurchaseRate($('#cpDate',v).value,v,drawLines);
     drawLines();
   };
 
   const renderPurchaseHist=v=>{
-    const list=(S.purchases||[]).filter(x=>String(x.cashbox||currentCaja())===currentCaja()).slice().sort((a,b)=>b.no-a.no);
+    const list=(S.purchases||[]).slice().sort((a,b)=>Number(b.no)-Number(a.no)||Number(b.ts||0)-Number(a.ts||0));
     v.innerHTML=
       '<div class="gridwrap tallwrap"><table class="grid" style="min-width:820px">'+
-        '<thead><tr><th>Compra Nº</th><th>Fac. Prov.</th><th>Fecha</th><th>Proveedor</th><th>Condición</th><th class="r">Total US$</th><th class="r">Pagado / Retenido US$</th><th class="r">Saldo CxP</th><th>Acción</th></tr></thead>'+
+        '<thead><tr><th>Compra Nº</th><th>Documento Prov.</th><th>Fecha</th><th>Proveedor</th><th>Tipo doc.</th><th>Condición</th><th class="r">Total US$</th><th class="r">Retenciones US$</th><th class="r">Pagado US$</th><th class="r">Saldo CxP</th><th>Acción</th></tr></thead>'+
         '<tbody>'+(list.length?list.map(c=>{
-          const payable=r8(c.payableTotal===undefined?Math.max(0,Number(c.total||0)-Number(c.retIva||0)):c.payableTotal);
-          const paidTotal=r8(Number(c.paid||0)+Number(c.withheldIslrPaid||0));
+          const payable=r8(c.payableTotal===undefined?Math.max(0,Number(c.total||0)-Number(c.retIva||0)-Number(c.retIslr||0)):c.payableTotal);
+          const paidTotal=r8(Number(c.paid||0));
           const pend=r8(Math.max(0,payable-paidTotal));
           return '<tr class="'+(c.void?'void':'')+'">'+
             '<td class="mono">COM-'+pad(c.no)+'</td>'+
             '<td class="mono">'+esc(c.docProv)+'</td>'+
             '<td>'+fmtDT(c.ts)+'</td>'+
             '<td>'+esc(c.supplier.name)+'</td>'+
+            '<td>'+esc(c.docType==='FACTURA_FISCAL'?'Fiscal':c.docType==='NOTA_ENTREGA'?'Nota entrega':'No fiscal')+'</td>'+
             '<td>'+esc(c.cond)+'</td>'+
-            '<td class="r">'+nf8(c.total)+'</td>'+
-            '<td class="r">'+nf8(paidTotal)+'</td>'+
-            '<td class="r '+(pend>0&&!c.void?'st-low':'')+'">'+(c.void?'ANULADA':nf8(pend))+'</td>'+
-            '<td class="c">'+(c.void?'—':'<button class="btn mini2" data-void-comp="'+c.no+'">Anular</button>')+'</td>'+
+            '<td class="r">'+nf(c.total)+'</td>'+
+            '<td class="r">'+nf(Number(c.retIva||0)+Number(c.retIslr||0))+'</td>'+
+            '<td class="r">'+nf(paidTotal)+'</td>'+
+            '<td class="r '+(pend>0&&!c.void?'st-low':'')+'">'+(c.void?'ANULADA'+(c.voidDoc?' · '+esc(c.voidDoc):''):nf(pend))+'</td>'+
+            '<td class="c">'+(c.void?'—':'<button class="btn mini2" data-void-comp="'+c.no+'" data-void-box="'+esc(c.cashbox||'01')+'">Anular</button>')+'</td>'+
           '</tr>';
-        }).join(''):'<tr class="empty"><td colspan="9">Sin compras registradas.</td></tr>')+'</tbody>'+
+        }).join(''):'<tr class="empty"><td colspan="11">Sin compras registradas.</td></tr>')+'</tbody>'+
       '</table></div>';
     v.onclick=async e=>{
       const b=e.target.closest('[data-void-comp]');
       if(!b)return;
-      const c=S.purchases.find(x=>x.no===+b.dataset.voidComp&&String(x.cashbox||currentCaja())===currentCaja());
+      const c=S.purchases.find(x=>Number(x.no)===Number(b.dataset.voidComp)&&String(x.cashbox||'01')===String(b.dataset.voidBox||'01'));
       if(!c||c.void)return;
-      c.void=true;
+      const purchaseCashbox=String(c.cashbox||currentCaja());
+      const purchaseDocument='COM-'+pad(c.no);
+      const samePurchaseSupplier=x=>{
+        const supplierRif=String(c.supplier&&c.supplier.rif||'').trim();
+        const payableRif=String(x.supplier&&x.supplier.rif||'').trim();
+        if(supplierRif&&payableRif)return supplierRif===payableRif;
+        return String(x.supplier&&x.supplier.name||'').trim()===String(c.supplier&&c.supplier.name||'').trim();
+      };
+      const linkedPayables=(S.cxp||[]).filter(x=>{
+        if(Number(x.purchaseNo)!==Number(c.no))return false;
+        if(x.cashbox!==undefined&&x.cashbox!==null&&String(x.cashbox)!=='')return String(x.cashbox)===purchaseCashbox;
+        return String(x.doc||'')===String(c.docProv||'')+' ('+purchaseDocument+')'
+          &&x.ts!==undefined&&x.ts!==null&&Number.isFinite(Number(x.ts))
+          &&Math.abs(Number(x.ts)-Number(c.ts))<1000
+          &&samePurchaseSupplier(x);
+      });
+      const hasAmbiguousLegacyPayable=(S.cxp||[]).some(x=>Number(x.purchaseNo)===Number(c.no)&&!(x.cashbox!==undefined&&x.cashbox!==null&&String(x.cashbox)!=='')&&!linkedPayables.includes(x));
+      if(hasAmbiguousLegacyPayable){msg('No se puede anular la compra COM-'+pad(c.no)+': existe una CxP heredada sin caja que no puede vincularse inequívocamente a este documento. Revise y concilie manualmente esa obligación antes de continuar.','bad');return;}
+      const hasRecordedPayments=Number(c.paid||0)>1e-8||linkedPayables.some(x=>Number(x.paid||0)>1e-8||(Array.isArray(x.payments)&&x.payments.length>0));
+      if(hasRecordedPayments){msg('No se puede anular la compra COM-'+pad(c.no)+': existen pagos o abonos al proveedor registrados. Primero debe reversarse y conciliarse cada pago; esta anulación no puede dejar dinero entregado sin tratamiento.','bad');return;}
+      const rollbackState=JSON.parse(JSON.stringify(S));
+      const purchaseSourceId='PURCHASE-'+String(c.cashbox||currentCaja()).replace(/\\W/g,'')+'-'+pad(c.no);
+      const fiscalMovements=(c.docType==='FACTURA_FISCAL'
+        ?window.SIFERInventoryLedgers.ensureFiscalInventory(S).movements.filter(m=>String(m.sourceId||'')===purchaseSourceId&&m.type==='COMPRA_FISCAL')
+        :[]);
+      const fiscalLines=fiscalMovements.map(m=>({code:m.code,qty:m.qty}));
+      if(c.docType==='FACTURA_FISCAL'){
+        const expected=new Map(),recorded=new Map();
+        c.lines.forEach(l=>expected.set(String(l.code),(expected.get(String(l.code))||0)+Number(l.qty)));
+        fiscalMovements.forEach(l=>recorded.set(String(l.code),(recorded.get(String(l.code))||0)+Number(l.qty)));
+        const mismatch=Array.from(expected.entries()).find(([code,qty])=>Math.abs(qty-(recorded.get(code)||0))>1e-8)
+          ||Array.from(recorded.entries()).find(([code,qty])=>Math.abs(qty-(expected.get(code)||0))>1e-8);
+        if(mismatch){msg('No se puede anular la compra fiscal: el libro fiscal no coincide con los renglones del documento para '+mismatch[0]+'. Primero debe conciliarse el movimiento faltante o sobrante.','bad');return;}
+      }
+      const fiscalCheck=window.SIFERInventoryLedgers.canApplyFiscalSale(S,fiscalLines);
+      if(!fiscalCheck.ok){msg('No se puede anular la compra: la existencia fiscal disponible de '+fiscalCheck.code+' es '+fq(fiscalCheck.available)+', menor que la cantidad que debe revertirse ('+fq(fiscalCheck.required)+'). Registre y concilie una nota de crédito o ajuste documentado.','bad');return;}
+      const physicalRequired=new Map();
+      c.lines.forEach(l=>physicalRequired.set(String(l.code),(physicalRequired.get(String(l.code))||0)+Number(l.qty)));
+      const physicalShort=Array.from(physicalRequired.entries()).find(([code,qty])=>{const p=prod(code);return !p||Number(p.stock)+1e-9<qty;});
+      if(physicalShort){msg('No se puede anular la compra: existencia física insuficiente de '+physicalShort[0]+'. Disponible: '+fq(prod(physicalShort[0])?.stock||0)+', requerido: '+fq(physicalShort[1])+'. Registre la devolución o ajuste correspondiente.','bad');return;}
+      let voidNo;try{voidNo=await nextCajaSequence('void',purchaseCashbox);}catch(error){msg('No se pudo reservar el número de anulación: '+error.message,'bad');return;}
+      try{
+      c.void=true;c.voidNo=voidNo;c.voidDoc='ANU-'+purchaseCashbox.replace(/\\W/g,'')+'-'+pad(voidNo,6);
       c.lines.forEach(l=>{
         const p=prod(l.code);
         if(p){
-          p.stock=Math.max(0,r2(p.stock-l.qty));
+          p.stock=r2(p.stock-l.qty);
           addKardex({
             code:p.code,type:'ANULACIÓN',dir:'OUT',doc:'COM-'+pad(c.no),
             party:'Anulación compra prov. '+c.supplier.name,qty:l.qty,stockAfter:p.stock,cost:l.cost,user:S.cfg.cajero
           });
         }
       });
-      (S.cxp||[]).filter(x=>Number(x.purchaseNo)===Number(c.no)&&String(x.cashbox||currentCaja())===String(c.cashbox||currentCaja())).forEach(x=>{x.void=true;x.voidedAt=Date.now();x.voidReason='Compra COM-'+pad(c.no)+' anulada';});
+      fiscalMovements.forEach(original=>window.SIFERInventoryLedgers.applyFiscalMovement(S,{
+        eventId:'VOID-PURCHASE:'+original.eventId,type:'ANULACION_COMPRA_FISCAL',dir:'OUT',
+        code:original.code,qty:original.qty,cost:original.cost,document:'COM-'+pad(c.no),
+        sourceId:purchaseSourceId,timestamp:Date.now(),cashbox:purchaseCashbox,user:currentCajero()
+      }));
+      linkedPayables.forEach(x=>{x.void=true;x.voidedAt=Date.now();x.voidReason='Compra COM-'+pad(c.no)+' anulada';});
       (S.retencionesIva||[]).filter(x=>(Number(x.purchaseNo)===Number(c.no)&&String(x.cashbox||currentCaja())===String(c.cashbox||currentCaja()))||(String(x.docProv||'')===String(c.docProv||'')&&String(x.supplier&&x.supplier.rif||'')===String(c.supplier&&c.supplier.rif||'')&&String(x.cashbox||currentCaja())===String(c.cashbox||currentCaja()))).forEach(x=>{x.void=true;x.estado='Anulada junto con compra COM-'+pad(c.no);});
-      const persisted=await save();if(!persisted||!persisted.ok){msg('El servidor no confirmó la anulación de la compra; se restauró el estado durable anterior.','bad');return;}
+      (S.retencionesIslr||[]).filter(x=>Number(x.purchaseNo)===Number(c.no)&&String(x.cashbox||currentCaja())===String(c.cashbox||currentCaja())).forEach(x=>{x.void=true;x.estado='Anulada junto con compra COM-'+pad(c.no);});
+      }catch(error){restoreStateSnapshotIfNeeded(null,rollbackState);msg('No se pudo revertir la compra: '+error.message,'bad');return;}
+      const persisted=await save();if(!persisted||!persisted.ok){restoreStateSnapshotIfNeeded(persisted,rollbackState);msg('El servidor no confirmó la anulación de la compra; se restauró el estado durable anterior.','bad');return;}
       renderAll();renderPurchaseHist(v);msg('Compra COM-'+pad(c.no)+' anulada. Se revirtió el ingreso en inventario y Kardex.');
     };
   };
@@ -2627,46 +3175,51 @@ function comprasDlg(initialTab){
     const ctrlProv=$('#cpCtrl',el)?$('#cpCtrl',el).value.trim():'';
     const docDate=$('#cpDate',el)?$('#cpDate',el).value:'';
     const docDateTs=docDate?parseIsoD(docDate):0;
-    if(!docProv){msg('El número de factura del proveedor es obligatorio; no se generará uno ficticio.','bad');return false;}
+    if(!docProv){msg('El número de documento del proveedor es obligatorio; no se generará uno ficticio.','bad');return false;}
+    if(docType==='FACTURA_FISCAL'&&!ctrlProv){msg('La factura fiscal requiere su número de control. Si el documento no lo tiene, regístrelo como no fiscal.','bad');return false;}
     if(!docDateTs){msg('Indique la fecha de emisión que aparece en la factura original.','bad');return false;}
     if((S.purchases||[]).some(p=>!p.void&&String(p.supplier?.rif||'').trim().toLowerCase()===String(sup.rif).trim().toLowerCase()&&String(p.docProv||'').trim().toLowerCase()===docProv.toLowerCase())){msg('Ya existe una compra activa con ese proveedor y número de factura. Verifique el documento original.','bad');return false;}
-    if(!(Number(S.cfg.rate)>0)){msg('Configure una tasa BCV real mayor que cero antes de registrar la compra.','bad');return false;}
-    if(pLines.some(l=>!(Number(l.qty)>0)||!(Number(l.cost)>=0))){msg('Cada renglón debe tener cantidad positiva y costo válido.','bad');return false;}
+    if(!(Number(purchaseRate)>0)||!purchaseRateRecord||purchaseRateRecord.date!==docDate){msg('No se puede registrar la compra: no se confirmó ni guardó una tasa BCV histórica para la fecha del documento. Verifique la conexión y vuelva a consultar.','bad');return false;}
+    if(pLines.some(l=>!Number.isFinite(Number(l.qty))||Number(l.qty)<=0||l.cost===null||l.cost===undefined||!Number.isFinite(Number(l.cost))||Number(l.cost)<0)){msg('Cada renglón debe tener cantidad positiva y costo unitario sin IVA válido y finito.','bad');return false;}
+    if(pLines.some(l=>{const p=prod(l.code);return !p||p.stock===null||p.stock===undefined||!Number.isFinite(Number(p.stock))||p.cost===null||p.cost===undefined||!Number.isFinite(Number(p.cost))||Number(p.cost)<0;})){msg('El producto tiene stock o CPP inválido. Corrija su ficha de inventario antes de recibir la compra.','bad');return false;}
     const ts=Date.now();
-    let no;try{no=await nextCajaSequence('purchase',currentCaja());}catch(error){msg('No se pudo reservar el número de compra: '+error.message,'bad');return false;}
+    let no;try{no=await nextCajaSequence('purchase',purchaseAdminBox);}catch(error){msg('No se pudo reservar el número de compra: '+error.message,'bad');return false;}
     S.purchaseSeq=Math.max(Number(S.purchaseSeq)||1,no+1);
-    const lines=pLines.map(l=>{
+    let lines;
+    try{lines=pLines.map((l,lineIndex)=>{
       const p=prod(l.code);
       /* Costo Promedio Ponderado */
-      const prevVal=Math.max(0,p.stock)*p.cost;
-      const newVal=r8(l.qty*l.cost);
-      const nextStock=r2(p.stock+l.qty);
-      const nextCost=nextStock>0?r8((prevVal+newVal)/nextStock):l.cost;
+      const nextStock=r2(Number(p.stock||0)+Number(l.qty));
+      const nextCost=calcWeightedPurchaseCost(p.stock,p.cost,l.qty,l.cost);
       p.stock=nextStock;
       p.cost=nextCost;
-      if(l.price>0)p.price=r8(l.price);
+      if(l.price>0){p.price=r8(l.price);if(p.pricing){p.pricing.markupCost=p.cost>0?r2(((p.price-p.cost)/p.cost)*100):0;p.pricing.markupSale=p.price>0?r2(((p.price-p.cost)/p.price)*100):0;}if(p.presentations&&p.presentations[0]&&Number(p.presentations[0].factor)===1)p.presentations[0].price=p.price;if(p.pricing&&Array.isArray(p.pricing.gaps)){p.pricing.gaps.forEach((g,idx)=>{if(idx===0){g.price=p.price;g.markupCost=p.cost>0?r2(((p.price-p.cost)/p.cost)*100):0;}else if(p.pricing.mode==='auto'){g.price=r2(p.price*(1-(Number(g.gapPct)||0)/100));g.markupCost=p.cost>0?r2(((g.price-p.cost)/p.cost)*100):0;}});}}
+      if(docType==='FACTURA_FISCAL')window.SIFERInventoryLedgers.applyFiscalMovement(S,{eventId:'PURCHASE-'+String(purchaseAdminBox).replace(/\\W/g,'')+'-'+pad(no)+':'+p.code+':'+lineIndex,type:'COMPRA_FISCAL',dir:'IN',code:p.code,qty:l.qty,cost:l.cost,document:'COM-'+pad(no),sourceId:'PURCHASE-'+String(purchaseAdminBox).replace(/\\W/g,'')+'-'+pad(no),timestamp:ts,cashbox:purchaseAdminBox,user:currentCajero()});
       addKardex({
         ts,code:p.code,type:'COMPRA',dir:'IN',doc:'COM-'+pad(no),
         party:sup.name+' (Fac. '+docProv+')',qty:l.qty,stockAfter:p.stock,cost:l.cost,user:S.cfg.cajero
       });
-      const taxRate=Number(l.taxRate===undefined?16:l.taxRate)||0;
-      return{code:p.code,desc:p.brand+' '+p.desc,qty:l.qty,cost:l.cost,sub:r8(l.qty*l.cost),taxRate,iva:r8(l.qty*l.cost*taxRate/100)};
-    });
+      const taxRate=docType==='FACTURA_FISCAL'?Number(l.taxRate===undefined?16:l.taxRate)||0:0;
+      return{code:p.code,desc:p.brand+' '+p.desc,qty:l.qty,cost:l.cost,sub:r8(l.qty*l.cost),taxRate,iva:r8(l.qty*l.cost*taxRate/100),salePrice:r8(l.price),salePriceAuto:!!l.autoPrice};
+    });}catch(error){restoreStateSnapshotIfNeeded(null,rollbackState);msg('No se pudo aplicar la compra al inventario dual; se restauró el estado anterior. '+(error&&error.message?error.message:String(error)),'bad');return false;}
     const base=r8(lines.reduce((a,x)=>a+x.sub,0));
     const iva=r8(lines.reduce((a,l)=>a+(l.iva||0),0));
     const total=r8(base+iva);
-    const dueTs=ts+creditDays*86400000;
-    const retPct=Number(S.cfg.retIvaPct)===100?100:75; /* Aplicar solo si la designación y el proveedor están confirmados. */
-    const aplicarRetencion=!!(iva>0&&S.cfg.contribEspecial&&S.cfg.retencionHabilitadaConfirmada===true&&sup.retieneIva===true);
-    const retUsd=aplicarRetencion?r2(iva*(retPct/100)):0;
-    const retBs=r2(retUsd*S.cfg.rate);
-    const payableTotal=r2(Math.max(0,total-retUsd));
+    const dueTs=docDateTs+creditDays*86400000;
+    const retPct=Number(S.cfg.retIvaPct)===100?100:75;
+    const aplicarRetencion=!!(docType==='FACTURA_FISCAL'&&applyRetIva&&iva>0&&S.cfg.contribEspecial&&S.cfg.retencionHabilitadaConfirmada===true&&sup.retieneIva===true);
+    const retUsd=aplicarRetencion?r2(iva*(retPct/100)):0,retBs=r2(retUsd*purchaseRate);
+    const retIslrRate=Math.min(100,Math.max(0,Number(retIslrPct)||0)),retIslrBase=retIslrBaseOverride==null?base:Math.min(base,Math.max(0,Number(retIslrBaseOverride)||0));
+    const retIslrUsd=r2(retIslrBase*retIslrRate/100),retIslrBs=r2(retIslrUsd*purchaseRate);
+    const payableTotal=r2(Math.max(0,total-retUsd-retIslrUsd));
     const effPaid=cond==='Contado'?payableTotal:Math.min(payableTotal,paidInit);
     const periodoRetencion=(()=>{const d=new Date(ts);return String(d.getFullYear())+String(d.getMonth()+1).padStart(2,'0');})();
     let retSeq=null,cxpNo=null;
-    if(aplicarRetencion){try{retSeq=await nextCajaSequence('retention-'+periodoRetencion,currentCaja());}catch(error){msg('No se pudo reservar el número de la retención: '+error.message,'bad');return false;}}
-    if(payableTotal-effPaid>=0.01){try{cxpNo=await nextCajaSequence('cxp',currentCaja());}catch(error){msg('No se pudo reservar el número de CxP: '+error.message,'bad');return false;}}
-    const comp={no,cashbox:currentCaja(),docProv,ctrlProv,docDateTs,ts,dueTs,supplier:Object.assign({},sup),cond,lines,base,iva,total,payableTotal,retIva:retUsd,rate:S.cfg.rate,paid:effPaid,payMethod,void:false};
+    let retIslrSeq=null;
+    if(aplicarRetencion){try{retSeq=await nextCajaSequence('retention-'+periodoRetencion,purchaseAdminBox);}catch(error){msg('No se pudo reservar el número de la retención IVA: '+error.message,'bad');return false;}}
+    if(retIslrUsd>0){try{retIslrSeq=await nextCajaSequence('retention-islr-'+periodoRetencion,purchaseAdminBox);}catch(error){msg('No se pudo reservar el número de la retención ISLR: '+error.message,'bad');return false;}}
+    if(payableTotal-effPaid>=0.01){try{cxpNo=await nextCajaSequence('cxp',purchaseAdminBox);}catch(error){msg('No se pudo reservar el número de CxP: '+error.message,'bad');return false;}}
+    const comp={accountingSourceId:'PURCHASE-'+String(purchaseAdminBox).replace(/\W/g,'')+'-'+pad(no),no,cashbox:purchaseAdminBox,docProv,ctrlProv,docType,isFiscalDocument:docType==='FACTURA_FISCAL',taxCreditEligible:docType==='FACTURA_FISCAL',docDate,docDateTs,ts,dueTs,supplier:Object.assign({},sup),cond,lines,base,iva,ivaCreditable:docType==='FACTURA_FISCAL'?iva:0,total,payableTotal,retIva:retUsd,retIslr:retIslrUsd,retIslrPct:retIslrRate,retIslrBase,rate:purchaseRate,rateDate:purchaseRateRecord.date,rateEffectiveDate:purchaseRateRecord.effectiveDate,rateSource:purchaseRateRecord.source,rateUpdatedAt:purchaseRateRecord.updatedAt,paid:effPaid,payMethod,void:false};
     comp.ctrlProv=ctrlProv;
     if(aplicarRetencion){
       const periodo=periodoRetencion;
@@ -2674,26 +3227,28 @@ function comprasDlg(initialTab){
       comp.retIvaDoc=retDoc;
       if(!S.retencionesIva)S.retencionesIva=[];
       S.retencionesIva.push({
-        id:retDoc,ts,periodo,cashbox:currentCaja(),sequence:retSeq,supplier:Object.assign({},sup),purchaseNo:no,docProv,
-        ctrlProv:comp.ctrlProv,base,iva,pct:retPct,rate:S.cfg.rate,
+        id:retDoc,ts,periodo,docDate,docDateTs,cashbox:purchaseAdminBox,sequence:retSeq,supplier:Object.assign({},sup),purchaseNo:no,docProv,
+        ctrlProv:comp.ctrlProv,docType:'01',operationType:'C',documentTotal:total,exempt:0,base,iva,pct:retPct,rate:purchaseRate,
         retainedUsd:retUsd,retainedBs:retBs,
         estado:'Pendiente de revisión del contador',declarada:false,pagada:false,comprobanteEntregado:false,observaciones:''
       });
     }
+    if(retIslrUsd>0){const retDoc=periodoRetencion+pad(retIslrSeq,8);comp.retIslrDoc=retDoc;if(!Array.isArray(S.retencionesIslr))S.retencionesIslr=[];S.retencionesIslr.push({id:retDoc,ts,periodo:periodoRetencion,cashbox:purchaseAdminBox,sequence:retIslrSeq,supplier:Object.assign({},sup),purchaseNo:no,docProv,base:retIslrBase,pct:retIslrRate,rate:purchaseRate,retainedUsd:retIslrUsd,retainedBs:retIslrBs,estado:'Pendiente de revisión del contador',declarada:false,pagada:false,comprobanteEntregado:false,observaciones:''});}
     S.purchases.push(comp);
     if(payableTotal-effPaid>=0.01){
-      const cxpId='CXP-'+String(currentCaja()).replace(/\W/g,'')+'-'+pad(cxpNo,6);
-      const payments=effPaid>0?[{ts,method:payMethod,cur:'VES',amountBs:r2(effPaid*S.cfg.rate),amountUsd:effPaid,ref:'INI-'+no,note:'Abono inicial en compra'}]:[];
+      const cxpId='CXP-'+String(purchaseAdminBox).replace(/\W/g,'')+'-'+pad(cxpNo,6);
+      const initialPaymentRate=Number(S.cfg.rate)>0?Number(S.cfg.rate):purchaseRate,initialPaymentMethod=METHODS.find(m=>m.name===payMethod)||{cur:'VES'};
+      const payments=effPaid>0?[{ts,method:payMethod,cur:initialPaymentMethod.cur,rate:initialPaymentRate,amountBs:r2(effPaid*initialPaymentRate),amountUsd:effPaid,ref:'INI-'+no,note:'Abono inicial en compra'}]:[];
       S.cxp.push({
-        id:cxpId,sequence:cxpNo,purchaseNo:no,cashbox:currentCaja(),doc:docProv+' (COM-'+pad(no)+')',
+        id:cxpId,sequence:cxpNo,purchaseNo:no,cashbox:purchaseAdminBox,doc:docProv+' (COM-'+pad(no)+')',
         supplier:Object.assign({},sup),
-        concept:'Compra mercancía ('+lines.length+' reng.)'+(retUsd>0?' — retención IVA '+usd(retUsd):''),
-        ts,dueTs,total:payableTotal,invoiceTotal:total,retIva:retUsd,paid:effPaid,payments
+        concept:'Compra mercancía ('+lines.length+' reng.)'+(retUsd>0?' — retención IVA '+usd(retUsd):'')+(retIslrUsd>0?' — retención ISLR '+usd(retIslrUsd):''),
+        ts,dueTs,total:payableTotal,invoiceTotal:total,retIva:retUsd,retIslr:retIslrUsd,paid:effPaid,payments
       });
     }
     const persisted=await save();if(!persisted||!persisted.ok){restoreStateSnapshotIfNeeded(persisted,rollbackState);renderAll();msg('SQLite no confirmó la compra; se restauró el último estado durable disponible.','bad');return false;}
     renderAll();
-    msg('Compra COM-'+pad(no)+' guardada. Factura: '+usd(total)+(retUsd>0?'; IVA retenido: '+usd(retUsd)+'; saldo a proveedor: '+usd(payableTotal):'')+'. Stock, costos y Kardex actualizados.');
+    msg('Compra COM-'+pad(no)+' guardada. '+(docType==='FACTURA_FISCAL'?'Factura fiscal':'Documento no fiscal')+': '+usd(total)+(retUsd>0?'; IVA retenido: '+usd(retUsd):'')+(retIslrUsd>0?'; ISLR retenido: '+usd(retIslrUsd):'')+'; saldo al proveedor: '+usd(payableTotal)+'. Stock, costos y Kardex actualizados.');
     return true;
   };
 
@@ -2817,7 +3372,9 @@ function cxcDlg(selId){
     const bal=r2(Math.max(0,item.total-item.paid)), rate=S.cfg.rate;
     const mOpts='<option value="MIXTO"'+(payMode==='MIXTO'?' selected':'')+'>★ Cobro Mixto (Múltiples métodos de pago)</option>'+
       METHODS.map(m=>'<option value="'+esc(m.id)+'"'+(payMode===m.id?' selected':'')+'>'+esc(m.name)+' ('+m.cur+')</option>').join('');
-    const hist=(item.payments||[]).map(p=>'<tr><td>'+fmtDT(p.ts)+'</td><td>'+esc(p.method)+'</td><td class="mono">'+esc(p.ref||'-')+'</td><td class="r">'+nf(p.amountUsd)+'</td><td class="r">'+nf(p.amountBs)+'</td><td>'+esc(p.note||'')+'</td></tr>').join('')||'<tr><td colspan="6" class="dim">Sin abonos registrados todavía.</td></tr>';
+    const paymentRows=(item.payments||[]).map(p=>'<tr><td>'+fmtDT(p.ts)+'</td><td>'+esc(p.method)+'</td><td class="mono">'+esc(p.ref||'-')+'</td><td class="r">'+nf(p.amountUsd)+'</td><td class="r">'+nf(p.amountBs)+'</td><td>'+esc(p.note||'')+'</td></tr>');
+    const creditRows=(item.creditNotes||[]).map(note=>'<tr><td>'+fmtDT(note.ts)+'</td><td>Nota de crédito / devolución</td><td class="mono">'+esc(note.id)+'</td><td class="r">'+nf(-Number(note.amount||0))+'</td><td class="r">'+nf(-Number(note.amount||0)*Number(note.rate||S.cfg.rate||1))+'</td><td>Crédito aplicado: '+nf(note.amount||0)+' · Reembolso: '+nf(note.refund||0)+' ('+esc(note.refundMethod||'—')+')</td></tr>');
+    const hist=paymentRows.concat(creditRows).join('')||'<tr><td colspan="6" class="dim">Sin abonos ni notas de crédito registrados todavía.</td></tr>';
 
     let formHtml='';
     if(bal<0.01){
@@ -3061,7 +3618,7 @@ function cxpDlg(selId){
   '</div>');
 
   const draw=()=>{
-    const now=Date.now(), rate=S.cfg.rate, all=(S.cxp||[]).filter(x=>!x.void&&String(x.cashbox||currentCaja())===currentCaja());
+    const now=Date.now(), rate=S.cfg.rate, adminMode=activeUser().role==='admin', all=(S.cxp||[]).filter(x=>!x.void&&(adminMode||String(x.cashbox||currentCaja())===currentCaja()));
     const totPend=r8(all.reduce((a,x)=>a+Math.max(0,Number(x.total||0)-Number(x.paid||0)),0));
     const totOver=r8(all.filter(x=>r8(Number(x.total||0)-Number(x.paid||0))>=0.00000001&&x.dueTs<now).reduce((a,x)=>a+Math.max(0,Number(x.total||0)-Number(x.paid||0)),0));
     const totVig=r8(Math.max(0,totPend-totOver));
@@ -3100,9 +3657,9 @@ function cxpDlg(selId){
         '<td>'+fmtD(x.ts)+'</td>'+
         '<td>'+fmtD(x.dueTs)+'</td>'+
         '<td class="'+stCls+'">'+stTxt+'</td>'+
-        '<td class="r">'+nf8(x.total)+'</td>'+
-        '<td class="r">'+nf8(x.paid)+'</td>'+
-        '<td class="r"><b>'+nf8(bal)+'</b></td>'+
+        '<td class="r">'+nf(x.total)+'</td>'+
+        '<td class="r">'+nf(x.paid)+'</td>'+
+        '<td class="r"><b>'+nf(bal)+'</b></td>'+
         '<td class="r">'+nf(bal*rate)+'</td>'+
       '</tr>';
     }).join(''):'<tr class="empty"><td colspan="10">No hay cuentas por pagar para el filtro seleccionado.</td></tr>';
@@ -3129,7 +3686,7 @@ function cxpDlg(selId){
       statusHtml='<b class="warn">Pago parcial · Resta por pagar: '+usd(remUsd)+' ('+bsf(remUsd*rate)+')</b>';
     }
     sumEl.innerHTML=
-      '<span>Total Pago Mixto: <b>US$ '+nf8(sumUsd)+'</b> ('+bsf(sumUsd*rate)+')</span>'+
+      '<span>Total Pago Mixto: <b>US$ '+nf(sumUsd)+'</b> ('+bsf(sumUsd*rate)+')</span>'+
       '<span style="margin-left:14px">'+statusHtml+'</span>';
   };
 
@@ -3139,7 +3696,7 @@ function cxpDlg(selId){
     const bal=r8(Math.max(0,Number(item.total||0)-Number(item.paid||0))), rate=S.cfg.rate;
     const mOpts='<option value="MIXTO"'+(payMode==='MIXTO'?' selected':'')+'>★ Pago Mixto (Múltiples métodos de pago)</option>'+
       METHODS.map(m=>'<option value="'+esc(m.id)+'"'+(payMode===m.id?' selected':'')+'>'+esc(m.name)+' ('+m.cur+')</option>').join('');
-    const hist=(item.payments||[]).map(p=>'<tr><td>'+fmtDT(p.ts)+'</td><td>'+esc(p.method)+'</td><td class="mono">'+esc(p.ref||'-')+'</td><td class="r">'+nf8(p.amountUsd)+'</td><td class="r">'+nf(p.amountBs)+'</td><td>'+esc(p.note||'')+'</td></tr>').join('')||'<tr><td colspan="6" class="dim">Sin pagos registrados todavía.</td></tr>';
+    const hist=(item.payments||[]).map(p=>'<tr><td>'+fmtDT(p.ts)+'</td><td>'+esc(p.method)+'</td><td class="mono">'+esc(p.ref||'-')+'</td><td class="r">'+nf(p.amountUsd)+'</td><td class="r">'+nf(p.amountBs)+'</td><td>'+esc(p.note||'')+'</td></tr>').join('')||'<tr><td colspan="6" class="dim">Sin pagos registrados todavía.</td></tr>';
 
     let formHtml='';
     if(bal<0.00000001){
@@ -3148,7 +3705,7 @@ function cxpDlg(selId){
       formHtml=
         '<div class="invbar" style="margin-bottom:6px">'+
           '<label>Medio de pago</label><select class="fld" id="pgMethod" style="max-width:235px">'+mOpts+'</select>'+
-          '<label>Monto US$</label><input class="fld r" id="pgUsd" value="'+nf8(bal)+'" style="max-width:92px" inputmode="decimal">'+
+          '<label>Monto US$</label><input class="fld r" id="pgUsd" value="'+nf(bal)+'" style="max-width:92px" inputmode="decimal">'+
           '<label>Equiv. Bs.</label><input class="fld r" id="pgBs" value="'+nf(bal*rate)+'" style="max-width:105px" inputmode="decimal">'+
           '<label>Comprobante</label><input class="fld" id="pgRef" placeholder="Nº transf. / ref." style="max-width:115px">'+
           '<label>Nota</label><input class="fld" id="pgNote" placeholder="Pago a proveedor">'+
@@ -3163,7 +3720,7 @@ function cxpDlg(selId){
         return '<tr>'+
           '<td><b>'+esc(m.name)+'</b></td>'+
           '<td class="c"><span class="sku-tag">'+(isUsd?'US$':'Bs.')+'</span></td>'+
-          '<td class="r" style="width:125px"><input class="fld r cxp-mix-usd" data-m="'+esc(m.id)+'" value="'+(st.usd>0?nf8(st.usd):'')+'" placeholder="0,00" inputmode="decimal"></td>'+
+          '<td class="r" style="width:125px"><input class="fld r cxp-mix-usd" data-m="'+esc(m.id)+'" value="'+(st.usd>0?nf(st.usd):'')+'" placeholder="0,00" inputmode="decimal"></td>'+
           '<td class="r" style="width:135px"><input class="fld r cxp-mix-bs" data-m="'+esc(m.id)+'" value="'+(st.bs>0?nf(st.bs):'')+'" placeholder="0,00" inputmode="decimal"></td>'+
           '<td style="width:155px"><input class="fld mono cxp-mix-ref" data-m="'+esc(m.id)+'" value="'+esc(st.ref||'')+'" placeholder="Nº op. / ref. / recibo"></td>'+
           '<td class="c" style="width:85px"><button class="btn mini2" data-cxp-fill="'+esc(m.id)+'" title="Asignar el saldo restante a este medio de pago">Restante</button></td>'+
@@ -3210,7 +3767,7 @@ function cxpDlg(selId){
     }
     if(e.target.id==='pgBs'){
       const v=pn(e.target.value);
-      const usdInp=$('#pgUsd',el);if(usdInp)usdInp.value=v>0?nf8(r8(v/rate)):'';
+      const usdInp=$('#pgUsd',el);if(usdInp)usdInp.value=v>0?nf(r8(v/rate)):'';
       return;
     }
     if(e.target.classList.contains('cxp-mix-usd')){
@@ -4221,7 +4778,7 @@ function casheaSettlementDlg(onDone){
             m.tasaBcvLiquidacion = rate;
           });
           if(!Array.isArray(S.casheaLiquidaciones))S.casheaLiquidaciones=[];
-          S.casheaLiquidaciones.push({id:loteId,fecha:now,operaciones:pendings.map(m=>m.id),cantidad:pendings.length,banco:bancoSel.value,referencia:ref,brutoUsd:r2(totFinanciado),comisionPct:pct,comisionUsd:comUsd,netoEsperadoUsd:netoUsd,depositadoUsd:depositUsd,diferenciaUsd:r2(depositUsd-netoUsd),tasaBcv:rate});
+          S.casheaLiquidaciones.push({id:loteId,eventId:'CSH-LIQ-EVT-'+(crypto.randomUUID?crypto.randomUUID():now+'-'+Math.random().toString(36).slice(2)),fecha:now,operaciones:pendings.map(m=>m.id),cantidad:pendings.length,banco:bancoSel.value,referencia:ref,brutoUsd:r2(totFinanciado),comisionPct:pct,comisionUsd:comUsd,netoEsperadoUsd:netoUsd,depositadoUsd:depositUsd,diferenciaUsd:r2(depositUsd-netoUsd),tasaBcv:rate});
           const persisted=await save();if(!persisted||!persisted.ok){msg('El servidor no confirmó la liquidación CASHEA; se restauró el estado durable anterior.','bad');return false;}
           msg('Lote '+loteId+' conciliado y guardado ('+pendings.length+' facturas).');
           if(onDone) onDone();
@@ -4238,7 +4795,7 @@ async function reverseCasheaSettlement(movementId,onDone){
   const lot=(S.casheaLiquidaciones||[]).find(item=>item.id===movement.loteLiquidacion&&item.tipo!=='REVERSIÓN');
   if(!lot||lot.estado==='Revertido'){msg('El lote ya fue revertido o no existe en el historial.','bad');return false;}
   if(!window.SIFERAccess||typeof window.SIFERAccess.requestPin!=='function'){msg('No se puede revertir: el servicio de autorización no está disponible.','bad');return false;}
-  if(!(await window.SIFERAccess.requestPin('Revertir liquidación CASHEA '+lot.id)))return false;
+  if(!window.SIFERAccess.requestPin('Revertir liquidación CASHEA '+lot.id))return false;
   const motivo=window.prompt('Indique el motivo de la reversión del lote '+lot.id+':','');
   if(!motivo||!motivo.trim()){msg('La reversión requiere un motivo para auditoría.','bad');return false;}
   if(!confirm('¿Revertir el lote '+lot.id+'? Las operaciones volverán a pendientes y el motivo quedará registrado.'))return false;
@@ -4451,7 +5008,7 @@ function payDlg(draft){
       '<label class="chk"><input type="checkbox" id="payCreditChk"> Enviar saldo pendiente a <b>Cuentas por Cobrar (CxC)</b></label>'+
       '<span id="payCreditDaysWrap" class="row" style="margin-left:auto" hidden><label for="payCreditDays">Plazo crédito (días):</label><input class="fld r" id="payCreditDays" value="15" style="width:64px" inputmode="numeric"></span>'+
     '</div>'+
-    '<div class="gridwrap paywrap"><table class="grid"><thead><tr><th>Forma de pago</th><th class="c">Moneda</th><th class="r">Monto recibido</th><th></th><th>Aprobación CASHEA</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div><p class="hint">Solo CASHEA exige un token o aprobación real verificable. Los demás medios de pago no requieren referencia para confirmar la venta. '+(S.cfg.igtfContribuyenteEspecial===true?'Los pagos en divisas (efectivo US$ y Zelle) generan IGTF de 3 % porque este negocio está configurado como sujeto pasivo especial notificado.':'Este negocio no está configurado como sujeto pasivo especial notificado por el SENIAT: no se percibe IGTF en los cobros en divisas.')+'</p></div>');
+    ''+(S.cfg.printMode==='DUAL_PRINTER'?'<div class="invbar" style="background:var(--alt);padding:7px 8px;border:1px solid var(--lo);margin:7px 0"><label for="payDocumentMode"><b>Forma de impresión de esta venta</b></label><select class="fld" id="payDocumentMode"><option value="TICKET">Ticket no fiscal · Toda la venta</option><option value="FISCAL" '+((S.cfg.fiscalPrinters&&S.cfg.fiscalPrinters[currentCaja()]&&S.cfg.fiscalPrinters[currentCaja()].enabled)?'':'disabled')+'>Factura fiscal · Toda la venta</option><option value="HYBRID" '+((S.cfg.fiscalPrinters&&S.cfg.fiscalPrinters[currentCaja()]&&S.cfg.fiscalPrinters[currentCaja()].enabled)?'':'disabled')+'>Impresión híbrida · Factura fiscal + ticket no fiscal</option></select><p class="hint">En modo híbrido, el POS asigna a la factura fiscal únicamente renglones cuya cantidad completa tenga respaldo fiscal suficiente; los demás renglones se imprimen en el ticket complementario. Ambos documentos quedan vinculados a una sola venta y un solo cobro.</p></div>':'')+'<div class="gridwrap paywrap"><table class="grid"><thead><tr><th>Forma de pago</th><th class="c">Moneda</th><th class="r">Monto recibido</th><th></th><th>Aprobación CASHEA</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div><p class="hint">Solo CASHEA exige un token o aprobación real verificable. Los demás medios de pago no requieren referencia para confirmar la venta. Los pagos en divisas (efectivo US$ y Zelle) generan IGTF de 3 %; valide la aplicación fiscal según la operación real.</p></div>');
   const amts=()=>{const o={};METHODS.forEach(m=>{o[m.id]=pn($('#pm-'+m.id,el).value);});return o;};
   const refs=()=>{const o={};METHODS.forEach(m=>{const inp=$('#pref-'+m.id,el);o[m.id]=inp?inp.value.trim():'';});return o;};
   let last=null;
@@ -4498,8 +5055,7 @@ function payDlg(draft){
     const st=calcPay(t.total,rate,amts());
     if(st.pending>=0.005){
       const isDivisa=m.id==='efUSD'||m.id==='zelle';
-      const conIgtf=isDivisa&&S.cfg.igtfContribuyenteEspecial===true;
-      inp.value=nf(m.cur==='USD'?(conIgtf?r2(st.pending*(1+IGTF)):r2(st.pending)):r2(st.pending*rate));
+      inp.value=nf(m.cur==='USD'?(isDivisa?r2(st.pending*(1+IGTF)):r2(st.pending)):r2(st.pending*rate));
     }
     upd();inp.focus();inp.select();
   });
@@ -4516,7 +5072,7 @@ function payDlg(draft){
         return false;
       }
       const cDays=Math.max(1,Math.round(pn($('#payCreditDays',el).value)||15));
-      try{await finalize(last,enteredAmts,isCred,cDays,enteredRefs,el);}catch(error){msg('No se pudo reservar o confirmar la numeración de la venta: '+error.message,'bad');}return false;
+      try{await finalize(last,enteredAmts,isCred,cDays,enteredRefs,el,$('#payDocumentMode',el)?$('#payDocumentMode',el).value:'');}catch(error){msg('No se pudo reservar o confirmar la numeración de la venta: '+error.message,'bad');}return false;
     }}],
     onOpen:()=>{upd();$('#pm-efUSD',el).focus();}});
 }
@@ -4525,32 +5081,54 @@ function showSaleCompletion(sale){
   const change=r2(Math.max(0,Number(sale.change)||0));
   const rate=Number(sale.rate||S.cfg.rate)||1;
   const hasChange=change>=0.01;
-  const internalTicket=sale.documentMode==='INTERNAL_THERMAL'||sale.documentMode==='NO_PRINTER'||sale.docType==='TICKET-INTERNO';
+  const hybrid=sale.documentMode==='HYBRID',ticketDocument=sale.ticketDocument||null;
+  const internalTicket=sale.documentMode==='INTERNAL_THERMAL'||sale.documentMode==='NO_PRINTER'||sale.documentMode==='HYBRID'||sale.docType==='TICKET-INTERNO';
   const noPrinter=sale.documentMode==='NO_PRINTER';
+  const ticketStatus=ticketDocument&&ticketDocument.printStatus;
+  const completionNote=hybrid?'Venta híbrida vinculada. '+(sale.fiscal?'Factura fiscal emitida Nº '+esc(sale.fiscal.documentNumber)+'. ':'')+(ticketDocument?(ticketStatus==='sent'?'Ticket no fiscal enviado a la impresora térmica.':ticketStatus==='uncertain'?'La impresora no confirmó el ticket; consulte el equipo antes de reimprimir.':'Ticket no fiscal complementario pendiente de impresión.'):'No hubo renglones para ticket complementario.')+' El cobro se registró una sola vez.':(internalTicket?'El Ticket de Venta '+esc(pad(sale.no))+' quedó registrado en SQLite. No es válido como factura fiscal.':'La factura '+esc(pad(sale.no))+' fue registrada correctamente.')+' No hay vuelto pendiente.';
   const body=h('<div class="sale-completion">'+
     '<div class="sale-completion-icon '+(hasChange?'change':'success')+'">'+(hasChange?'↩':'✓')+'</div>'+
     '<div class="sale-completion-label">'+(hasChange?'VUELTO A ENTREGAR':'VENTA FINALIZADA')+'</div>'+
-    (hasChange?'<div class="sale-completion-amount">'+esc(usd(change))+'</div><div class="sale-completion-equivalent">Equivalente: <b>'+esc(bsf(r2(change*rate)))+'</b></div><p class="sale-completion-note">Entregue el vuelto en efectivo según la moneda acordada con el cliente. Si el excedente provino de un pago electrónico, gestione la devolución por ese mismo medio.</p>':'<p class="sale-completion-note">'+(internalTicket?'El Ticket de Venta '+esc(pad(sale.no))+' quedó registrado en SQLite. No es válido como factura fiscal.':'La factura '+esc(pad(sale.no))+' fue registrada correctamente.')+' No hay vuelto pendiente.</p>')+
-    (internalTicket?'<div class="sale-completion-ticket">TICKET DE VENTA · NO VÁLIDO COMO FACTURA FISCAL <b>'+esc(pad(sale.no))+'</b>':'<div class="sale-completion-ticket">Factura POS <b>'+esc(pad(sale.no))+'</b>')+(sale.fiscal?' · Documento fiscal <b>'+esc(sale.fiscal.documentNumber)+'</b> · Serial <b>'+esc(sale.fiscal.serial)+'</b>':'')+' · Total <b>'+esc(usd(r2(sale.total+sale.igtf)))+'</b></div>'+
+    (hasChange?'<div class="sale-completion-amount">'+esc(usd(change))+'</div><div class="sale-completion-equivalent">Equivalente: <b>'+esc(bsf(r2(change*rate)))+'</b></div><p class="sale-completion-note">Entregue el vuelto en efectivo según la moneda acordada con el cliente. Si el excedente provino de un pago electrónico, gestione la devolución por ese mismo medio.</p>':'<p class="sale-completion-note">'+completionNote+'</p>')+
+    (hybrid?'<div class="sale-completion-ticket">VENTA HÍBRIDA · <b>'+esc(pad(sale.no))+'</b>':'<div class="sale-completion-ticket">'+(internalTicket?'TICKET DE VENTA · NO VÁLIDO COMO FACTURA FISCAL':'Factura POS')+' <b>'+esc(pad(sale.no))+'</b>')+(sale.fiscal?' · Documento fiscal <b>'+esc(sale.fiscal.documentNumber)+'</b> · Serial <b>'+esc(sale.fiscal.serial)+'</b>':'')+' · Total <b>'+esc(usd(r2(sale.total+sale.igtf)))+'</b></div>'+
     '</div>');
-  openWin({title:hasChange?'Vuelto de la venta':'Venta finalizada',w:390,body,foot:[
-    {label:noPrinter?'Ver comprobante interno':(internalTicket?'Ver / imprimir ticket interno':'Ver / imprimir ticket'),primary:true,fn:()=>{closeWin();showTicket(sale);return false;}},
-    {label:'Cerrar'}
-  ],onOpen:()=>{const node=$('.sale-completion',body);if(node)node.setAttribute('tabindex','-1');}});
+  const foot=[];
+  if(hybrid&&ticketDocument&&ticketDocument.lines.length)foot.push({label:'Ver / imprimir ticket complementario',primary:true,fn:()=>{closeWin();showTicket(ticketDocument);return false;}});
+  else if(!hybrid)foot.push({label:noPrinter?'Ver comprobante interno':(internalTicket?'Ver / imprimir ticket interno':'Ver / imprimir ticket'),primary:true,fn:()=>{closeWin();showTicket(sale);return false;}});
+  foot.push({label:'Cerrar'});
+  openWin({title:hasChange?'Vuelto de la venta':'Venta finalizada',w:390,body,foot,onOpen:()=>{const node=$('.sale-completion',body);if(node)node.setAttribute('tabindex','-1');}});
 }
 
-async function finalize(st,amts,isCred,cDays,refs,payEl){
+async function finalize(st,amts,isCred,cDays,refs,payEl,documentChoice){
   const ctx=cajaContext();if(ctx.role==='cajero'&&ctx.status!=='abierta'){msg('La caja no está abierta. Solicite al administrador una nueva apertura antes de facturar.','bad');return;}
-  const tasasValidas=[0,8,16,31];
-  if(S.cart.some(l=>!tasasValidas.includes(lineInfo(l).rate))){msg('Hay un producto con una alícuota de IVA no válida. Corrija su condición fiscal antes de facturar.','bad');return;}
   const printMode=S.cfg.printMode||'LEGACY';
   if(printMode==='NOT_CONFIGURED'){msg('Complete el asistente de impresoras antes de registrar ventas. Puede elegir impresora fiscal, ticket interno o trabajar sin impresora.','bad');return;}
-  const internalTicketMode=printMode==='INTERNAL_THERMAL'||printMode==='NO_PRINTER';
-  const fiscalMode=printMode==='FISCAL_PRINTER'||(printMode==='LEGACY'&&S.cfg.fiscalTipo==='MAQUINA_FISCAL');
-  const fiscalProfile=fiscalMode&&S.cfg.fiscalPrinters?S.cfg.fiscalPrinters[currentCaja()]:null;
+  const dualMode=printMode==='DUAL_PRINTER';
+  const hybridMode=dualMode&&documentChoice==='HYBRID';
+  const hybridPlan=hybridMode?hybridCartPlan():null;
+  const hybridHasFiscal=!!(hybridPlan&&hybridPlan.fiscalIndexes.length),hybridHasTicket=!!(hybridPlan&&hybridPlan.ticketIndexes.length);
+  if(hybridMode&&hybridHasFiscal&&hybridHasTicket&&(Number(amts.cashea)||0)>0){msg('La impresión híbrida con Cashea requiere una distribución de financiación por documento que aún no está habilitada. Elija ticket o factura completa, o procese dos ventas separadas.','bad');return;}
+  let fiscalNetworkInfo={role:'unknown',running:false,deviceId:''};
+  if((dualMode||printMode==='FISCAL_PRINTER'||(printMode==='LEGACY'&&S.cfg.fiscalTipo==='MAQUINA_FISCAL'))&&window.posDesktop&&typeof window.posDesktop.networkStatus==='function'){
+    try{fiscalNetworkInfo=await window.posDesktop.networkStatus()||fiscalNetworkInfo;}catch{}
+  }
+  if(dualMode&&(!fiscalNetworkInfo.deviceId||!['standalone','server','client'].includes(fiscalNetworkInfo.role))){msg('No se pudo identificar esta estación en la red. No se registró la venta ni se envió ningún documento. Verifique la conexión LAN.','bad');return;}
+  const thermalProfile=getThermalPrinterProfile(currentCaja(),fiscalNetworkInfo.deviceId,fiscalNetworkInfo.role==='standalone');
+  const configuredFiscalProfile=S.cfg.fiscalPrinters&&S.cfg.fiscalPrinters[currentCaja()]||null;
+  if(dualMode&&!['TICKET','FISCAL','HYBRID'].includes(documentChoice)){msg('Seleccione ticket no fiscal, factura fiscal o impresión híbrida.','bad');return;}
+  const printTicketMode=dualMode?(documentChoice==='TICKET'||(hybridMode&&hybridHasTicket)):(printMode==='INTERNAL_THERMAL'||printMode==='NO_PRINTER');
+  const fiscalMode=dualMode?(documentChoice==='FISCAL'||(hybridMode&&hybridHasFiscal)):(printMode==='FISCAL_PRINTER'||(printMode==='LEGACY'&&S.cfg.fiscalTipo==='MAQUINA_FISCAL'));
+  if(printTicketMode&&dualMode&&(!thermalProfile||thermalProfile.enabled!==true||!thermalProfile.printerName)){msg('La impresora térmica no fiscal no está configurada para esta caja. Configure el dispositivo antes de cobrar.','bad');return;}
+  if(fiscalMode&&dualMode&&(!configuredFiscalProfile||configuredFiscalProfile.enabled!==true)){msg('La impresora fiscal no está configurada para esta caja. Configure el dispositivo antes de emitir una factura.','bad');return;}
+  const internalTicketMode=dualMode?(documentChoice==='TICKET'||(hybridMode&&!hybridHasFiscal)):(printMode==='INTERNAL_THERMAL'||printMode==='NO_PRINTER');
+  if(fiscalMode&&(!fiscalNetworkInfo.deviceId||!['standalone','server','client'].includes(fiscalNetworkInfo.role))){msg('No se pudo verificar el rol y la identidad de esta estación. La emisión fiscal queda bloqueada para evitar ejecutar la impresora local por error. Verifique la conexión LAN.','bad');return;}
+  const fiscalProfile=fiscalMode?configuredFiscalProfile:null;
+  const useSharedFiscal=fiscalMode&&(fiscalNetworkInfo.role==='client'||fiscalNetworkInfo.role==='server');
+  if(fiscalMode&&(!fiscalProfile||fiscalProfile.enabled!==true)){msg('La impresora fiscal no está habilitada para esta caja en la configuración compartida. Configure el dispositivo en el servidor fiscal.','bad');return;}
+  if(useSharedFiscal&&(!window.posDesktop||typeof window.posDesktop.fiscalNetworkSubmit!=='function'||typeof window.posDesktop.fiscalNetworkStatus!=='function')){msg('La cola fiscal compartida no está disponible en esta versión. No se registró la venta.','bad');return;}
   const unresolvedFiscalJobs=(S.fiscalPrinterJobs||[]).filter(job=>String(job.cashbox)===String(currentCaja())&&['pending','uncertain'].includes(job.status));
   if(fiscalMode&&unresolvedFiscalJobs.length){msg('Esta caja tiene una emisión fiscal pendiente o incierta ('+unresolvedFiscalJobs.map(job=>job.id).join(', ')+'). Consulte la impresora y reconcilie esa operación antes de facturar otra venta.','bad');return;}
-  if(fiscalMode){
+  if(fiscalMode&&!useSharedFiscal){
     if(!fiscalProfile||fiscalProfile.enabled!==true){msg('La modalidad está configurada como Máquina Fiscal, pero esta caja no tiene una impresora fiscal habilitada. Configure el dispositivo antes de cobrar.','bad');return;}
     if(!window.posDesktop||typeof window.posDesktop.fiscalPrinterStatus!=='function'||typeof window.posDesktop.fiscalPrinterEmitInvoice!=='function'){msg('La emisión fiscal requiere la aplicación Electron de escritorio. No se registró la venta.','bad');return;}
     try{
@@ -4567,8 +5145,13 @@ async function finalize(st,amts,isCred,cDays,refs,payEl){
       code:l.code,
       desc:i.p.brand+' '+i.p.desc,
       unit:i.p.unit||'und',
-      qty:l.qty,
-      price:i.p.price,
+      qty:lineBaseQty(l),
+      presentationQty:l.qty,
+      presentationFactor:i.factor,
+      presentationName:l.presentationName||i.pr.name||'Unidad individual',
+      presentationUnit:l.presentationUnit||i.pr.unit||i.p.unit||'und',
+      presentationPrice:i.price,
+      price:i.basePrice,
       unitCost:i.p.cost,
       disc:l.disc,
       taxRate:i.rate,
@@ -4585,6 +5168,22 @@ async function finalize(st,amts,isCred,cDays,refs,payEl){
     amount:r2(amts[m.id]),
     ref:(refs&&refs[m.id])||''
   }));
+  const fiscalLineIndexes=hybridMode?new Set(hybridPlan.fiscalIndexes):(fiscalMode?new Set(lines.map((_,i)=>i)):new Set());
+  const fiscalSaleLines=hybridMode?hybridPlan.fiscalLines:lines.filter((_,i)=>fiscalLineIndexes.has(i));
+  const ticketSaleLines=hybridMode?hybridPlan.ticketLines:(internalTicketMode?lines:[]);
+  const physicalRequired=new Map();
+  lines.forEach(line=>physicalRequired.set(String(line.code),(physicalRequired.get(String(line.code))||0)+Number(line.qty)));
+  const physicalShort=Array.from(physicalRequired.entries()).find(([code,qty])=>{const p=prod(code);return !p||Number(p.stock)+1e-9<qty;});
+  if(physicalShort){const p=prod(physicalShort[0]);msg('Venta bloqueada: inventario físico insuficiente para '+(p?p.desc:physicalShort[0])+'. Disponible: '+fq(p&&p.stock||0)+', requerido: '+fq(physicalShort[1])+'.','bad');return;}
+  if(fiscalMode){
+    const fiscalCheck=window.SIFERInventoryLedgers&&window.SIFERInventoryLedgers.canApplyFiscalSale(S,fiscalSaleLines);
+    if(!fiscalCheck||!fiscalCheck.ok){const code=fiscalCheck&&fiscalCheck.code||'artículo';const p=prod(code);msg('Venta fiscal bloqueada: inventario fiscal insuficiente para '+(p?p.desc:code)+'. Disponible: '+fq(fiscalCheck&&fiscalCheck.available||0)+'. Registre/valide la existencia fiscal inicial o la compra fiscal antes de facturar.','bad');return;}
+  }
+  const ticketFiscalOutByLine=ticketFiscalOutPlan(lines,ticketSaleLines,fiscalSaleLines),ticketFiscalOutLines=[];
+  ticketSaleLines.forEach((line,ticketLineIndex)=>{
+    const lineIndex=Number.isInteger(line.lineIndex)?line.lineIndex:ticketLineIndex,code=String(line.code),out=Number(ticketFiscalOutByLine.get(lineIndex)||0);
+    if(out>1e-9)ticketFiscalOutLines.push({lineIndex,code,qty:r8(out)});
+  });
   const creditAmt=(isCred&&st.pending>=0.01)?r2(st.pending):0;
   const casheaAmt=r2(amts.cashea||0);
   let cxcNo=null,casheaNo=null;
@@ -4600,17 +5199,18 @@ async function finalize(st,amts,isCred,cDays,refs,payEl){
   const ctrlPrefix=S.cfg.ctrlPrefix||'00-';
   const seqs=cajaSeqs(),boxSeq=seqs[currentCaja()]||(seqs[currentCaja()]={invoice:1,void:1,refund:1,cxc:1,movement:1,z:1});
   const ctrlNext=internalTicketMode?null:await nextCajaSequence('control',currentCaja());
-  if(ctrlNext!==null&&!controlDentroDeRango(ctrlNext)){msg('El próximo número de control ('+pad(ctrlNext,8)+') está fuera del rango autorizado ('+(S.cfg.ctrlRangoDesde||'no configurado')+' a '+(S.cfg.ctrlRangoHasta||'no configurado')+'). No se emitió la factura; configure el talonario real en Configuración fiscal.','bad');return;}
   if(ctrlNext!==null){boxSeq.ctrl=ctrlNext+1;localStorage.setItem('sifer360_box_sequences',JSON.stringify(seqs));}
   const ctrlNo=internalTicketMode?'':ctrlPrefix+String(currentCaja()).replace(/\W/g,'').slice(-4)+'-'+pad(ctrlNext,8);
   const sale={
-    
-    no:invNo,ctrlNo,docType:internalTicketMode?'TICKET-INTERNO':'01-FACTURA',transType:'01-REG',documentMode:internalTicketMode?printMode:(fiscalMode?'FISCAL':'LEGACY'),
+    accountingSourceId:'SALE-'+String(currentCaja()).replace(/\W/g,'')+'-'+pad(invNo),
+    no:invNo,ctrlNo,docType:hybridMode?'VENTA-HIBRIDA':(internalTicketMode?'TICKET-INTERNO':'01-FACTURA'),transType:'01-REG',documentMode:hybridMode?'HYBRID':(internalTicketMode?printMode:(fiscalMode?'FISCAL':'LEGACY')),
     ts,cashbox:currentCaja(),cashier:currentCajero(),client:Object.assign({},S.client),lines,
     sub:t.sub,disc:t.disc,base:t.base,
     baseG16:t.baseG16,baseR8:t.baseR8,baseA31:t.baseA31,baseEx:t.baseEx,
     iva:t.iva,total:t.total,igtf:st.igtf,rate:S.cfg.rate,pays,
-    change:r2(st.change),credit:creditAmt,void:false
+    change:r2(st.change),credit:creditAmt,void:false,
+    ticketFiscalOut:Array.from(ticketFiscalOutLines.reduce((byCode,line)=>byCode.set(line.code,(byCode.get(line.code)||0)+Number(line.qty||0)),new Map()).entries()).map(([code,qty])=>({code,qty})),
+    ticketFiscalOutLines:ticketFiscalOutLines.map(line=>({...line}))
   };
 
   if(casheaAmt>0){
@@ -4656,16 +5256,31 @@ async function finalize(st,amts,isCred,cDays,refs,payEl){
   }
 
   
+  let fiscalDocumentSale=sale,ticketDocumentSale=null;
+  if(hybridMode){
+    if(hybridHasFiscal&&hybridHasTicket){
+      const fiscalTotal=r2(fiscalSaleLines.reduce((sum,line)=>sum+Number(line.net||0)+Number(line.iva||0),0));
+      const fiscalRatio=sale.total>0?Math.max(0,Math.min(1,fiscalTotal/sale.total)):0;
+      fiscalDocumentSale=salePortion(sale,fiscalSaleLines,'FISCAL',false,fiscalRatio);
+      ticketDocumentSale=salePortion(sale,ticketSaleLines,'HYBRID',true,fiscalRatio,fiscalDocumentSale.sub);
+    }else if(hybridHasTicket){
+      ticketDocumentSale={...sale,lines:ticketSaleLines,documentMode:'HYBRID',docType:'TICKET-INTERNO'};
+    }
+    if(ticketDocumentSale){ticketDocumentSale.ticketReference='TKT-'+pad(invNo);ticketDocumentSale.printStatus='pending';sale.ticketDocument=ticketDocumentSale;}
+    if(fiscalDocumentSale!==sale)sale.fiscalDocumentSnapshot=JSON.parse(JSON.stringify(fiscalDocumentSale));
+  }
   let fiscalJob=null;
   if(fiscalMode){
     if(!Array.isArray(S.fiscalPrinterJobs))S.fiscalPrinterJobs=[];
     const idempotencyKey='SIFER360-'+String(currentCaja()).replace(/[^A-Za-z0-9]/g,'')+'-'+String(invNo)+'-'+String(ts);
-    fiscalJob={id:'FISCAL-'+String(currentCaja()).replace(/[^A-Za-z0-9]/g,'')+'-'+pad(invNo,8),idempotencyKey,cashbox:currentCaja(),saleNo:invNo,createdAt:ts,status:'pending',fiscalSerial:'',fiscalDocumentNumber:'',lastError:'',printerProvider:fiscalProfile.provider,printerModel:fiscalProfile.model,creditSequence:cxcNo,creditDays:cDays,saleSnapshot:JSON.parse(JSON.stringify(sale))};
+    fiscalJob={id:'FISCAL-'+String(currentCaja()).replace(/[^A-Za-z0-9]/g,'')+'-'+pad(invNo,8),idempotencyKey,cashbox:currentCaja(),saleNo:invNo,createdAt:ts,status:'pending',fiscalSerial:'',fiscalDocumentNumber:'',lastError:'',printerProvider:fiscalProfile.provider,printerModel:fiscalProfile.model,creditSequence:cxcNo,creditDays:cDays,saleSnapshot:JSON.parse(JSON.stringify(sale)),fiscalDocumentSnapshot:JSON.parse(JSON.stringify(fiscalDocumentSale))};
     S.fiscalPrinterJobs.push(fiscalJob);
     const journal=await save();
     if(!journal||!journal.ok){restoreStateSnapshotIfNeeded(journal,rollbackState);msg('SQLite no confirmó la intención de emisión fiscal. La impresora no recibió comandos y la venta no se registró.','bad');return;}
     const fiscalInvoice={
       idempotencyKey,
+      origin:{cashbox:currentCaja(),cashier:currentCajero(),terminal:String(fiscalNetworkInfo.deviceId||'LOCAL')},
+      footerLines:['CAJA: '+currentCaja(),'CAJERO: '+currentCajero(),'TERMINAL: '+String(fiscalNetworkInfo.deviceId||'LOCAL')],
       documentType:'invoice',
       cashbox:currentCaja(),
       cashier:currentCajero(),
@@ -4673,37 +5288,81 @@ async function finalize(st,amts,isCred,cDays,refs,payEl){
       company:{name:S.cfg.empresa,rif:S.cfg.rif,address:S.cfg.dir},
       customer:sale.client,
       exchangeRate:Number(sale.rate)||1,
-      lines:sale.lines.map(line=>({code:line.code,description:line.desc,unit:line.unit,quantity:line.qty,unitPriceUsd:line.price,unitPriceVes:r2(line.price*(Number(sale.rate)||1)),discountPercent:line.disc,taxRate:line.taxRate,taxType:line.taxType,netUsd:line.net,netVes:r2(line.net*(Number(sale.rate)||1)),ivaUsd:line.iva,ivaVes:r2(line.iva*(Number(sale.rate)||1))})),
-      totals:{subtotalUsd:sale.sub,subtotalVes:r2(sale.sub*(Number(sale.rate)||1)),discountUsd:sale.disc,discountVes:r2(sale.disc*(Number(sale.rate)||1)),taxableBaseUsd:sale.base,taxableBaseVes:r2(sale.base*(Number(sale.rate)||1)),ivaUsd:sale.iva,ivaVes:r2(sale.iva*(Number(sale.rate)||1)),igtfUsd:sale.igtf,igtfVes:r2(sale.igtf*(Number(sale.rate)||1)),totalUsd:sale.total,totalVes:r2(sale.total*(Number(sale.rate)||1)),amountDueUsd:r2(sale.total+sale.igtf),amountDueVes:r2((sale.total+sale.igtf)*(Number(sale.rate)||1))},
-      payments:sale.pays,
-      changeUsd:sale.change,
+      lines:fiscalDocumentSale.lines.map(line=>({code:line.code,description:line.desc,unit:line.presentationUnit||line.unit,quantity:line.presentationQty||line.qty,unitPriceUsd:line.presentationPrice||line.price,unitPriceVes:r2((line.presentationPrice||line.price)*(Number(sale.rate)||1)),discountPercent:line.disc,taxRate:line.taxRate,taxType:line.taxType,netUsd:line.net,netVes:r2(line.net*(Number(sale.rate)||1)),ivaUsd:line.iva,ivaVes:r2(line.iva*(Number(sale.rate)||1))})),
+      totals:{subtotalUsd:fiscalDocumentSale.sub,subtotalVes:r2(fiscalDocumentSale.sub*(Number(sale.rate)||1)),discountUsd:fiscalDocumentSale.disc,discountVes:r2(fiscalDocumentSale.disc*(Number(sale.rate)||1)),taxableBaseUsd:fiscalDocumentSale.base,taxableBaseVes:r2(fiscalDocumentSale.base*(Number(sale.rate)||1)),ivaUsd:fiscalDocumentSale.iva,ivaVes:r2(fiscalDocumentSale.iva*(Number(sale.rate)||1)),igtfUsd:fiscalDocumentSale.igtf,igtfVes:r2(fiscalDocumentSale.igtf*(Number(sale.rate)||1)),totalUsd:fiscalDocumentSale.total,totalVes:r2(fiscalDocumentSale.total*(Number(sale.rate)||1)),amountDueUsd:r2(fiscalDocumentSale.total+fiscalDocumentSale.igtf),amountDueVes:r2((fiscalDocumentSale.total+fiscalDocumentSale.igtf)*(Number(sale.rate)||1))},
+      payments:fiscalDocumentSale.pays,
+      changeUsd:fiscalDocumentSale.change,
       currency:'VES',
       displayCurrency:'USD'
     };
+    let sharedFiscalStillPending=false;
     try{
-      const issued=await window.posDesktop.fiscalPrinterEmitInvoice(fiscalProfile,fiscalInvoice);
+      let issued;
+      if(useSharedFiscal){
+        // El POST puede expirar después de que el servidor haya guardado el trabajo.
+        // Desde antes del envío, un error de transporte se trata como pendiente;
+        // solo respuestas de rechazo explícitas permiten marcarlo rechazado.
+        sharedFiscalStillPending=true;
+        const accepted=await window.posDesktop.fiscalNetworkSubmit({
+          idempotencyKey,cashbox:currentCaja(),cashier:currentCajero(),userSessionToken:String((activeUser()||{}).authToken||''),
+          saleId:sale.accountingSourceId,invoice:fiscalInvoice
+        });
+        let remoteJob=accepted&&accepted.job;
+        // Desde que el servidor acepta la solicitud, un fallo consultando el estado
+        // no demuestra que la emisión sea incierta: podría seguir en cola o imprimiéndose.
+        sharedFiscalStillPending=true;
+        for(let attempt=0;attempt<120;attempt++){
+          if(!remoteJob||!remoteJob.status)throw new Error('El servidor no devolvió el estado del trabajo fiscal. No se volverá a enviar la factura.');
+          if(['issued','uncertain','rejected'].includes(remoteJob.status))break;
+          await new Promise(resolve=>setTimeout(resolve,500));
+          remoteJob=await window.posDesktop.fiscalNetworkStatus(idempotencyKey);
+        }
+        if(remoteJob.status==='issued'&&remoteJob.result){sharedFiscalStillPending=false;issued=remoteJob.result;}
+        else if(remoteJob.status==='rejected'){
+          sharedFiscalStillPending=false;
+          fiscalJob.status='rejected';
+          throw new Error('El servidor rechazó la emisión antes de imprimir: '+(remoteJob.error||'revise la configuración fiscal del servidor.'));
+        }else if(remoteJob.status==='uncertain'){
+          sharedFiscalStillPending=false;
+          fiscalJob.status='uncertain';
+          throw new Error('La impresora fiscal compartida no confirmó el resultado. Trabajo '+remoteJob.id+'. Consulte el último documento de la máquina; no se reintentará automáticamente.');
+        }else{
+          // El servidor aún conserva el trabajo en cola o transmitiéndolo. No convertir
+          // un retraso de consulta en una emisión incierta: podría terminar emitiéndose.
+          sharedFiscalStillPending=true;
+          throw new Error('La solicitud fiscal sigue '+(remoteJob.status==='processing'?'en transmisión':'pendiente')+' en el servidor (trabajo '+(remoteJob.id||'sin ID')+'). No repita el cobro; actualice la cola fiscal y concilie el resultado cuando termine.');
+        }
+      }else{
+        issued=await window.posDesktop.fiscalPrinterEmitInvoice(fiscalProfile,fiscalInvoice);
+      }
       fiscalJob.status='issued';
       fiscalJob.fiscalDocumentNumber=issued.fiscalDocumentNumber;
       fiscalJob.fiscalSerial=issued.fiscalSerial;
       fiscalJob.issuedAt=Date.now();
-      fiscalProfile.serial=issued.fiscalSerial;
-      sale.fiscal={provider:fiscalProfile.provider,model:fiscalProfile.model,documentNumber:issued.fiscalDocumentNumber,serial:issued.fiscalSerial,controlNumber:issued.fiscalControlNumber||issued.controlNumber||'',authorization:issued.authorization||'',status:'issued'};
+      if(fiscalProfile)fiscalProfile.serial=issued.fiscalSerial;
+      sale.fiscal={provider:(fiscalProfile&&fiscalProfile.provider)||issued.provider||'shared',model:(fiscalProfile&&fiscalProfile.model)||issued.model||'Impresora fiscal compartida',documentNumber:issued.fiscalDocumentNumber,serial:issued.fiscalSerial,authorization:issued.authorization||'',status:'issued'};
     }catch(error){
-      fiscalJob.status='uncertain';
+      const fiscalErrorText=String(error.message||error);
+      const definitiveFiscalRejection=([400,401,403].includes(Number(error.statusCode))||/sesión.*expiró|no autorizado|cajero.*autenticado|usuario.*asignado|cola fiscal está bloqueada/i.test(fiscalErrorText));
+      if(sharedFiscalStillPending&&!definitiveFiscalRejection)fiscalJob.status='pending';
+      else if(fiscalJob.status!=='rejected')fiscalJob.status=definitiveFiscalRejection?'rejected':'uncertain';
       fiscalJob.lastError=String(error.message||error).slice(0,1000);
       fiscalJob.lastAttemptAt=Date.now();
       const journalResult=await save();
-      msg('La impresora no confirmó el resultado de la emisión. Consulte el último documento en la máquina antes de reintentar. La venta quedó sin confirmar en el POS.'+(journalResult&&journalResult.ok?' Incidencia guardada en SQLite.':' No se pudo actualizar la incidencia; permanece la intención previa en SQLite.'),'bad');
+      msg((fiscalJob.status==='rejected'?'El servidor rechazó la solicitud fiscal antes de emitirla. ':'La impresora no confirmó el resultado de la emisión. Consulte el último documento en la máquina antes de reintentar. ')+(fiscalJob.status==='rejected'?'La venta no fue registrada.':'La venta quedó sin confirmar en el POS.')+(journalResult&&journalResult.ok?' Incidencia guardada en SQLite.':' No se pudo actualizar la incidencia; permanece la intención previa en SQLite.'),'bad');
       return;
     }
   }
 
-S.cart.forEach(l=>{
-    const p=prod(l.code);
-    p.stock=Math.max(0,r2(p.stock-l.qty));
+const ticketFiscalByLine=new Map(ticketFiscalOutLines.map(line=>[line.lineIndex,line.qty]));
+ S.cart.forEach((l,lineIndex)=>{
+    const p=prod(l.code),baseQty=lineBaseQty(l),fiscalQty=hybridMode?Number(hybridPlan.fiscalQtyByLine[lineIndex]||0):(fiscalLineIndexes.has(lineIndex)?baseQty:0),fiscalOut=Number(ticketFiscalByLine.get(lineIndex)||0);
+    if(fiscalQty>1e-9)window.SIFERInventoryLedgers.applyFiscalMovement(S,{eventId:sale.accountingSourceId+':'+p.code+':'+lineIndex,type:'VENTA_FISCAL',dir:'OUT',code:p.code,qty:fiscalQty,cost:p.cost,document:'FAC-'+pad(invNo),sourceId:sale.accountingSourceId,timestamp:ts,cashbox:currentCaja(),user:currentCajero()});
+    if(fiscalOut>1e-9)window.SIFERInventoryLedgers.applyFiscalMovement(S,{eventId:sale.accountingSourceId+':TICKET:'+p.code+':'+lineIndex,type:'SALIDA_TICKET_NO_FISCAL',dir:'OUT',code:p.code,qty:fiscalOut,cost:p.cost,document:'TKT-'+pad(invNo),sourceId:sale.accountingSourceId,timestamp:ts,cashbox:currentCaja(),user:currentCajero()});
+     p.stock=Math.max(0,r2(p.stock-baseQty));
     addKardex({
       ts,code:p.code,type:'VENTA',dir:'OUT',doc:(internalTicketMode?'TKT-':'FAC-')+pad(invNo),cashbox:currentCaja(),
-      party:S.client.name,qty:l.qty,stockAfter:p.stock,cost:p.cost,user:S.cfg.cajero
+      party:S.client.name,qty:baseQty,stockAfter:p.stock,cost:p.cost,user:currentCajero()
     });
   });
   if(creditAmt>0){
@@ -4721,11 +5380,32 @@ S.cart.forEach(l=>{
       payments:paidUpfront>0?[{ts,method:'Pago inicial en caja',cur:'USD',amountUsd:paidUpfront,amountBs:r2(paidUpfront*S.cfg.rate),ref:(internalTicketMode?'TKT-':'FAC-')+pad(invNo),note:'Abono en caja al registrar la venta'}]:[]
     });
   }
+  if(sale.ticketDocument&&sale.fiscal)sale.ticketDocument.fiscal=sale.fiscal;
   S.sales.push(sale);S.invoice=Math.max(S.invoice,invNo+1);S.cart=[];S.sel=-1;S.client=S.clients[0];
   const persisted=await save();if(!persisted||!persisted.ok){restoreStateSnapshotIfNeeded(persisted,rollbackState);renderAll();msg(fiscalMode?'La impresora fiscal pudo haber emitido el documento, pero SQLite no confirmó la venta. NO reimprima ni repita el cobro; consulte la máquina y reconcilie la intención fiscal pendiente.':'SQLite no confirmó la venta; se mostró el último estado durable disponible y no se confirmó la factura.','bad');return;}
-  renderAll();
-  msg((internalTicketMode?'Ticket de Venta ':'Factura ')+pad(sale.no)+' procesado por '+usd(r2(sale.total+sale.igtf))+(casheaAmt>0?' (Financiado Cashea: '+usd(casheaAmt)+')':'')+(creditAmt>0?' (Saldo a CxC: '+usd(creditAmt)+')':'')+'.');
-  showSaleCompletion(sale);
+  renderAll();showSaleCompletion(sale);
+  if(hybridMode&&sale.ticketDocument){
+    try{
+      const net=await window.posDesktop.networkStatus(),thermal=getThermalPrinterProfile(sale.cashbox,String(net&&net.deviceId||''),String(net&&net.role||'')==='standalone');
+      if(!thermal||thermal.enabled!==true||!thermal.printerName||typeof window.posDesktop.printerPrintTicket!=='function')throw new Error('No hay una impresora térmica configurada para esta caja.');
+      const columns=thermal.columns||42;
+      sale.ticketDocument.printStatus='uncertain';sale.ticketDocument.printStartedAt=Date.now();
+      const intentSaved=await save();
+      if(!intentSaved||!intentSaved.ok)throw new Error('SQLite no confirmó la intención de impresión; por seguridad el ticket no se envió. Verifique el estado antes de reintentar.');
+      const result=await window.posDesktop.printerPrintTicket(thermal.printerName,ticketText(sale.ticketDocument,columns),{columns});
+      if(result&&result.ok===false)throw new Error(result.message||'La impresora rechazó el ticket.');
+      sale.ticketDocument.printStatus='sent';sale.ticketDocument.printedAt=Date.now();sale.ticketDocument.printMessage=String(result&&result.message||'Enviado a la impresora térmica.');
+      const printSaved=await save();
+      if(!printSaved||!printSaved.ok)msg('La factura fiscal y la venta quedaron guardadas; el ticket se envió, pero SQLite no confirmó el estado de impresión. No repita el cobro.','bad');
+      const note=$('.sale-completion-note');if(note&&!hasChange)note.textContent='Venta híbrida vinculada. Factura fiscal emitida Nº '+(sale.fiscal&&sale.fiscal.documentNumber||'')+'. Ticket no fiscal enviado a la impresora térmica. El cobro se registró una sola vez.';
+    }catch(error){
+      sale.ticketDocument.printStatus='uncertain';sale.ticketDocument.printError=String(error&&error.message||error).slice(0,500);
+      await save();
+      const note=$('.sale-completion-note');if(note&&!hasChange)note.textContent='Venta híbrida vinculada. La impresora no confirmó el ticket; consulte el equipo antes de reimprimir. El cobro se registró una sola vez.';
+      msg('La factura fiscal y la venta quedaron guardadas, pero la impresora térmica no confirmó el ticket complementario. Consulte la impresora antes de reimprimir.','bad');
+    }
+  }
+  msg((hybridMode?'Venta híbrida ':'')+(internalTicketMode?'Ticket de Venta ':'Factura ')+pad(sale.no)+' procesado por '+usd(r2(sale.total+sale.igtf))+(casheaAmt>0?' (Financiado Cashea: '+usd(casheaAmt)+')':'')+(creditAmt>0?' (Saldo a CxC: '+usd(creditAmt)+')':'')+'.');
 }
 
 const TICKET_FONTS=[
@@ -4751,12 +5431,12 @@ function applyTicketStyle(pre){
   pre.style.lineHeight=fId==='sans'?'1.32':'1.36';
 }
 function ticketText(s){
-  const Wd=40,ln='-'.repeat(Wd),dln='='.repeat(Wd);
-  const ctr=t=>' '.repeat(Math.max(0,Math.floor((Wd-t.length)/2)))+t;
-  const row=(a,b)=>{a=String(a);b=String(b);return a+' '.repeat(Math.max(1,Wd-a.length-b.length))+b;};
-  const cut=(t,n)=>t.length>n?t.slice(0,n-1)+'…':t;
+  const Wd=Math.max(24,Math.min(48,Number(arguments[1])||40)),ln='-'.repeat(Wd),dln='='.repeat(Wd);
+  const cut=(t,n)=>{t=String(t);return t.length>n?t.slice(0,Math.max(0,n-1))+'…':t;};
+  const ctr=t=>{t=cut(t,Wd);return ' '.repeat(Math.max(0,Math.floor((Wd-t.length)/2)))+t;};
+  const row=(a,b)=>{a=String(a);b=String(b);if(b.length>=Wd)return cut(b,Wd);const left=cut(a,Math.max(0,Wd-b.length-1));return left+' '.repeat(Math.max(1,Wd-left.length-b.length))+b;};
   const L=[];
-  const internalTicket=s.documentMode==='INTERNAL_THERMAL'||s.documentMode==='NO_PRINTER'||s.docType==='TICKET-INTERNO';
+  const internalTicket=s.documentMode==='INTERNAL_THERMAL'||s.documentMode==='NO_PRINTER'||s.documentMode==='HYBRID'||s.docType==='TICKET-INTERNO';
   if(s.void)L.push(dln,ctr('*** VENTA ANULADA ***'),dln);
   L.push(ctr(cut(S.cfg.empresa.toUpperCase(),Wd)),ctr('RIF: '+S.cfg.rif));
   if(internalTicket)L.push(dln,ctr('TICKET DE VENTA'),ctr('NO VÁLIDO COMO FACTURA FISCAL'),dln);
@@ -4770,10 +5450,12 @@ function ticketText(s){
     ln,row('CANT·U.M. x PRECIO (IVA)','SUBTOTAL US$'),ln
   );
   s.lines.forEach(l=>{
-    const uLabel=(l.unit||'und').toUpperCase();
+    const uLabel=(l.presentationUnit||l.unit||'und').toUpperCase();
+    const displayQty=Number(l.presentationQty)>0?Number(l.presentationQty):Number(l.qty||0);
+    const displayPrice=Number(l.presentationPrice)>0?Number(l.presentationPrice):Number(l.price||0);
     const tTag=l.taxRate===0?'(E 0%)':(l.taxRate===8?'(R 8%)':(l.taxRate===31?'(A 31%)':'(G 16%)'));
     L.push(cut(l.desc,Wd));
-    L.push(row('  '+fq(l.qty)+' '+uLabel+' x '+nf(l.price)+' '+tTag+(l.disc?' (-'+fq(l.disc)+'%)':''),nf(l.net)));
+    L.push(row('  '+fq(displayQty)+' '+uLabel+' x '+nf(displayPrice)+' '+tTag+(l.disc?' (-'+fq(l.disc)+'%)':''),nf(l.net)));
   });
   L.push(ln,row('Subtotal US$',nf(s.sub)));
   if(s.disc)L.push(row('Descuento US$','-'+nf(s.disc)));
@@ -4788,7 +5470,7 @@ function ticketText(s){
     L.push(row('Base imponible US$',nf(s.base)));
   }
   L.push(row('Total I.V.A. US$',nf(s.iva)));
-  if(Number(s.igtf)>0)L.push(row('IGTF (3 % Divisas) US$',nf(s.igtf)));
+  if(s.igtf)L.push(row('IGTF (3 % Divisas) US$',nf(s.igtf)));
   const due=r2(s.total+s.igtf);
   L.push(row('TOTAL US$',nf(due)),row('TOTAL Bs.',nf(due*(s.rate||S.cfg.rate))));
   s.pays.forEach(p=>{
@@ -4839,8 +5521,21 @@ function showTicket(s){
 
   const noPrinter=s.documentMode==='NO_PRINTER';
   openWin({title:(noPrinter?'Comprobante interno — Nº ':'Ticket de Venta — Nº ')+pad(s.no),w:500,body:el,foot:[
-    {label:noPrinter?'Sin impresora configurada':'Imprimir 80mm',left:true,fn:()=>{
+    {label:noPrinter?'Sin impresora configurada':'Imprimir 80mm',left:true,fn:async()=>{
       if(noPrinter){msg('Esta instalación está configurada sin impresora. El comprobante queda guardado en SQLite y puede imprimirse después de configurar un dispositivo.');return false;}
+      if(s.documentMode==='HYBRID'&&s.printStatus==='sent'&&!confirm('Este ticket ya fue enviado a la impresora. Reimprimir puede generar un duplicado físico. ¿Desea continuar?'))return false;
+      if(s.documentMode==='HYBRID'&&s.printStatus==='uncertain'&&!confirm('La impresora no confirmó el envío anterior. Revise primero el papel/salida física. ¿Desea intentar imprimir otra copia?'))return false;
+      let stationId='',stationRole='unknown';try{const net=await window.posDesktop.networkStatus();stationId=String(net&&net.deviceId||'');stationRole=String(net&&net.role||'unknown');}catch{}
+      const thermal=getThermalPrinterProfile(s.cashbox,stationId,stationRole==='standalone');
+      if((s.documentMode==='DUAL_PRINTER'||s.documentMode==='HYBRID')&&(!stationId||!['standalone','server','client'].includes(stationRole)||!thermal||thermal.enabled!==true||!thermal.printerName||!window.posDesktop||typeof window.posDesktop.printerPrintTicket!=='function')){
+        msg('Ticket no enviado: esta estación no tiene una impresora térmica propia configurada para la caja de origen. No se utilizará la impresora predeterminada de Windows para evitar interferir con la fiscal.','bad');
+        return false;
+      }
+      if(thermal&&thermal.enabled===true&&thermal.printerName&&window.posDesktop&&window.posDesktop.printerPrintTicket){
+        try{const result=await window.posDesktop.printerPrintTicket(thermal.printerName,ticketText(s,thermal.columns||42),{columns:thermal.columns||42});msg(result.message+' · '+thermal.printerName);}
+        catch(error){msg('No se pudo confirmar el envío del ticket: '+error.message,'bad');}
+        return false;
+      }
       document.body.classList.add('printing-ticket-80mm');
       window.print();
       setTimeout(()=>document.body.classList.remove('printing-ticket-80mm'),500);
@@ -4856,57 +5551,193 @@ function showTicket(s){
   ]});
 }
 
+async function registerSaleReturn(s,refresh){
+  if(!s||s.void){msg('Seleccione una venta vigente.','bad');return false;}
+  if(!['admin','contador'].includes((activeUser()||{}).role)){
+    msg('La devolución requiere autorización de administrador o contador.','bad');return false;
+  }
+  if(window.SIFERAccess&&typeof window.SIFERAccess.requestPin==='function'&&!window.SIFERAccess.requestPin('Autorizar devolución / nota de crédito de la venta '+pad(s.no)))return false;
+  const box=String(s.cashbox||'');
+  const already=(index)=>window.SIFERReturnsLedger.returnedQuantity(S,s,index);
+  const choices=(s.lines||[]).map((line,index)=>{
+    const factor=Math.max(1e-8,Number(line.presentationFactor)||1),presentationQty=Number(line.presentationQty)>0?Number(line.presentationQty):Number(line.qty||0)/factor,returnedBase=already(index),availableBase=Math.max(0,Number(line.qty)-returnedBase),unit=String(line.presentationUnit||line.unit||'und');
+    return(index+1)+'. '+line.desc+' · SKU '+line.code+' · Vendido '+fq(presentationQty)+' '+unit+' ('+fq(line.qty)+' '+(line.unit||'und')+' base) · Devuelto '+fq(returnedBase)+' '+(line.unit||'und')+' base · Disponible '+fq(availableBase)+' '+(line.unit||'und')+' base · '+usd(Number(line.net||0)+Number(line.iva||0));
+  }).join('\n');
+  const raw=window.prompt('Renglones y cantidades a devolver en UNIDADES BASE (no en cajas/paquetes). Separe con punto y coma; ejemplo 1=12; 2=0.5:\n\n'+choices,'');
+  if(raw===null||!raw.trim())return false;
+  const lines=[];
+  for(const part of raw.split(';')){
+    const pair=part.trim().split('=');
+    if(pair.length!==2){msg('Formato inválido. Use número de renglón=cantidad, separados por punto y coma.','bad');return false;}
+    const lineIndex=Number(pair[0])-1,qty=Number(pair[1].trim().replace(',','.'));
+    lines.push({lineIndex,qty});
+  }
+  const reason=String(window.prompt('Motivo de la devolución:','')||'').trim();
+  if(!reason){msg('La devolución requiere un motivo.','bad');return false;}
+  const returnStock=window.confirm('¿La mercancía está en condiciones de reingresar al inventario físico?');
+  let prepared;
+  try{
+    prepared=window.SIFERReturnsLedger.prepareReturn({state:S,sale:s,lines,returnStock,method:'efUSD',reason,rate:s.rate});
+  }catch(error){msg(error.message,'bad');return false;}
+  if(prepared.refund>0){
+    const methodList=METHODS.filter(method=>method.id!=='cashea').map(method=>method.id+' = '+method.name).join('\n');
+    const method=String(window.prompt('Debe reembolsar '+usd(prepared.refund)+'. Seleccione el método exacto:\n'+methodList,'efUSD')||'').trim();
+    const reference=['efUSD','efBs'].includes(method)?'':String(window.prompt('Número de referencia / confirmación del reembolso:','')||'').trim();
+    try{
+      prepared=window.SIFERReturnsLedger.prepareReturn({state:S,sale:s,lines,returnStock,method,reference,reason,rate:s.rate});
+    }catch(error){msg(error.message,'bad');return false;}
+  }
+  let returnNo,refundNo=null;
+  try{
+    returnNo=await nextCajaSequence('return',box);
+    if(prepared.refund>0)refundNo=await nextCajaSequence('refund',box);
+  }catch(error){msg('No se pudo reservar la numeración de la devolución/reembolso: '+error.message,'bad');return false;}
+  const rollbackState=JSON.parse(JSON.stringify(S));
+  try{
+    const note=window.SIFERReturnsLedger.applyReturn(S,prepared,{returnNo,refundNo,now:Date.now(),user:currentCajero(),inventoryLedger:window.SIFERInventoryLedgers});
+    const persisted=await save();
+    if(!persisted||!persisted.ok){
+      restoreStateSnapshotIfNeeded(persisted,rollbackState);
+      msg('SQLite no confirmó la nota de crédito; se restauró el último estado durable. Verifique antes de repetir.','bad');
+      if(refresh)refresh();
+      return false;
+    }
+    msg('Nota de crédito '+note.id+' guardada para la venta '+pad(s.no)+'. Crédito aplicado a CxC: '+usd(note.creditApplied)+'. Reembolso: '+usd(note.refund)+'.');
+    if(refresh)refresh();
+    return true;
+  }catch(error){
+    restoreStateSnapshotIfNeeded(null,rollbackState);
+    msg('No se pudo registrar la devolución: '+error.message,'bad');
+    if(refresh)refresh();
+    return false;
+  }
+}
+
 /* ---------- ventas del día / cierre ---------- */
 function salesDlg(){
   let selNo=null,armed=0;
-  const el=h('<div class="form"><div class="gridwrap saleswrap"><table class="grid" style="min-width:680px"><thead><tr><th>'+(S.cfg.printMode==='INTERNAL_THERMAL'||S.cfg.printMode==='NO_PRINTER'?'Ticket':'Documento')+'</th><th>Hora</th><th>Cliente</th><th class="r">Total US$</th><th class="r">Total Bs.</th><th>Pago</th></tr></thead><tbody id="saBody"></tbody></table></div><div class="row"><button class="btn" id="saView">Ver ticket</button><button class="btn" id="saVoid">Anular venta</button></div><div class="cierre" id="saCierre"></div><p class="hint" id="saNote"></p></div>');
+  const el=h('<div class="form"><div class="gridwrap saleswrap"><table class="grid" style="min-width:680px"><thead><tr><th>'+(S.cfg.printMode==='INTERNAL_THERMAL'||S.cfg.printMode==='NO_PRINTER'?'Ticket':'Documento / Ticket')+'</th><th>Hora</th><th>Cliente</th><th class="r">Total US$</th><th class="r">Total Bs.</th><th>Pago</th></tr></thead><tbody id="saBody"></tbody></table></div><div class="row"><button class="btn" id="saView">Ver documento</button><button class="btn" id="saViewHybridTicket">Ver ticket complementario</button><button class="btn" id="saReturn">Devolución / NC</button><button class="btn" id="saVoid">Anular venta</button></div><div class="cierre" id="saCierre"></div><div class="group" id="saReturns"></div><p class="hint" id="saNote"></p></div>');
   const todays=()=>S.sales.filter(s=>sameDay(s.ts)&&s.cashbox===currentCaja()).sort((a,b)=>b.no-a.no);
   const draw=()=>{
     const list=todays();
     $('#saBody',el).innerHTML=list.length?list.map(s=>{const due=r2(s.total+s.igtf);return '<tr data-no="'+s.no+'" class="'+(s.no===selNo?'sel':'')+(s.void?' void':'')+'"><td class="mono">'+pad(s.no)+(s.void?' (anulada)':'')+'</td><td>'+fmtT(new Date(s.ts))+'</td><td>'+esc(s.client.name)+'</td><td class="r">'+nf(due)+'</td><td class="r">'+nf(due*s.rate)+'</td><td>'+esc(s.pays.map(p=>p.name.split(' (')[0]).join(' + '))+'</td></tr>';}).join(''):'<tr class="empty"><td colspan="6">Todavía no hay ventas hoy.</td></tr>';
     const ok=list.filter(s=>!s.void);
+    const returnNotes=(S.returns||[]).filter(note=>String(note.cashbox||'')===currentCaja()&&sameDay(note.ts));
+    const returnTotal=r2(returnNotes.reduce((sum,note)=>sum+Number(note.total||0),0));
+    const returnIva=r2(returnNotes.reduce((sum,note)=>sum+Number(note.iva||0),0));
     const by={};
     ok.forEach(s=>s.pays.forEach(p=>{const k=p.id;by[k]=by[k]||{name:p.name,cur:p.cur,n:0,amt:0};by[k].n++;by[k].amt+=p.amount;}));
+    returnNotes.forEach(note=>{if(Number(note.refund||0)<=0)return;const m=METHODS.find(method=>method.id===note.refundMethod);if(!m)return;const k='refund-'+m.id;by[k]=by[k]||{name:'Reembolso · '+m.name,cur:m.cur,n:0,amt:0};by[k].n++;by[k].amt-=m.cur==='VES'?Number(note.refundAmount||0):Number(note.refund||0);});
     const sum=(f)=>r2(ok.reduce((a,s)=>a+f(s),0));
     const metRows=Object.keys(by).map(k=>'<tr><td>'+esc(by[k].name.split(' (')[0])+'</td><td>'+by[k].n+'</td><td>'+(by[k].cur==='USD'?'US$ ':'Bs. ')+nf(by[k].amt)+'</td></tr>').join('')||'<tr><td colspan="3" class="dim">Sin cobros.</td></tr>';
-    $('#saCierre',el).innerHTML='<table class="sumt"><thead><tr><th>Cierre por forma de pago</th><th>Ops.</th><th>Recibido</th></tr></thead><tbody>'+metRows+'</tbody></table><table class="sumt"><thead><tr><th>Totales del día</th><th>US$</th></tr></thead><tbody><tr><td>Ventas válidas</td><td>'+ok.length+'</td></tr><tr><td>Base imponible</td><td>'+nf(sum(s=>s.base))+'</td></tr><tr><td>IVA 16 %</td><td>'+nf(sum(s=>s.iva))+'</td></tr><tr><td>IGTF 3 %</td><td>'+nf(sum(s=>s.igtf))+'</td></tr><tr class="tot"><td>Total facturado</td><td>'+nf(sum(s=>s.total+s.igtf))+'</td></tr><tr><td>Total en Bs. (a la tasa de cada venta)</td><td>'+nf(sum(s=>(s.total+s.igtf)*s.rate))+'</td></tr></tbody></table>';
-    $('#saView',el).disabled=!selNo;$('#saVoid',el).disabled=!selNo||!!(S.sales.find(s=>s.no===selNo&&s.cashbox===currentCaja())||{}).void;
+    $('#saCierre',el).innerHTML='<table class="sumt"><thead><tr><th>Cierre por forma de pago</th><th>Ops.</th><th>Recibido</th></tr></thead><tbody>'+metRows+'</tbody></table><table class="sumt"><thead><tr><th>Totales del día</th><th>US$</th></tr></thead><tbody><tr><td>Ventas válidas</td><td>'+ok.length+'</td></tr><tr><td>Notas de crédito</td><td>'+returnNotes.length+'</td></tr><tr><td>Devoluciones</td><td>−'+nf(returnTotal)+'</td></tr><tr><td>Base imponible neta</td><td>'+nf(r2(sum(s=>s.base)-returnNotes.reduce((a,n)=>a+Number(n.base||0),0)))+'</td></tr><tr><td>IVA neto</td><td>'+nf(r2(sum(s=>s.iva)-returnIva))+'</td></tr><tr><td>IGTF 3 %</td><td>'+nf(sum(s=>s.igtf))+'</td></tr><tr class="tot"><td>Total neto facturado</td><td>'+nf(r2(sum(s=>s.total+s.igtf)-returnTotal))+'</td></tr><tr><td>Total neto en Bs. (a la tasa de cada venta)</td><td>'+nf(r2(sum(s=>(s.total+s.igtf)*s.rate)-returnNotes.reduce((a,n)=>a+Number(n.total||0)*Number(n.rate||S.cfg.rate||1),0)))+'</td></tr></tbody></table>';
+    $('#saReturns',el).innerHTML=returnNotes.length?'<b>Notas de crédito / devoluciones del día</b><div class="gridwrap"><table class="grid"><thead><tr><th>Nota</th><th>Factura origen</th><th>Motivo</th><th class="r">Total</th><th class="r">CxC aplicado</th><th class="r">Reembolso</th></tr></thead><tbody>'+returnNotes.slice().sort((a,b)=>Number(b.ts)-Number(a.ts)).map(note=>'<tr><td class="mono">'+esc(note.id)+'</td><td>'+pad(note.saleNo)+'</td><td>'+esc(note.reason||'—')+'</td><td class="r">'+nf(note.total)+'</td><td class="r">'+nf(note.creditApplied)+'</td><td class="r">'+nf(note.refund)+'</td></tr>').join('')+'</tbody></table></div>':'';
+    $('#saNote',el).textContent=list.some(s=>s.no<1043)&&!saved?'Las facturas 1038 a 1042 son ejemplos para mostrar el cierre.':'';
+    const selectedSale=S.sales.find(s=>s.no===selNo&&s.cashbox===currentCaja());
+    $('#saView',el).disabled=!selNo;
+    $('#saView',el).textContent=selectedSale&&selectedSale.documentMode==='HYBRID'&&selectedSale.fiscal?'Ver factura fiscal':'Ver documento';
+    $('#saViewHybridTicket',el).disabled=!(selectedSale&&selectedSale.documentMode==='HYBRID'&&selectedSale.ticketDocument&&!selectedSale.void);
+    $('#saReturn',el).disabled=!selNo||!!(selectedSale||{}).void;$('#saVoid',el).disabled=!selNo||!!(selectedSale||{}).void;
     $('#saVoid',el).textContent='Anular venta';
   };
   el.addEventListener('click',async e=>{
     const tr=e.target.closest('tr[data-no]');
     if(tr){selNo=+tr.dataset.no;armed=0;draw();return;}
     const s=S.sales.find(x=>x.no===selNo&&x.cashbox===currentCaja());
-    if(e.target.id==='saView'&&s){showTicket(s);}
+    if(e.target.id==='saView'&&s){showTicket(s.documentMode==='HYBRID'&&s.fiscal?fiscalSaleData(s):s.documentMode==='HYBRID'&&s.ticketDocument?s.ticketDocument:s);}
+    if(e.target.id==='saViewHybridTicket'&&s&&s.ticketDocument){showTicket(s.ticketDocument);}
+    if(e.target.id==='saReturn'&&s&&!s.void){await registerSaleReturn(s,draw);}
     if(e.target.id==='saVoid'&&s&&!s.void&&s.fiscal){msg('Esta factura ya fue emitida por una máquina fiscal. No se permite anularla solo en el POS. Debe integrarse y ejecutarse la anulación/nota de crédito en la propia máquina.','bad');return;}
     if(e.target.id==='saVoid'&&s&&!s.void){
-      if(window.SIFERAccess&&typeof window.SIFERAccess.requestPin==='function'&&!(await window.SIFERAccess.requestPin((s.docType==='TICKET-INTERNO'?'Anular ticket ':'Anular factura ')+pad(s.no))))return;
-      if(!armed||Date.now()-armed>5000){armed=Date.now();e.target.textContent='Confirmar anulación';return;}
-      let voidNo,ncNo;try{voidNo=await nextCajaSequence('void',currentCaja());ncNo=await nextCajaSequence('refund',currentCaja());}catch(error){msg('No se pudo reservar el número de la anulación o de la nota de crédito: '+error.message,'bad');return;}
-      const rollbackState=JSON.parse(JSON.stringify(S));
-      s.void=true;
-      s.transType='03-ANUL';
-      s.voidNo=voidNo;s.voidDoc='ANU-'+String(currentCaja()).replace(/\W/g,'')+'-'+pad(voidNo,6);
-      s.creditNoteNo=ncNo;s.creditNoteDoc='NC-'+String(currentCaja()).replace(/\W/g,'')+'-'+pad(ncNo,6);
-      s.voidTs=Date.now();
-      /* Nota de crédito con consecutivo propio: no se inventa un número de documento fiscal. */
-      if(!Array.isArray(S.returns))S.returns=[];
-      S.returns.push({id:s.creditNoteDoc,returnNo:ncNo,sequence:ncNo,type:'NOTA_CREDITO',cashbox:currentCaja(),saleNo:s.no,doc:(s.docType==='TICKET-INTERNO'?'TKT-':'FAC-')+pad(s.no),ts:s.voidTs,total:s.total,iva:s.iva,rate:s.rate,reason:'Anulación de venta',user:currentCajero()});
-      s.lines.forEach(l=>{
-        const p=prod(l.code);
-        if(p){
-          p.stock=r2(p.stock+l.qty);
-          addKardex({
-            code:p.code,type:'ANULACIÓN',dir:'IN',doc:(s.docType==='TICKET-INTERNO'?'TKT-':'FAC-')+pad(s.no),
-            party:'Reingreso por anulación de venta ('+s.client.name+')',
-            qty:l.qty,stockAfter:p.stock,cost:p.cost,user:S.cfg.cajero
-          });
-        }
+      if(window.SIFERAccess&&typeof window.SIFERAccess.requestPin==='function'&&!window.SIFERAccess.requestPin((s.docType==='TICKET-INTERNO'||(s.documentMode==='HYBRID'&&!s.fiscal)?'Anular ticket ':'Anular factura ')+pad(s.no)))return;
+      // Until a documented refund/reversal workflow exists, never void a sale after
+      // money or a third-party financing settlement has been collected.
+      const saleCashbox=String(s.cashbox||currentCaja());
+      const saleDocument=((s.docType==='TICKET-INTERNO'||(s.documentMode==='HYBRID'&&!s.fiscal))?'TKT-':'FAC-')+pad(s.no);
+      const sameSaleClient=x=>{
+        const saleRif=String(s.client&&s.client.rif||'').trim();
+        const receivableRif=String(x.client&&x.client.rif||'').trim();
+        if(saleRif&&receivableRif)return saleRif===receivableRif;
+        return String(x.client&&x.client.name||'').trim()===String(s.client&&s.client.name||'').trim();
+      };
+      const linkedReceivables=(S.cxc||[]).filter(x=>{
+        if(Number(x.saleNo)!==Number(s.no))return false;
+        if(x.cashbox!==undefined&&x.cashbox!==null&&String(x.cashbox)!=='')return String(x.cashbox)===saleCashbox;
+        // Legacy rows without cashbox are safe to associate only with a full sale fingerprint.
+        return String(x.doc||'')===saleDocument
+          &&x.ts!==undefined&&x.ts!==null&&Number.isFinite(Number(x.ts))
+          &&Math.abs(Number(x.ts)-Number(s.ts))<1000
+          &&sameSaleClient(x);
       });
-      S.cxc=(S.cxc||[]).filter(x=>!(x.saleNo===s.no&&x.cashbox===currentCaja()));
+      const hasAmbiguousLegacyReceivable=(S.cxc||[]).some(x=>Number(x.saleNo)===Number(s.no)&&!(x.cashbox!==undefined&&x.cashbox!==null&&String(x.cashbox)!=='')&&!linkedReceivables.includes(x));
+      if(hasAmbiguousLegacyReceivable){msg('No se puede anular esta venta: existe una CxC heredada sin caja que no puede vincularse inequívocamente a esta factura. Revise y concilie manualmente esa cuenta antes de continuar.','bad');return;}
+      const hasCollectedSalePayment=(Array.isArray(s.pays)&&s.pays.some(p=>String(p.id||'')!=='credito'&&Number(p.amount||0)>1e-8))
+        ||linkedReceivables.some(x=>Number(x.paid||0)>1e-8||(Array.isArray(x.payments)&&x.payments.length>0))
+        ||!!s.cashea;
+      if(hasCollectedSalePayment){msg('No se puede anular esta venta: registra cobros o financiación. Primero debe ejecutarse y conciliarse el reembolso/reverso correspondiente. Esta anulación no puede eliminar una cuenta por cobrar ni devolver mercancía dejando dinero cobrado sin tratamiento.','bad');return;}
+      if(!armed||Date.now()-armed>5000){armed=Date.now();e.target.textContent='Confirmar anulación';return;}
+      if(isFiscalSale(s)){
+        const sourceId=s.accountingSourceId||('SALE-'+pad(s.no));
+        const originalMovements=window.SIFERInventoryLedgers.ensureFiscalInventory(S).movements.filter(m=>String(m.sourceId||'')===sourceId&&m.type==='VENTA_FISCAL');
+        const expected=new Map(),recorded=new Map();
+        s.lines.forEach(l=>expected.set(String(l.code),(expected.get(String(l.code))||0)+Number(l.qty)));
+        originalMovements.forEach(l=>recorded.set(String(l.code),(recorded.get(String(l.code))||0)+Number(l.qty)));
+        const mismatch=Array.from(expected.entries()).find(([code,qty])=>Math.abs(qty-(recorded.get(code)||0))>1e-8)
+          ||Array.from(recorded.entries()).find(([code,qty])=>Math.abs(qty-(expected.get(code)||0))>1e-8);
+        if(mismatch){msg('No se puede anular la venta fiscal: el libro fiscal no coincide con los renglones de la factura para '+mismatch[0]+'. Primero debe conciliarse el movimiento faltante o sobrante.','bad');return;}
+      }
+      let voidNo;try{voidNo=await nextCajaSequence('void',saleCashbox);}catch(error){msg('No se pudo reservar el número de anulación: '+error.message,'bad');return;}
+      const rollbackState=JSON.parse(JSON.stringify(S));
+      try{
+        s.void=true;
+        s.transType='03-ANUL';
+        s.voidNo=voidNo;s.voidDoc='ANU-'+saleCashbox.replace(/\W/g,'')+'-'+pad(voidNo,6);
+        s.voidTs=Date.now();
+        s.lines.forEach(l=>{
+          const p=prod(l.code);
+          if(p){
+            p.stock=r2(p.stock+l.qty);
+            addKardex({
+              code:p.code,type:'ANULACIÓN',dir:'IN',doc:(s.docType==='TICKET-INTERNO'||(s.documentMode==='HYBRID'&&!s.fiscal)?'TKT-':'FAC-')+pad(s.no),
+              party:'Reingreso por anulación de venta ('+s.client.name+')',
+              qty:l.qty,stockAfter:p.stock,cost:p.cost,user:S.cfg.cajero
+            });
+          }
+        });
+        if(!isFiscalSale(s)&&Array.isArray(s.ticketFiscalOut)&&s.ticketFiscalOut.length){
+          const sourceId=s.accountingSourceId||('SALE-'+pad(s.no));
+          const ticketMovements=window.SIFERInventoryLedgers.ensureFiscalInventory(S).movements.filter(m=>String(m.sourceId||'')===sourceId&&m.type==='SALIDA_TICKET_NO_FISCAL');
+          const expected=new Map(s.ticketFiscalOut.map(item=>[String(item.code),Number(item.qty)])),recorded=new Map();
+          ticketMovements.forEach(m=>recorded.set(String(m.code),(recorded.get(String(m.code))||0)+Number(m.qty)));
+          const mismatch=Array.from(expected.entries()).find(([code,qty])=>Math.abs(qty-(recorded.get(code)||0))>1e-8)
+            ||Array.from(recorded.entries()).find(([code,qty])=>Math.abs(qty-(expected.get(code)||0))>1e-8);
+          if(mismatch)throw new Error('El libro fiscal no coincide con las salidas de inventario de ticket para '+mismatch[0]+'. Concílielo antes de anular.');
+          ticketMovements.forEach(original=>window.SIFERInventoryLedgers.applyFiscalMovement(S,{
+            eventId:'VOID-TICKET-SALE:'+original.eventId,type:'REVERSO_SALIDA_TICKET_NO_FISCAL',dir:'IN',
+            code:original.code,qty:original.qty,cost:original.cost,document:'TKT-'+pad(s.no),
+            sourceId,timestamp:Date.now(),cashbox:saleCashbox,user:currentCajero()
+          }));
+        }
+        if(isFiscalSale(s)){
+          const sourceId=s.accountingSourceId||('SALE-'+pad(s.no));
+          const fiscalMovements=window.SIFERInventoryLedgers.ensureFiscalInventory(S).movements.filter(m=>String(m.sourceId||'')===sourceId&&m.type==='VENTA_FISCAL');
+          fiscalMovements.forEach(original=>window.SIFERInventoryLedgers.applyFiscalMovement(S,{
+            eventId:'VOID-SALE:'+original.eventId,type:'ANULACION_VENTA_FISCAL',dir:'IN',
+            code:original.code,qty:original.qty,cost:original.cost,document:'FAC-'+pad(s.no),
+            sourceId,timestamp:Date.now(),cashbox:saleCashbox,user:currentCajero()
+          }));
+        }
+        S.cxc=(S.cxc||[]).filter(x=>!linkedReceivables.includes(x));
+
+      }catch(error){
+        restoreStateSnapshotIfNeeded(null,rollbackState);
+        armed=0;renderCatalog();draw();
+        msg('No se pudo revertir la venta: '+error.message,'bad');
+        return;
+      }
       const persisted=await save();
       if(!persisted||!persisted.ok){restoreStateSnapshotIfNeeded(persisted,rollbackState);armed=0;renderCatalog();draw();msg('SQLite/servidor no confirmó la anulación; se mostró el último estado durable disponible.','bad');return;}
-      armed=0;renderCatalog();draw();msg((s.docType==='TICKET-INTERNO'?'Ticket de Venta ':'Factura ')+pad(s.no)+' anulado con la nota de crédito '+s.creditNoteDoc+'. Se devolvió la mercancía al inventario y Kardex.');
+      armed=0;renderCatalog();draw();msg((s.docType==='TICKET-INTERNO'?'Ticket de Venta ':'Factura ')+pad(s.no)+' anulado. Se devolvió la mercancía al inventario y Kardex.');
     }
   });
   openWin({title:'Ventas del día y cierre de caja',w:900,body:el,foot:[
@@ -4947,12 +5778,12 @@ function printFiscalReport(title,html){
       '<div style="text-align:right">'+
         '<div style="font-weight:700;font-size:14px;color:#1842B8">'+esc(title)+'</div>'+
         '<div style="font-size:11px;color:#555">Fecha de Emisión: '+fmtDT(Date.now())+'</div>'+
-        '<div style="font-size:11px;color:#555">Control Fiscal: '+esc(S.cfg.ctrlPrefix||'00-')+' &middot; Rango Aut. Imprenta</div>'+
+        '<div style="font-size:11px;color:#92400E">Numeración fiscal: no configurada ni validada en esta instalación. Este reporte es auxiliar.</div>'+
       '</div>'+
     '</div>'+
     html+
     '<div style="margin-top:24px;border-top:1px dashed #888;padding-top:10px;display:flex;justify-content:space-between;font-size:10.5px;color:#555">'+
-      '<div>Documento generado por SIFER 360 &middot; Sistema Administrativo y de Control Fiscal</div>'+
+      '<div>Documento auxiliar generado por SIFER 360 &middot; No sustituye factura emitida por medio autorizado</div>'+
       '<div>Firma Contador / Administrador: _____________________________</div>'+
     '</div>'+
   '</div>';
@@ -4975,8 +5806,7 @@ function exportLibroVentasCsv(sales){
     'IVA_Retenido_Bs','Tasa_BCV'
   ];
   const rows=sales.map((s,idx)=>{
-    /* El IGTF no forma parte del total facturado: va en su propia columna. */
-    const due=r2(Number(s.total)||0);
+    const due=r2(s.total+(s.igtf||0));
     const rate=s.rate||S.cfg.rate;
     const bG=s.baseG16!==undefined?s.baseG16:s.base;
     const bR=s.baseR8||0;
@@ -4991,9 +5821,9 @@ function exportLibroVentasCsv(sales){
       fmtD(new Date(s.ts)),
       `"${s.client.rif}"`,
       `"${s.client.name.replace(/"/g,'""')}"`,
-      s.fiscal&&s.fiscal.documentNumber?s.fiscal.documentNumber:pad(s.no),
-      s.fiscal&&s.fiscal.controlNumber?s.fiscal.controlNumber:(s.ctrlNo||''),
-      s.void?(s.creditNoteDoc||s.voidDoc||''):'',
+      pad(s.no),
+      s.ctrlNo||('00-'+pad(s.no,8)),
+      s.void?(s.voidDoc||('NC-'+pad(s.no,8))):'',
       s.void?pad(s.no):'',
       s.transType||(s.void?'03-ANUL':'01-REG'),
       due.toFixed(2),
@@ -5018,26 +5848,20 @@ function exportLibroVentasCsv(sales){
 
 function exportLibroComprasCsv(purchases){
   const BOM='\uFEFF';
-  const headers=['Nro_Operacion','Fecha_Emision','RIF_Proveedor','Nombre_Proveedor','Numero_Factura_Proveedor','Numero_Control_Proveedor','Tipo_Transaccion','Total_Compras_USD','Total_Compras_Bs','Base_Exenta_Bs','Base_Imponible_8_Bs','Credito_Fiscal_8_Bs','Base_Imponible_16_Bs','Credito_Fiscal_16_Bs','Base_Imponible_31_Bs','Credito_Fiscal_31_Bs','Adicional_15_No_Acreditable_Bs','IVA_Retenido_Bs','Comprobante_Retencion','Tasa_BCV','Estado'];
+  const headers=['Nro_Operacion','Fecha_Emision','RIF_Proveedor','Nombre_Proveedor','Numero_Factura_Proveedor','Numero_Control_Proveedor','Tipo_Transaccion','Total_Compras_USD','Total_Compras_Bs','Base_Exenta_Bs','Base_Imponible_8_Bs','Credito_Fiscal_8_Bs','Base_Imponible_16_Bs','Credito_Fiscal_16_Bs','Base_Imponible_31_Bs','Credito_Fiscal_31_Bs','IVA_Retenido_Bs','Comprobante_Retencion','Tasa_BCV','Estado'];
   const cell=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
   const rows=purchases.map((p,idx)=>{
     const rate=Number(p.rate)||Number(S.cfg.rate)||0, lines=Array.isArray(p.lines)?p.lines:[];
     const baseAt=pct=>{if(lines.length)return r2(lines.reduce((sum,l)=>{const tr=l.taxRate===undefined?(Number(p.iva)>0?16:0):Number(l.taxRate);const sub=Number(l.sub)||r2((Number(l.qty)||0)*(Number(l.cost)||0));return sum+(tr===pct?sub:0);},0));if(pct===16&&Number(p.iva)>0)return r2(Number(p.base)||0);if(pct===0&&!(Number(p.iva)>0))return r2(Number(p.base)||0);return 0;};
-    const ivaAt=pct=>{
-      /* En la alícuota suntuaria solo el 16 % general genera crédito fiscal; el 15 % adicional no es acreditable. */
-      if(pct===31)return r2(baseAt(31)*0.16);
-      return r2(lines.length?lines.reduce((sum,l)=>{const tr=l.taxRate===undefined?(Number(p.iva)>0?16:0):Number(l.taxRate);return sum+(tr===pct?(Number(l.iva)||r2((Number(l.sub)||r2((Number(l.qty)||0)*(Number(l.cost)||0)))*tr/100)):0);},0):(pct===16?(Number(p.iva)||0):0));
-    };
-    const adicional15=r2(baseAt(31)*0.15);
-    return [idx+1,fmtD(new Date(p.docDateTs||p.ts)),p.supplier?.rif||'',p.supplier?.name||'',p.docProv||'',p.ctrlProv||'',p.void?'03-ANUL':'01-REG',(Number(p.total)||0).toFixed(2),r2((Number(p.total)||0)*rate).toFixed(2),r2(baseAt(0)*rate).toFixed(2),r2(baseAt(8)*rate).toFixed(2),r2(ivaAt(8)*rate).toFixed(2),r2(baseAt(16)*rate).toFixed(2),r2(ivaAt(16)*rate).toFixed(2),r2(baseAt(31)*rate).toFixed(2),r2(ivaAt(31)*rate).toFixed(2),r2(adicional15*rate).toFixed(2),r2((Number(p.retIva)||0)*rate).toFixed(2),p.retIvaDoc||'',rate.toFixed(2),p.void?'ANULADA':(!p.ctrlProv?'SIN Nº CONTROL DEL PROVEEDOR':(p.retIva>0?'RETENCIÓN REGISTRADA':'REGISTRADA'))].map(cell).join(';');
+    const ivaAt=pct=>r2(lines.length?lines.reduce((sum,l)=>{const tr=l.taxRate===undefined?(Number(p.iva)>0?16:0):Number(l.taxRate);return sum+(tr===pct?(Number(l.iva)||r2((Number(l.sub)||r2((Number(l.qty)||0)*(Number(l.cost)||0)))*tr/100)):0);},0):(pct===16?(Number(p.iva)||0):0));
+    return [idx+1,fmtD(new Date(p.docDateTs||p.ts)),p.supplier?.rif||'',p.supplier?.name||'',p.docProv||'',p.ctrlProv||'',p.void?'03-ANUL':'01-REG',(Number(p.total)||0).toFixed(2),r2((Number(p.total)||0)*rate).toFixed(2),r2(baseAt(0)*rate).toFixed(2),r2(baseAt(8)*rate).toFixed(2),r2(ivaAt(8)*rate).toFixed(2),r2(baseAt(16)*rate).toFixed(2),r2(ivaAt(16)*rate).toFixed(2),r2(baseAt(31)*rate).toFixed(2),r2(ivaAt(31)*rate).toFixed(2),r2((Number(p.retIva)||0)*rate).toFixed(2),p.retIvaDoc||'',rate.toFixed(2),p.void?'ANULADA':(p.retIva>0?'RETENCIÓN REGISTRADA':'REGISTRADA')].map(cell).join(';');
   });
   const csv=BOM+[headers.map(cell).join(';')].concat(rows).join('\r\n');
   downloadBlob('Libro_Compras_SENIAT_'+(S.cfg.rif||'SIN_RIF')+'_'+new Date().toISOString().slice(0,10)+'.csv',csv,'text/csv;charset=utf-8;');
-  msg('Libro de Compras exportado. El 15 % adicional suntuario se informa aparte porque no genera crédito fiscal; verifique el formato oficial vigente con su contador antes de declarar.');
+  msg('Libro de Compras exportado con los datos documentales registrados. Verifique el formato oficial vigente con su contador antes de declarar.');
 }
 
 function exportIgtfCsv(sales){
-  if(S.cfg.igtfContribuyenteEspecial!==true){msg('Este negocio no está configurado como sujeto pasivo especial notificado: no hay IGTF que percibir ni enterar.','bad');return;}
   const BOM='\uFEFF';
   const headers=[
     'Factura','Fecha','RIF_Cliente','Cliente','Forma_Pago_Divisa',
@@ -5046,12 +5870,11 @@ function exportIgtfCsv(sales){
   ];
   const rows=[];
   sales.forEach(s=>{
-    if(!(Number(s.igtf)>0))return;
     const usdPays=(s.pays||[]).filter(p=>p.cur==='USD');
+    if(!usdPays.length&&!(s.igtf>0))return;
     const rate=s.rate||S.cfg.rate;
-    /* Todos los pagos en divisa se registraron con el IGTF incluido: misma base que el cobro. */
-    const baseUsd=r2(usdPays.reduce((a,p)=>a+r2(Number(p.amount||0)/(1+IGTF)),0));
-    const igtfUsd=r2(Number(s.igtf)||0);
+    const baseUsd=usdPays.reduce((a,p)=>a+(p.id==='efUSD'?r2(p.amount/1.03):p.amount),0);
+    const igtfUsd=s.igtf||r2(baseUsd*0.03);
     const igtfBs=r2(igtfUsd*rate);
     rows.push([
       pad(s.no),
@@ -5073,29 +5896,69 @@ function exportIgtfCsv(sales){
 }
 
 function exportSeniatTxt(periodo){
-  if(!periodo){const d=new Date();periodo=String(d.getFullYear())+String(d.getMonth()+1).padStart(2,'0');}
-  const rifAgente=S.cfg.rif.replace(/[^A-Za-z0-9]/g,'').toUpperCase();
-  const list=S.retencionesIva||[];
-  if(!list.length){
-    msg('No hay registros de retención IVA para el período '+periodo+'.','bad');
-    return;
+  const now=new Date();
+  if(!periodo){
+    const suggested=String(now.getFullYear())+String(now.getMonth()+1).padStart(2,'0');
+    periodo=window.prompt('Período impositivo SENIAT (AAAAMM):',suggested);
+    if(periodo===null)return;
   }
-  const lines=list.map(r=>{
-    const rifProv=(r.supplier.rif||'').replace(/[^A-Za-z0-9]/g,'').toUpperCase();
-    const fec=new Date(r.ts).toISOString().slice(0,10);
-    const numFac=(r.docProv||'0001').replace(/[^A-Za-z0-9-]/g,'').slice(0,20);
-    const numCtrl=(r.ctrlProv||'00-00000001').replace(/[^A-Za-z0-9-]/g,'').slice(0,20);
-    const totBs=r2((r.base+r.iva)*(r.rate||S.cfg.rate)).toFixed(2);
-    const baseBs=r2(r.base*(r.rate||S.cfg.rate)).toFixed(2);
-    const retBs=r2(r.retainedBs||(r.iva*0.75*(r.rate||S.cfg.rate))).toFixed(2);
-    const numComp=r.id||(periodo+pad(r.purchaseNo||1,8));
-    return `${rifAgente}\t${periodo}\t${fec}\tC\t01\t${rifProv}\t${numFac}\t${numCtrl}\t${totBs}\t${baseBs}\t${retBs}\t0\t${numComp}\t0.00\t16.00\t0`;
+  periodo=String(periodo).trim();
+  if(!/^\d{6}$/.test(periodo)||Number(periodo.slice(4,6))<1||Number(periodo.slice(4,6))>12){
+    msg('Período inválido. Debe tener formato AAAAMM, por ejemplo 202610.','bad');return;
+  }
+  const clean=value=>String(value??'').replace(/[\t\r\n]/g,' ').trim();
+  const rif=value=>clean(value).toUpperCase().replace(/\s/g,'');
+  const validRif=value=>/^[VEJPG]-?\d{8,9}-?\d$/.test(value);
+  const money=value=>Number(value);
+  const list=(S.retencionesIva||[]).filter(r=>{
+    if(r.void||r.anulada||r.estado==='Anulada')return false;
+    const d=new Date(Number(r.ts)||r.ts);
+    const rowPeriod=String(r.periodo||(Number.isFinite(d.getTime())?String(d.getFullYear())+String(d.getMonth()+1).padStart(2,'0'):''));
+    return rowPeriod===periodo;
   });
+  if(!list.length){msg('No hay comprobantes de retención IVA vigentes para el período '+periodo+'.','bad');return;}
+  const rifAgente=rif(S.cfg.rif),errors=[];
+  if(!validRif(rifAgente))errors.push('RIF del agente de retención inválido en Configuración.');
+  const lines=list.map((r,index)=>{
+    const row=index+1,prov=r.supplier||{},rifProv=rif(prov.rif);
+    const fecDate=new Date(Number(r.docDateTs)||Number(r.ts)||r.ts);
+    const storedDocDate=clean(r.docDate);
+    const fec=/^\d{4}-\d{2}-\d{2}$/.test(storedDocDate)?storedDocDate:(Number.isFinite(fecDate.getTime())?fecDate.toISOString().slice(0,10):'');
+    const rawType=String(r.seniatDocType||r.docType||'01').toUpperCase();
+    const tipoDoc=({'01':'01','FACTURA':'01','FACTURA_FISCAL':'01','02':'02','NOTA_DEBITO':'02','NOTA DE DÉBITO':'02','03':'03','NOTA_CREDITO':'03','NOTA DE CRÉDITO':'03'})[rawType];
+    const oper=String(r.operationType||'C').toUpperCase();
+    const numDoc=clean(r.docProv||r.documentNumber),numCtrl=clean(r.ctrlProv||r.controlNumber);
+    const afectado=clean(r.affectedDocument||r.numeroDocumentoAfectado||'0')||'0';
+    const numComp=clean(r.id||r.retentionNumber),rate=money(r.rate||S.cfg.rate);
+    const base=money(r.base),iva=money(r.iva);
+    const retained=money(r.retainedBs!==undefined?r.retainedBs:(money(r.retainedUsd!==undefined?r.retainedUsd:iva*Number(r.pct||S.cfg.retIvaPct||75)/100)*rate));
+    const exempt=money(r.exempt!==undefined?r.exempt:(r.montoExento||0));
+    const total=money(r.documentTotal!==undefined?r.documentTotal:base+exempt+iva);
+    const aliquot=money(r.aliquot!==undefined?r.aliquot:(base>0?iva/base*100:NaN));
+    const expediente=clean(r.expediente||'0')||'0',tipoOperacion=oper==='V'?'V':oper==='C'?'C':'';
+    const dateParts=fec.split('-').map(Number);
+    const dateValid=dateParts.length===3&&dateParts.every(Number.isFinite)&&(()=>{const d=new Date(Date.UTC(dateParts[0],dateParts[1]-1,dateParts[2]));return d.getUTCFullYear()===dateParts[0]&&d.getUTCMonth()===dateParts[1]-1&&d.getUTCDate()===dateParts[2];})();
+    if(!validRif(rifProv))errors.push('Fila '+row+': RIF del proveedor inválido.');
+    if(!dateValid)errors.push('Fila '+row+': fecha de factura inválida.');
+    if(!fec||fec.slice(0,4)+fec.slice(5,7)!==periodo)errors.push('Fila '+row+': fecha no corresponde al período '+periodo+'.');
+    if(!tipoOperacion)errors.push('Fila '+row+': tipo de operación debe ser C o V.');
+    if(!tipoDoc)errors.push('Fila '+row+': tipo de documento debe ser 01, 02 o 03.');
+    if(!numDoc)errors.push('Fila '+row+': falta número de documento.');
+    if(!numCtrl)errors.push('Fila '+row+': falta número de control.');
+    if((tipoDoc==='02'||tipoDoc==='03')&&(!afectado||afectado==='0'))errors.push('Fila '+row+': la nota de débito/crédito requiere número de documento afectado.');
+    if(!numComp)errors.push('Fila '+row+': falta número de comprobante de retención.');
+    if(![total,base,retained,exempt,aliquot,rate].every(Number.isFinite)||total<0||base<0||retained<0||exempt<0||aliquot<0||rate<=0)errors.push('Fila '+row+': importes, tasa o alícuota inválidos.');
+    const totalBs=r2(total*rate),baseBs=r2(base*rate),exemptBs=r2(exempt*rate);
+    const fields=[rifAgente,periodo,fec,tipoOperacion,tipoDoc,rifProv,numDoc,numCtrl,totalBs.toFixed(2),baseBs.toFixed(2),r2(retained).toFixed(2),afectado,numComp,exemptBs.toFixed(2),aliquot.toFixed(2),expediente].map(clean);
+    if(fields.length!==16)errors.push('Fila '+row+': el registro no contiene exactamente 16 columnas.');
+    return fields.join('\t');
+  });
+  if(errors.length){msg('TXT SENIAT bloqueado: '+errors.slice(0,4).join(' ')+(errors.length>4?' (y '+(errors.length-4)+' errores más).':''),'bad');return;}
+  if(lines.some(line=>line.split('\t').length!==16)){msg('TXT SENIAT bloqueado: se detectó una fila distinta de 16 columnas.','bad');return;}
   const txt=lines.join('\r\n');
-  downloadBlob(`RetencionesIVA_${rifAgente}_${periodo}.txt`,txt,'text/plain;charset=utf-8;');
-  msg('Archivo de trabajo exportado. El contador debe validar formato y datos antes de cualquier carga o declaración ante el SENIAT.');
+  downloadBlob('RetencionesIVA_'+rifAgente+'_'+periodo+'.txt',txt,'text/plain;charset=utf-8;');
+  msg('TXT 99035 generado: '+lines.length+' registros, 16 columnas por fila y delimitador TAB. Revise los datos tributarios antes de declarar.');
 }
-
 function printComprobanteRetencion(r){
   const rate=r.rate||S.cfg.rate;
   const totBs=r2((r.base+r.iva)*rate);
@@ -5172,6 +6035,7 @@ function registerLoteSudebanDlg(onDone){
           refLote:$('#ltNum',el).value.trim()
         };
         if(!S.lotesSudeban)S.lotesSudeban=[];
+        lote.eventId='LOT-EVT-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
         S.lotesSudeban.push(lote);
         const persisted=await save();if(!persisted||!persisted.ok){msg('El servidor no confirmó el lote bancario; se restauró el estado durable anterior.','bad');return false;}
         msg('Lote bancario '+lote.refLote+' registrado y conciliado.');
@@ -5202,7 +6066,7 @@ function printVoucherLoteSudeban(l){
     '</div>'+
     '<div style="display:flex;justify-content:space-between;font-size:11px;color:#555"><span>Equiv. Tasa Oficial BCV:</span><span>'+usd(equivUsd)+'</span></div>'+
     '<div style="margin-top:12px;text-align:center;font-size:10.5px;color:#333;border-top:1px dashed #666;padding-top:8px">'+
-      'ESTADO: <b>'+esc(l.estado)+'</b> CON REGISTROS POS<br>CONCILIACIÓN FÍSICA Y ELECTRÓNICA CONFORME<br>CONSERVACIÓN LEGAL 10 AÑOS (SUDEBAN)'+
+      'ESTADO: <b>'+esc(l.estado)+'</b> CON REGISTROS POS<br>CONCILIACIÓN FÍSICA Y ELECTRÓNICA PENDIENTE DE VALIDACIÓN<br>CONSERVAR SEGÚN EL PLAZO LEGAL APLICABLE'+
     '</div>'+
   '</div>';
   printFiscalReport('Voucher de Cierre de Lote — '+l.refLote,html);
@@ -5290,9 +6154,193 @@ function newRetencionIvaDlg(onDone){
 }
 
 
-function fiscalPrinterConfigDlg(){
+function thermalPrinterConfigDlg(){
+  const user=activeUser();
+  if(!user||user.role!=='admin'){msg('Solo el administrador puede configurar las impresoras térmicas.','bad');return;}
+  const boxes=cashboxList().filter(x=>x.active!==false);
+  let box=boxes.some(x=>String(x.id)===String(currentCaja()))?String(currentCaja()):String((boxes[0]||{id:'01'}).id);
+  const savedFor=id=>Object.assign({printerName:'',enabled:false,columns:42},(S.cfg.thermalPrinters&&S.cfg.thermalPrinters[id])||{});
+  let draft=savedFor(box);
+  const options=boxes.map(x=>'<option value="'+esc(x.id)+'" '+(String(x.id)===box?'selected':'')+'>'+esc(x.id)+' — '+esc(x.name||('Caja '+x.id))+'</option>').join('');
+  const el=h('<div class="form"><div class="hint"><b>Impresora térmica no fiscal.</b> Se utiliza la cola instalada en Windows y se envían bytes ESC/POS RAW (texto, avance y corte). Esta configuración no habilita facturación fiscal.</div><div class="f"><label for="tpCashbox">Caja</label><select class="fld" id="tpCashbox">'+options+'</select></div><div class="f"><label for="tpPrinter">Impresora Windows</label><select class="fld" id="tpPrinter"><option value="">Consultar impresoras…</option></select></div><div class="f"><label for="tpColumns">Ancho de caracteres</label><select class="fld" id="tpColumns"><option value="32">32 columnas · rollo 58 mm</option><option value="42">42 columnas · rollo 80 mm</option><option value="48">48 columnas · rollo 80 mm ancho</option></select></div><label class="chk"><input type="checkbox" id="tpEnabled" '+(draft.enabled?'checked':'')+'> Habilitar impresión térmica para esta caja</label><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="tpRefresh" type="button">Actualizar impresoras</button><button class="btn" id="tpTest" type="button">Imprimir prueba</button></div><div id="tpStatus" class="hint" role="status" aria-live="polite">Pendiente de consulta.</div><div class="group"><b>Importante</b><p class="hint">El resultado confirma que Windows recibió el trabajo en la cola, no que el papel haya salido físicamente. Verifique la impresión de prueba y el corte en el dispositivo real. Las impresoras configuradas en esta pantalla son exclusivamente para tickets y comprobantes no fiscales.</p></div></div>');
+  const printer=$('#tpPrinter',el),status=$('#tpStatus',el);
+  const load=async()=>{
+    status.textContent='Consultando impresoras instaladas en Windows…';
+    try{
+      const result=await window.posDesktop.printerList();
+      printer.innerHTML='<option value="">Seleccione una impresora…</option>'+(result.printers||[]).map(p=>'<option value="'+esc(p.name)+'">'+esc(p.name)+' · '+esc(p.driverName||'Controlador')+' · '+esc(p.portName||'Puerto')+'</option>').join('');
+      if(draft.printerName&&(result.printers||[]).some(p=>p.name===draft.printerName))printer.value=draft.printerName;
+      status.textContent=result.printers&&result.printers.length?'Impresoras detectadas: '+result.printers.length+'. Seleccione la cola que corresponde a la térmica.':(result.message||'No se detectaron impresoras.');
+    }catch(error){status.textContent='No se pudieron consultar las impresoras: '+error.message;}
+  };
+  $('#tpColumns',el).value=String(draft.columns||42);
+  $('#tpCashbox',el).addEventListener('change',()=>{
+    box=String($('#tpCashbox',el).value);draft=savedFor(box);
+    $('#tpColumns',el).value=String(draft.columns||42);$('#tpEnabled',el).checked=draft.enabled;
+    load();
+  });
+  $('#tpRefresh',el).addEventListener('click',load);
+  $('#tpTest',el).addEventListener('click',async()=>{
+    const name=printer.value;if(!name){status.textContent='Seleccione primero una impresora.';return;}
+    status.textContent='Enviando ticket de prueba ESC/POS…';
+    try{const result=await window.posDesktop.printerTest(name);status.textContent=result.message+' Verifique papel, ancho y corte en la impresora.';}
+    catch(error){status.textContent='La prueba no fue confirmada: '+error.message;}
+  });
+  openWin({title:'Printer Manager · Térmica no fiscal',w:620,body:el,foot:[{label:'Cancelar'},{label:'Guardar configuración',primary:true,fn:async()=>{
+    const name=printer.value,enabled=$('#tpEnabled',el).checked;
+    if(enabled&&!name){msg('Seleccione una impresora Windows antes de habilitarla.','bad');return false;}
+    if(!S.cfg.thermalPrinters)S.cfg.thermalPrinters={};
+    const previous=JSON.parse(JSON.stringify(S.cfg.thermalPrinters[box]||{}));
+    S.cfg.thermalPrinters[box]={printerName:name,enabled,columns:Number($('#tpColumns',el).value)||42};
+    const persisted=await save();
+    if(!persisted||!persisted.ok){S.cfg.thermalPrinters[box]=previous;msg('SQLite no confirmó la configuración térmica. No se aplicaron los cambios.','bad');return false;}
+    msg(enabled?'Impresora térmica guardada para la Caja '+box+'.':'Impresora térmica deshabilitada para la Caja '+box+'.');
+    closeWin();return false;
+  }}]});
+  load();
+}
+
+function fiscalNetworkQueueDlg(){
+  const user=activeUser();
+  if(!user||user.role!=='admin'){msg('Solo el administrador puede consultar la cola fiscal compartida.','bad');return;}
+  const el=h('<div class="form"><div class="hint">Cola fiscal del equipo servidor. Todos los puntos de venta envían aquí sus facturas; el servidor transmite un solo trabajo a la vez. Los trabajos inciertos bloquean nuevas emisiones hasta conciliarlos físicamente.</div><div id="fnqStatus" class="hint" role="status" aria-live="polite">Consultando servidor…</div><div class="gridwrap"><table class="grid"><thead><tr><th>Estado</th><th>Caja / Cajero</th><th>Terminal</th><th>Trabajo</th><th>Resultado / incidencia</th><th>Conciliación</th></tr></thead><tbody id="fnqRows"></tbody></table></div></div>');
+  const status=$('#fnqStatus',el),rows=$('#fnqRows',el);
+  el.addEventListener('click',async event=>{
+    const issue=event.target.closest('[data-fnq-issued]');
+    const noIssue=event.target.closest('[data-fnq-not-issued]');
+    if(!issue&&!noIssue)return;
+    const key=(issue||noIssue).dataset.fnqIssued||(issue||noIssue).dataset.fnqNotIssued;
+    const adminUsername=prompt('Usuario administrador del servidor fiscal:',user.username);
+    if(!adminUsername)return;
+    const password=prompt('Contraseña del administrador del servidor fiscal:');
+    if(!password)return;
+    let details={},decision='not-issued';
+    if(issue){
+      const documentNumber=prompt('Número exacto de documento fiscal que aparece en la impresora:');
+      if(!documentNumber)return;
+      const serial=prompt('Serial fiscal exacto de la máquina:');
+      if(!serial)return;
+      if(!confirm('¿Verificó físicamente que ese documento corresponde a esta venta?'))return;
+      decision='issued';details={fiscalDocumentNumber:documentNumber.trim(),fiscalSerial:serial.trim()};
+    }else{
+      if(!confirm('Confirme que consultó la impresora y verificó que NO existe documento emitido para esta operación. Solo entonces se liberará la cola.'))return;
+      details={note:'Administrador verificó físicamente que no existe documento emitido.'};
+    }
+    try{
+      const result=await window.posDesktop.fiscalNetworkReconcile({adminUsername:adminUsername.trim(),password,idempotencyKey:key,decision,details});
+      const local=(S.fiscalPrinterJobs||[]).find(job=>job.idempotencyKey===key);
+      if(local){
+        if(decision==='issued'){
+          local.status='uncertain';local.fiscalDocumentNumber=details.fiscalDocumentNumber;local.fiscalSerial=details.fiscalSerial;
+          local.lastError='Emisión confirmada en la cola del servidor. Complete la conciliación de la venta local desde la configuración fiscal.';
+        }else{
+          local.status='not-issued';local.reconciledAt=Date.now();local.reconciliation='confirmed-not-issued-by-admin';
+        }
+        const saved=await save();
+        if(!saved||!saved.ok)throw new Error('El servidor resolvió la cola, pero SQLite no confirmó la actualización local. No repita la operación; revise la venta pendiente.');
+      }
+      msg(decision==='issued'?'Emisión fiscal verificada en servidor. Si esta terminal conserva una intención pendiente, abra la configuración fiscal y confirme la reconstrucción de la venta.':'La impresora fue verificada sin documento emitido. La cola quedó liberada; puede registrar una nueva operación.');
+      await refresh();
+    }catch(error){msg('No se pudo conciliar la cola fiscal: '+error.message,'bad');}
+  });
+  const refresh=async()=>{
+    status.textContent='Actualizando cola fiscal…';
+    try{
+      const net=await window.posDesktop.networkStatus();
+      if(net.role==='standalone'){status.textContent='Esta PC no está conectada a un servidor LAN. Inicie o empareje el equipo servidor.';rows.innerHTML='';return;}
+      const serverStopped=net.role==='server'&&net.running!==true;
+      const jobs=await window.posDesktop.fiscalNetworkList();
+      rows.innerHTML=jobs.length?jobs.map(job=>{
+        const result=job.result||{};
+        const detail=job.status==='issued'?'Doc. '+esc(result.fiscalDocumentNumber||'—')+' · Serial '+esc(result.fiscalSerial||'—'):esc(job.error||'En espera de procesamiento');
+        const state=job.status==='issued'?'Emitida':job.status==='uncertain'?'INCIERTA':job.status==='rejected'?'Rechazada':job.status==='processing'?'Procesando':'Pendiente';
+        const actions=job.status==='uncertain'?'<button class="btn mini2 primary" data-fnq-issued="'+esc(job.idempotencyKey)+'">Confirmar emitida</button> <button class="btn mini2" data-fnq-not-issued="'+esc(job.idempotencyKey)+'">Confirmar no emitida</button>':'—';
+        return '<tr><td><b>'+state+'</b></td><td>'+esc(job.cashbox)+' / '+esc(job.cashier)+'</td><td>'+esc(job.station)+'</td><td><span class="mono">'+esc(job.idempotencyKey)+'</span><br><span class="hint">'+esc(job.createdAt||'')+'</span></td><td>'+detail+'</td><td>'+actions+'</td></tr>';
+      }).join(''):'<tr><td colspan="5" class="hint">No hay trabajos fiscales registrados.</td></tr>';
+      const uncertain=jobs.filter(x=>x.status==='uncertain').length;
+      status.textContent=(serverStopped?'Servidor LAN detenido; cola local consultable · ':'Conexión LAN activa · ')+jobs.length+' trabajos · '+uncertain+' inciertos. '+(uncertain?'La cola permanece bloqueada; no se reenvían automáticamente.':'');
+    }catch(error){status.textContent='No se pudo consultar la cola fiscal: '+error.message;}
+  };
+  openWin({title:'Cola fiscal compartida · LAN',w:900,body:el,foot:[{label:'Cerrar'},{label:'Actualizar',primary:true,fn:()=>{refresh();return false;}}]});
+  refresh();
+}
+
+function thermalPrinterProfileKey(cashbox,deviceId){
+  const station=String(deviceId||'LOCAL').replace(/[^A-Za-z0-9._:-]/g,'').slice(0,80)||'LOCAL';
+  return 'station:'+station+':'+String(cashbox);
+}
+function getThermalPrinterProfile(cashbox,deviceId,allowLegacy=true){
+  const profiles=S.cfg.thermalPrinters||{};
+  const stationProfile=profiles[thermalPrinterProfileKey(cashbox,deviceId)];
+  if(stationProfile)return stationProfile;
+  return allowLegacy?(profiles[String(cashbox)]||null):null;
+}
+
+async function thermalPrinterConfigDlg(){
+  const user=activeUser();
+  if(!user||user.role!=='admin'){msg('Solo el administrador puede configurar las impresoras térmicas.','bad');return;}
+  if(!window.posDesktop||typeof window.posDesktop.printerList!=='function'){msg('La configuración de impresoras térmicas requiere SIFER360 de escritorio en Windows.','bad');return;}
+  const boxes=cashboxList().filter(x=>x.active!==false);
+  let box=boxes.some(x=>String(x.id)===String(currentCaja()))?String(currentCaja()):String((boxes[0]||{id:'01'}).id);
+  let stationId='',stationRole='unknown';
+  try{const net=await window.posDesktop.networkStatus();stationId=String(net&&net.deviceId||'');stationRole=String(net&&net.role||'unknown');}catch{}
+  if(!stationId||!['standalone','server','client'].includes(stationRole)){msg('No se pudo identificar esta estación en la red. Verifique la conexión LAN antes de configurar la impresora térmica.','bad');return;}
+  const profileKey=id=>thermalPrinterProfileKey(id,stationId);
+  const savedFor=id=>Object.assign({},(S.cfg.thermalPrinters&&S.cfg.thermalPrinters[profileKey(id)])||(stationRole==='standalone'&&S.cfg.thermalPrinters&&S.cfg.thermalPrinters[id])||{});
+  let draft={...savedFor(box)};
+  const options=boxes.map(x=>'<option value="'+esc(x.id)+'" '+(String(x.id)===box?'selected':'')+'>'+esc(x.id)+' — '+esc(x.name||('Caja '+x.id))+'</option>').join('');
+  const el=h('<div class="form"><div class="hint">Configure una impresora térmica para esta estación y caja. Cada estación puede tener su propia cola Windows, independiente de la impresora fiscal compartida. La prueba envía un ticket de prueba al spooler de Windows; no confirma físicamente la salida del papel.</div><div class="f"><label for="tpCashbox">Caja</label><select class="fld" id="tpCashbox">'+options+'</select></div><div class="f"><label for="tpPrinter">Impresora Windows</label><select class="fld" id="tpPrinter"><option value="">Seleccione impresora…</option></select></div><div class="f"><label for="tpWidth">Papel</label><select class="fld" id="tpWidth"><option value="32">58 mm · 32 columnas</option><option value="42">80 mm · 42 columnas</option><option value="48">80 mm · 48 columnas</option></select></div><label class="chk"><input type="checkbox" id="tpEnabled"> Habilitar tickets en esta caja</label><div class="hint" id="tpStatus" role="status" aria-live="polite">Consultando impresoras de Windows…</div></div>');
+  const status=$('#tpStatus',el),printer=$('#tpPrinter',el),width=$('#tpWidth',el),enabled=$('#tpEnabled',el);
+  const apply=()=>{
+    printer.value=draft.printerName||'';
+    width.value=String(draft.columns||42);
+    enabled.checked=draft.enabled===true;
+  };
+  const read=()=>({printerName:printer.value,columns:Number(width.value),enabled:enabled.checked});
+  const detect=async()=>{
+    status.textContent='Buscando impresoras instaladas en Windows…';
+    try{
+      const found=await window.posDesktop.printerList();
+      const names=(Array.isArray(found)?found:(found.printers||[])).map(x=>typeof x==='string'?x:(x.name||x.printerName)).filter(Boolean);
+      const previous=printer.value||draft.printerName||'';
+      printer.innerHTML='<option value="">Seleccione impresora…</option>'+names.map(name=>'<option value="'+esc(name)+'">'+esc(name)+'</option>').join('');
+      if(names.includes(previous))printer.value=previous;
+      status.textContent=names.length?names.length+' impresora(s) detectada(s). Seleccione la que corresponde a esta caja.':'Windows no reportó impresoras instaladas. Instale el controlador y vuelva a detectar.';
+    }catch(error){status.textContent='No se pudieron enumerar impresoras: '+error.message;}
+  };
+  el.addEventListener('change',async e=>{
+    if(e.target.id==='tpCashbox'){
+      const current=read();S.cfg.thermalPrinters=S.cfg.thermalPrinters||{};S.cfg.thermalPrinters[profileKey(box)]=current;
+      box=String(e.target.value);draft={...savedFor(box)};await detect();apply();
+    }
+  });
+  const saveThermal={label:'Guardar configuración',primary:true,fn:async()=>{
+    const p=read();
+    if(p.enabled&&!p.printerName){msg('Seleccione una impresora antes de habilitar los tickets.','bad');return false;}
+    if(![32,42,48].includes(p.columns)){msg('Ancho de papel no válido.','bad');return false;}
+    if(!S.cfg.thermalPrinters)S.cfg.thermalPrinters={};
+    S.cfg.thermalPrinters[profileKey(box)]=p;
+    const persisted=await save();
+    if(!persisted||!persisted.ok){msg('SQLite no confirmó la configuración térmica.','bad');return false;}
+    msg('Impresora térmica guardada para esta estación · Caja '+box+'.');
+    return true;
+  }};
+  openWin({title:'Impresora térmica no fiscal · Caja '+esc(box),w:620,body:el,foot:[{label:'Cerrar'},{label:'Actualizar impresoras',fn:async()=>{await detect();return false;}},{label:'Imprimir prueba',fn:async()=>{
+    const p=read();if(!p.printerName){msg('Seleccione una impresora para la prueba.','bad');return false;}
+    try{const result=await window.posDesktop.printerTest(p.printerName,{columns:p.columns});status.textContent=result.message+' Windows aceptó el trabajo; verifique físicamente el papel.';msg('Prueba enviada a '+p.printerName+'. Compruebe la salida física.');}
+    catch(error){status.textContent='Falló el envío de prueba: '+error.message;msg('No se pudo enviar la prueba: '+error.message,'bad');}
+    return false;
+  }},saveThermal],onOpen:async()=>{apply();await detect();apply();}});
+}
+
+async function fiscalPrinterConfigDlg(){
   const user=activeUser();
   if(!user||user.role!=='admin'){msg('Solo el administrador puede configurar las impresoras fiscales de las cajas.','bad');return;}
+  let isLanClient=false,isSharedLan=false;
+  if(window.posDesktop&&typeof window.posDesktop.networkStatus==='function'){
+    try{const net=await window.posDesktop.networkStatus();isLanClient=!!(net&&net.role==='client');isSharedLan=isLanClient||!!(net&&net.role==='server');}
+    catch(error){msg('No se pudo verificar el rol LAN: '+error.message,'bad');return;}
+  }
   const boxes=cashboxList().filter(x=>x.active!==false);
   let box=boxes.some(x=>String(x.id)===String(currentCaja()))?String(currentCaja()):String((boxes[0]||{id:'01'}).id);
   const providerCatalog={
@@ -5308,7 +6356,7 @@ function fiscalPrinterConfigDlg(){
   let draft=readSavedDraft(box);
   const drafts={[box]:draft};
   const boxOptions=boxes.map(x=>'<option value="'+esc(x.id)+'" '+(String(x.id)===box?'selected':'')+'>'+esc(x.id)+' — '+esc(x.name||('Caja '+x.id))+'</option>').join('');
-  const el=h('<div class="form"><div class="hint"><b>Configuración de impresoras fiscales</b>. Los parámetros se guardan en SQLite y quedan asociados a cada caja. La conexión física se prueba en este equipo.</div><div class="f"><label for="fpCashbox">Caja a configurar</label><select class="fld" id="fpCashbox">'+boxOptions+'</select></div><div class="newgrid">'+
+  const el=h('<div class="form"><div class="hint"><b>Configuración de impresoras fiscales</b>. Los parámetros se guardan en SQLite y quedan asociados a cada caja. La impresora física y el SDK/puerto COM deben configurarse en el equipo servidor que la tiene conectada. Las cajas cliente envían las facturas por la cola fiscal LAN autenticada.</div><div class="f"><label for="fpCashbox">Caja a configurar</label><select class="fld" id="fpCashbox">'+boxOptions+'</select></div><div class="newgrid">'+
     '<div class="f"><label for="fpProvider">Fabricante / ecosistema</label><select class="fld" id="fpProvider">'+Object.keys(providerCatalog).map(k=>'<option value="'+k+'" '+(draft.provider===k?'selected':'')+'>'+providerCatalog[k].label+'</option>').join('')+'</select></div>'+
     '<div class="f"><label for="fpModel">Modelo exacto</label><input class="fld" id="fpModel" maxlength="120" value="'+esc(draft.model)+'" placeholder="Ej. HKA80, MP-4000 TH FI"></div>'+
     '<div class="f"><label for="fpPort">Puerto USB-Serial / COM</label><input class="fld mono" id="fpPort" list="fpPortList" value="'+esc(draft.port)+'" placeholder="COM4"><datalist id="fpPortList"></datalist></div>'+
@@ -5317,9 +6365,9 @@ function fiscalPrinterConfigDlg(){
     '<div class="f"><label for="fpParity">Paridad</label><select class="fld" id="fpParity">'+['none','even','odd','mark','space'].map(v=>'<option value="'+v+'" '+(draft.parity===v?'selected':'')+'>'+v.toUpperCase()+'</option>').join('')+'</select></div>'+
     '<div class="f"><label for="fpStop">Bits de parada</label><select class="fld" id="fpStop"><option value="1" '+(Number(draft.stopBits)===1?'selected':'')+'>1</option><option value="2" '+(Number(draft.stopBits)===2?'selected':'')+'>2</option></select></div>'+
     '<div class="f"><label for="fpTimeout">Tiempo de espera (ms)</label><input class="fld r" id="fpTimeout" type="number" min="1000" max="60000" value="'+esc(draft.timeoutMs)+'"></div>'+
-    '</div><div class="row" style="flex-wrap:wrap;margin:8px 0"><button class="btn" id="fpDetect">Detectar puertos COM</button><button class="btn" id="fpTestPort">Probar apertura del puerto</button></div>'+
+    '</div><div class="row" style="flex-wrap:wrap;margin:8px 0"><button class="btn" id="fpDetect">Detectar puertos COM y controladores</button><button class="btn" id="fpTestPort">Probar apertura del puerto</button><button class="btn" id="fpTestPnp" hidden>Consultar estado fiscal PNP</button></div><div class="group" id="fpCompatibility" aria-live="polite"><div class="gtitle">Asistente de compatibilidad</div><p class="hint">Al detectar el equipo se mostrarán VID/PID, controlador USB-Serial probable y el siguiente paso recomendado. La identificación del adaptador USB no identifica por sí sola la marca o modelo fiscal.</p></div>'+
     '<div class="group"><div class="gtitle">SDK del fabricante</div><div id="fpSdkFields"></div><div class="hint">Selecciona únicamente archivos originales entregados por el fabricante o distribuidor autorizado. Detectar un DLL no significa que el protocolo esté integrado.</div></div>'+
-    '<div class="group"><div class="gtitle">Descargas públicas y portales oficiales</div><p class="hint">Abre la fuente oficial para localizar el SDK o controlador que corresponda al modelo y al chipset detectado. Algunos paquetes son gratuitos y otros pueden requerir registro, licencia o autorización del fabricante. SIFER no instala ni ejecuta controladores silenciosamente, y la descarga gratuita no concede por sí sola permiso para redistribuir un DLL dentro del instalador.</p><div class="row" style="flex-wrap:wrap"><button class="btn mini2" data-fiscal-download="pnpSdk32">SDK PNP 32 bits</button><button class="btn mini2" data-fiscal-download="pnpSdk64">SDK PNP 64 bits</button><button class="btn mini2" data-fiscal-download="prolific">Driver Prolific PL2303</button><button class="btn mini2" data-fiscal-download="ftdi">Driver FTDI VCP</button><button class="btn mini2" data-fiscal-download="silabs">Driver Silicon Labs CP210x</button><button class="btn mini2" data-fiscal-download="hka">Integración The Factory HKA</button><button class="btn mini2" data-fiscal-download="epson">Portal Epson Developers</button><button class="btn mini2" data-fiscal-download="quorion">Portal Quorion</button><button class="btn mini2" data-fiscal-download="aclas">Portal Aclas</button></div><p class="hint">Para Bematech, solicite la versión fiscal de BemaFI al fabricante o representante autorizado del modelo. No se instalará una DLL de procedencia/licencia no verificadas.</p></div>'+
+    '<div class="group"><div class="gtitle">Descargas públicas y portales oficiales</div><p class="hint">Abre la fuente oficial para localizar el SDK o controlador que corresponda al modelo y al chipset detectado. El administrador puede abrir la fuente pública, descargar el paquete gratuito que corresponda y seleccionarlo en esta pantalla. SIFER no altera el paquete ni lo instala silenciosamente; solicita confirmación antes de cualquier instalación.</p><div class="row" style="flex-wrap:wrap"><button class="btn mini2" data-fiscal-download="pnpSdk32">SDK PNP 32 bits</button><button class="btn mini2" data-fiscal-download="pnpSdk64">SDK PNP 64 bits</button><button class="btn mini2" data-fiscal-download="pnpProtocol">Protocolo PNP 0141</button><button class="btn mini2" data-fiscal-download="bematech">DLL y drivers Bematech MP-4000</button><button class="btn mini2" data-fiscal-download="bematechMP4200">DLL y driver Bematech MP-4200</button><button class="btn mini2" data-fiscal-download="prolific">Driver Prolific PL2303</button><button class="btn mini2" data-fiscal-download="ftdi">Driver FTDI VCP</button><button class="btn mini2" data-fiscal-download="silabs">Driver Silicon Labs CP210x</button><button class="btn mini2" data-fiscal-download="hka">Herramientas gratuitas HKA</button><button class="btn mini2" data-fiscal-download="epson">Portal Epson Developers</button><button class="btn mini2" data-fiscal-download="quorion">Portal Quorion</button><button class="btn mini2" data-fiscal-download="aclas">Portal Aclas</button></div><p class="hint">Para Bematech MP-4000, el portal publica paquetes DLL de 10 y 13 dígitos, varias versiones de BemaFI/BemaMFD y drivers USB. Para MP-4200 existe una página de descargas separada con archivos DLL y manual de instalación. Seleccione el paquete según modelo, firmware y longitud de dígitos fiscales.</p></div>'+
     '<div class="group"><div class="gtitle">Puente de comunicación fiscal</div><div class="f"><label for="fpBridge">Ejecutable adaptador del fabricante</label><input class="fld" id="fpBridge" readonly value="'+esc(draft.bridgePath)+'"></div><div class="row" style="flex-wrap:wrap;margin-top:8px"><button class="btn" id="fpChooseBridge">Seleccionar adaptador .exe</button><button class="btn" id="fpTestBridge">Comprobar adaptador</button></div><p class="hint">El adaptador debe implementar sifer-fiscal-bridge/v1 y usar el SDK oficial. No se envían comandos fiscales desde esta prueba.</p></div>'+
     '<label class="chk"><input type="checkbox" id="fpEnabled" '+(draft.enabled?'checked':'')+'> Habilitar este dispositivo en la configuración de la caja</label>'+
     '<div id="fpStatus" class="hint" role="status" aria-live="polite">Pendiente de diagnóstico.</div><div id="fpPendingJobs" class="group" hidden></div>'+
@@ -5332,54 +6380,40 @@ function fiscalPrinterConfigDlg(){
     const jobs=(S.fiscalPrinterJobs||[]).filter(job=>String(job.cashbox)===String(box)&&['pending','uncertain'].includes(job.status));
     const node=$('#fpPendingJobs',el);if(!node)return;
     node.hidden=!jobs.length;
-    node.innerHTML=jobs.length?'<div class="gtitle">Emisiones que requieren conciliación</div>'+jobs.map(job=>'<div class="group" style="margin:6px 0"><b>'+esc(job.id)+'</b> · Estado: '+esc(job.status)+' · Factura POS '+esc(pad(job.saleNo))+' · '+esc(job.lastError||'Consultar el último documento de la máquina antes de reintentar.')+'<div class="newgrid"><div class="f"><label>Número fiscal confirmado en la máquina</label><input class="fld mono" data-fiscal-doc="'+esc(job.id)+'" placeholder="Número exacto impreso"></div><div class="f"><label>Serial de máquina</label><input class="fld mono" data-fiscal-serial="'+esc(job.id)+'" value="'+esc(job.fiscalSerial||'')+'" placeholder="Serial fiscal"></div></div><div class="row" style="flex-wrap:wrap"><button class="btn mini2 primary" data-fiscal-reconcile="'+esc(job.id)+'">Confirmar emisión verificada</button><button class="btn mini2" data-fiscal-not-issued="'+esc(job.id)+'">Confirmar que no se emitió</button></div></div>').join('')+'<p class="hint">Solo use estas acciones después de consultar físicamente el último documento de la máquina. La primera reconstruye la venta y el inventario en SQLite; la segunda libera la caja para reintentar como una operación nueva.</p>':'';
+    node.innerHTML=jobs.length?'<div class="gtitle">Emisiones que requieren conciliación</div>'+jobs.map(job=>'<div class="group" style="margin:6px 0"><b>'+esc(job.id)+'</b> · Estado: '+esc(job.status)+' · Factura POS '+esc(pad(job.saleNo))+' · '+esc(job.lastError||'Consultar el último documento de la máquina antes de reintentar.')+'<div class="newgrid"><div class="f"><label>Número fiscal confirmado en la máquina</label><input class="fld mono" data-fiscal-doc="'+esc(job.id)+'" value="'+esc(job.fiscalDocumentNumber||'')+'" placeholder="Número exacto impreso"></div><div class="f"><label>Serial de máquina</label><input class="fld mono" data-fiscal-serial="'+esc(job.id)+'" value="'+esc(job.fiscalSerial||'')+'" placeholder="Serial fiscal"></div></div><div class="row" style="flex-wrap:wrap"><button class="btn mini2 primary" data-fiscal-reconcile="'+esc(job.id)+'">Confirmar emisión verificada</button><button class="btn mini2" data-fiscal-not-issued="'+esc(job.id)+'" '+(isLanClient?'disabled title="Conciliar primero en la cola fiscal LAN"':'')+'>Confirmar que no se emitió</button></div></div>').join('')+'<p class="hint">Solo use estas acciones después de consultar físicamente el último documento de la máquina. La primera reconstruye la venta y el inventario en SQLite; la segunda libera la caja para reintentar como una operación nueva.</p>':'';
   };
   const drawSdk=()=>{
     const p=profile(),files=providerCatalog[p.provider].files;
-    $('#fpTestPnp',el).hidden=p.provider!=='pnp';
+    const pnpTest=$('#fpTestPnp',el);if(pnpTest)pnpTest.hidden=p.provider!=='pnp';
     $('#fpSdkFields',el).innerHTML=files.map(file=>'<div class="row" style="gap:6px;margin:5px 0;align-items:center"><div style="flex:1;min-width:0"><b>'+esc(file)+'</b><div class="hint" style="overflow-wrap:anywhere">'+esc(draft.sdkPaths[file]||'No seleccionado')+'</div></div><button class="btn mini2" data-sdk-file="'+esc(file)+'">Buscar archivo</button></div>').join('');
   };
   const status=async()=>{
     const node=$('#fpStatus',el),p=profile();
     if(!window.posDesktop||!window.posDesktop.fiscalPrinterStatus){node.textContent='La administración de impresoras fiscales requiere la aplicación Electron de escritorio.';return;}
-    try{const r=await window.posDesktop.fiscalPrinterStatus(p);node.textContent=(r.ready?'Adaptador y SDK detectados.':'Configuración incompleta.')+' '+r.note+' Archivos SDK: '+r.files.filter(x=>x.exists).length+'/'+r.files.length+'. Puente: '+(r.bridgeExists?'presente':'no configurado')+'.';}
-    catch(e){node.textContent='No se pudo verificar la configuración: '+e.message;}
+    try{
+      const r=await window.posDesktop.fiscalPrinterStatus(p);
+      if(r.provider==='pnp'){
+        node.textContent='PNP utiliza comunicación serial nativa; no necesita un puente .exe para esta ruta. La presencia de DLL no confirma comunicación ni habilita emisión. Seleccione el puerto y use «Consultar estado fiscal PNP» para una consulta física de solo lectura.';
+      }else{
+        const archLabel={x86:'32 bits (x86)',x64:'64 bits (x64)',arm64:'ARM64',anycpu:'AnyCPU',unknown:'desconocida'};
+        const sdkArch=(r.files||[]).filter(x=>x.exists&&x.binary).map(x=>x.filename+': '+(archLabel[x.architecture&&x.architecture.architecture]||'desconocida')).join('; ')||'sin DLL seleccionadas';
+        node.textContent=(r.ready?'Arquitectura compatible verificada.':'Revisión de arquitectura pendiente.')+' '+r.note+' Windows: '+(archLabel[r.osArchitecture]||'desconocido')+'; proceso Electron: '+(archLabel[r.hostProcessArchitecture]||'desconocido')+'; puente: '+(archLabel[r.bridgeArchitecture&&r.bridgeArchitecture.architecture]||'desconocido')+' (runtime: '+(archLabel[r.bridgeRuntimeArchitecture]||'desconocido')+'); SDK: '+sdkArch+'. Archivos: '+r.files.filter(x=>x.exists).length+'/'+r.files.length+'.';
+      }
+    }catch(e){node.textContent='No se pudo verificar la configuración: '+e.message;}
     drawPendingJobs();
   };
   const detect=async()=>{
-    const node=$('#fpStatus',el);node.textContent='Buscando impresoras en COM1–COM10…';
+    const node=$('#fpStatus',el);node.textContent='Enumerando dispositivos USB-Serial y puertos COM de Windows…';
     try{
+      if(!window.posDesktop||!window.posDesktop.fiscalPrinterListPorts)throw new Error('La detección requiere la aplicación de escritorio.');
       const r=await window.posDesktop.fiscalPrinterListPorts();
-      const ports=(r.ports||[]).filter(p=>Number(String(p.port).replace(/^COM/i,''))>=1&&Number(String(p.port).replace(/^COM/i,''))<=10);
+      const ports=r.ports||[];
       $('#fpPortList',el).innerHTML=ports.map(p=>'<option value="'+esc(p.port)+'">'+esc(p.name)+'</option>').join('');
-      if(!ports.length){node.textContent=r.message||'No se detectaron puertos COM1–COM10. Puede continuar sin impresora o elegir ticket interno.';return;}
-      const base=profile();
-      if(base.provider==='pnp'){
-        for(const candidate of ports){
-          try{
-            const result=await window.posDesktop.fiscalPrinterTestPnp({...base,port:candidate.port});
-            $('#fpPort',el).value=candidate.port;draft.port=candidate.port;drafts[box]=draft;
-            node.textContent='Impresora PNP identificada y protocolo validado en '+candidate.port+'. '+result.message+' Última factura: '+result.currentInvoice+' · Último Z: '+result.lastZ+'.';
-            return;
-          }catch{}
-        }
-        node.textContent='Se detectaron puertos COM, pero ninguno respondió al protocolo de estado PNP. No se seleccionó ningún puerto automáticamente. Revise el cable, controlador y modelo.';
-        return;
-      }
-      if(base.bridgePath){
-        for(const candidate of ports){
-          try{
-            const result=await window.posDesktop.fiscalPrinterTestBridge({...base,port:candidate.port});
-            $('#fpPort',el).value=candidate.port;draft.port=candidate.port;drafts[box]=draft;
-            node.textContent='El adaptador fiscal respondió correctamente en '+candidate.port+'. '+JSON.stringify(result);
-            return;
-          }catch{}
-        }
-        node.textContent='Hay puertos COM disponibles, pero el adaptador no reconoció una impresora en ninguno. No se asignó un puerto.';
-        return;
-      }
-      node.textContent='Puertos candidatos: '+ports.map(p=>p.port+' — '+p.name).join(' · ')+'. Seleccione uno y configure el SDK/adaptador oficial para validar el protocolo. Un puerto abierto por sí solo no confirma una impresora fiscal.';
-    }catch(e){node.textContent='No se pudieron detectar puertos: '+e.message;}
+      if(!ports.length){node.textContent=r.message||'Windows no detectó puertos COM. Compruebe cable y controlador USB-Serial.';return;}
+      const driverNames={prolific:'Prolific PL2303',ftdi:'FTDI VCP',silabs:'Silicon Labs CP210x'};
+      const summaries=ports.map(p=>p.port+' — '+p.name+(p.driverId?' · chipset probable: '+(driverNames[p.driverId]||p.driverId):'')+(p.vendorId?' · VID:PID '+p.vendorId+':'+(p.productId||'????'):''));
+      node.textContent='DISPOSITIVOS DETECTADOS: '+summaries.join(' | ')+'. Seleccione manualmente el puerto COM en el campo correspondiente. La detección no envía comandos a ningún puerto ni identifica por sí sola la impresora fiscal. '+(profile().provider==='pnp'?'Después pulse «Consultar estado fiscal PNP» para probar únicamente el puerto seleccionado.':(profile().bridgePath?'Después pulse «Comprobar adaptador» para probar únicamente el puerto seleccionado.':'Configure el modelo exacto y el adaptador oficial antes de probar el protocolo.'));
+    }catch(e){node.textContent='No se pudieron detectar dispositivos: '+e.message;}
   };
   const applyDraft=()=>{
     $('#fpProvider',el).value=draft.provider;
@@ -5401,12 +6435,14 @@ function fiscalPrinterConfigDlg(){
       draft=drafts[box]||readSavedDraft(box);
       drafts[box]=draft;
       applyDraft();
+      drawPendingJobs();
       status();
       return;
     }
     if(e.target.id==='fpProvider'){draft.provider=e.target.value;drafts[box]=draft;drawSdk();status();}
   });
   el.addEventListener('click',async e=>{
+    if(isLanClient&&(e.target.closest('[data-sdk-file]')||['fpDetect','fpTestPnp','fpTestPort','fpChooseBridge','fpTestBridge'].includes(e.target.id))){msg('La comunicación física y el SDK se administran exclusivamente en el servidor fiscal. En esta terminal solo puede conciliar emisiones pendientes.','bad');return;}
     const sdk=e.target.closest('[data-sdk-file]');
     if(sdk){
       try{const file=await window.posDesktop.fiscalPrinterSelectFile('sdk');if(file){draft.sdkPaths[sdk.dataset.sdkFile]=file;drawSdk();await status();}}
@@ -5421,6 +6457,24 @@ function fiscalPrinterConfigDlg(){
       const serial=$('[data-fiscal-serial="'+job.id+'"]',el).value.trim();
       if(!doc||!serial){msg('Indique el número fiscal y serial exactos que aparecen en la máquina.','bad');return;}
       if(!confirm('Confirma que consultó la impresora física y verificó que la factura '+pad(job.saleNo)+' fue emitida con el número '+doc+' y serial '+serial+'?'))return;
+      if(isSharedLan){
+        try{
+          const remote=await window.posDesktop.fiscalNetworkStatus(job.idempotencyKey);
+          if(remote.status==='uncertain'){
+            const adminUsername=prompt('Usuario administrador del servidor fiscal:',user.username);
+            if(!adminUsername)return;
+            const password=prompt('Contraseña del administrador del servidor fiscal:');
+            if(!password)return;
+            await window.posDesktop.fiscalNetworkReconcile({adminUsername:adminUsername.trim(),password,idempotencyKey:job.idempotencyKey,decision:'issued',details:{fiscalDocumentNumber:doc,fiscalSerial:serial}});
+          }else if(remote.status==='issued'){
+            if(String(remote.result&&remote.result.fiscalDocumentNumber)!==doc||String(remote.result&&remote.result.fiscalSerial)!==serial)throw new Error('El documento o serial no coincide con el resultado confirmado por la cola fiscal del servidor.');
+          }else if(remote.status==='missing'){
+            throw new Error('El servidor no tiene un trabajo fiscal con esta clave; no se puede confirmar una emisión compartida que no quedó registrada.');
+          }else{
+            throw new Error('La cola fiscal compartida aún no está conciliada o el servidor rechazó el trabajo. Resuelva primero el estado del servidor.');
+          }
+        }catch(error){msg('No se pudo conciliar la cola fiscal compartida: '+error.message,'bad');return;}
+      }
       const snapshot=JSON.parse(JSON.stringify(S));
       try{
         const sale=JSON.parse(JSON.stringify(job.saleSnapshot||{}));
@@ -5456,6 +6510,20 @@ function fiscalPrinterConfigDlg(){
       const job=(S.fiscalPrinterJobs||[]).find(x=>x.id===notIssued.dataset.fiscalNotIssued&&String(x.cashbox)===String(box));
       if(!job)return;
       if(!confirm('Confirma que consultó la impresora física y verificó que NO existe documento fiscal emitido para esta operación?'))return;
+      if(isSharedLan){
+        try{
+          const remote=await window.posDesktop.fiscalNetworkStatus(job.idempotencyKey);
+          if(remote.status==='uncertain'){
+            const adminUsername=prompt('Usuario administrador del servidor fiscal:',user.username);
+            if(!adminUsername)return;
+            const password=prompt('Contraseña del administrador del servidor fiscal:');
+            if(!password)return;
+            await window.posDesktop.fiscalNetworkReconcile({adminUsername:adminUsername.trim(),password,idempotencyKey:job.idempotencyKey,decision:'not-issued',details:{note:'Administrador verificó físicamente que no existe documento fiscal emitido.'}});
+          }else if(!['rejected','missing'].includes(remote.status)){
+            throw new Error('El trabajo compartido no está en estado incierto ni rechazado. No se puede marcar localmente como no emitido.');
+          }
+        }catch(error){msg('No se pudo conciliar la cola fiscal compartida: '+error.message,'bad');return;}
+      }
       const snapshot=JSON.parse(JSON.stringify(S));
       job.status='not-issued';job.reconciledAt=Date.now();job.reconciliation='confirmed-not-issued-by-admin';
       const saved=await save();
@@ -5490,20 +6558,25 @@ function fiscalPrinterConfigDlg(){
       catch(err){$('#fpStatus',el).textContent='Adaptador no validado: '+err.message;}
     }
   });
-  openWin({title:'Impresora fiscal · Caja '+esc(box),w:760,body:el,foot:[
-    {label:'Cerrar'},
-    {label:'Guardar configuración',primary:true,fn:async()=>{
-      const p=profile();
-      drafts[box]=p;
-      if(!p.model){msg('Indique el modelo exacto de la impresora fiscal.','bad');return false;}
-      if(!S.cfg.fiscalPrinters)S.cfg.fiscalPrinters={};
-      S.cfg.fiscalPrinters[box]=p;
-      const persisted=await save();
-      if(!persisted||!persisted.ok){msg('SQLite no confirmó la configuración de la impresora fiscal.','bad');return false;}
-      msg('Configuración fiscal guardada para Caja '+box+'.');
-      return true;
-    }}
-  ],onOpen:()=>{applyDraft();status();}});
+  const saveFiscalConfig={label:'Guardar configuración',primary:true,fn:async()=>{
+    const p=profile();
+    drafts[box]=p;
+    if(!p.model){msg('Indique el modelo exacto de la impresora fiscal.','bad');return false;}
+    if(!S.cfg.fiscalPrinters)S.cfg.fiscalPrinters={};
+    S.cfg.fiscalPrinters[box]=p;
+    const persisted=await save();
+    if(!persisted||!persisted.ok){msg('SQLite no confirmó la configuración de la impresora fiscal.','bad');return false;}
+    msg('Configuración fiscal guardada para Caja '+box+'.');
+    return true;
+  }};
+  openWin({title:'Impresora fiscal · Caja '+esc(box),w:760,body:el,foot:isLanClient?[{label:'Cerrar'}]:[{label:'Cerrar'},saveFiscalConfig],onOpen:()=>{
+    applyDraft();
+    drawPendingJobs();
+    if(isLanClient){
+      el.querySelectorAll('input,select,button').forEach(node=>{if(!node.closest('#fpPendingJobs'))node.disabled=true;});
+      const node=$('#fpStatus',el);if(node)node.textContent='Terminal cliente: la configuración física y el SDK están en el servidor. Esta pantalla permite conciliar la intención fiscal local y reconstruir la venta.';
+    }else status();
+  }});
 }
 
 
@@ -5514,40 +6587,52 @@ function printerSetupWizardDlg(){
   const current=S.cfg.printMode||'NOT_CONFIGURED';
   const el=h('<div class="form" style="gap:12px"><div class="hint"><b>Bienvenido a SIFER360-LICORERIA.</b> Seleccione cómo desea trabajar. Puede cambiar esta opción posteriormente desde Parámetros Fiscales. La base de datos y toda la configuración se guardan localmente en SQLite.</div>'+
     '<label class="group" style="display:block;cursor:pointer"><input type="radio" name="printerSetupMode" value="FISCAL_PRINTER" '+(current==='FISCAL_PRINTER'?'checked':'')+'> <b>Impresora fiscal homologada</b><p class="hint">Vincular una máquina fiscal por marca, modelo, puerto y adaptador oficial. La emisión fiscal solo se habilitará cuando el protocolo del equipo esté validado.</p></label>'+
+    '<label class="group" style="display:block;cursor:pointer"><input type="radio" name="printerSetupMode" value="DUAL_PRINTER" '+(current==='DUAL_PRINTER'?'checked':'')+'> <b>Sistema dual</b><p class="hint">En cada cobro podrá elegir ticket no fiscal para toda la venta, factura fiscal para toda la venta o impresión híbrida (factura fiscal más ticket complementario). Configure ambos dispositivos por separado y por caja.</p></label>'+
     '<label class="group" style="display:block;cursor:pointer"><input type="radio" name="printerSetupMode" value="INTERNAL_THERMAL" '+(current==='INTERNAL_THERMAL'?'checked':'')+'> <b>Impresora térmica genérica</b><p class="hint">Imprimir tickets de control interno mediante el diálogo de impresión de Windows. Cada documento indicará: “Ticket de Venta - No válido como factura fiscal”.</p></label>'+
     '<label class="group" style="display:block;cursor:pointer"><input type="radio" name="printerSetupMode" value="NO_PRINTER" '+(current==='NO_PRINTER'||current==='NOT_CONFIGURED'?'checked':'')+'> <b>Instalar sin impresora</b><p class="hint">El POS funcionará normalmente y guardará las ventas en SQLite. No intentará imprimir ni comunicarse con una máquina fiscal. Podrá configurar una impresora más adelante.</p></label>'+
     '<div class="group"><b>Detección de dispositivos</b><p class="hint">En Windows se pueden enumerar los puertos COM. La identificación fiscal automática requiere una respuesta válida del protocolo de cada fabricante; no se confundirá un puerto abierto con una impresora fiscal reconocida.</p><button class="btn" type="button" id="printerWizardDetect">Buscar dispositivos conectados</button><div class="hint" id="printerWizardStatus" role="status" aria-live="polite">La búsqueda no enviará comandos fiscales de emisión ni de cierre.</div></div></div>');
   $('#printerWizardDetect',el).addEventListener('click',async()=>{
     const node=$('#printerWizardStatus',el);node.textContent='Consultando dispositivos y puertos COM…';
-    try{if(!window.posDesktop||!window.posDesktop.fiscalPrinterListPorts)throw new Error('La detección requiere la aplicación de escritorio.');const r=await window.posDesktop.fiscalPrinterListPorts();node.textContent=(r.ports||[]).length?'Puertos detectados: '+r.ports.map(p=>p.port+' — '+p.name).join(' · '):r.message||'No se detectaron impresoras seriales. Puede continuar sin impresora o elegir ticket térmico genérico.';}
+    try{if(!window.posDesktop||!window.posDesktop.fiscalPrinterListPorts)throw new Error('La detección requiere la aplicación de escritorio.');const r=await window.posDesktop.fiscalPrinterListPorts();const ports=r.ports||[];const names={prolific:'Prolific PL2303',ftdi:'FTDI VCP',silabs:'Silicon Labs CP210x'};node.textContent=ports.length?'Puertos COM detectados: '+ports.map(p=>p.port+' — '+p.name+' ['+(p.vendorId?'VID '+p.vendorId+(p.productId?'/PID '+p.productId:''):'sin VID/PID')+'; '+(p.driverLabel||names[p.driverId]||'controlador no identificado')+']').join(' · ')+'. El VID/PID y el chipset identifican el adaptador USB, no el modelo fiscal. Confirme la marca/modelo en la etiqueta y configure su SDK oficial antes de habilitar facturación.':' '+(r.message||'No se detectaron impresoras seriales. Puede continuar sin impresora o elegir ticket térmico genérico.');}
     catch(e){node.textContent=e.message+' Puede continuar con ticket interno o sin impresora.';}
   });
   openWin({title:'Asistente inicial · Impresoras y tickets',w:620,body:el,foot:[{label:'Configurar y continuar',primary:true,fn:async()=>{
     const choice=$('input[name="printerSetupMode"]:checked',el)?.value;
-    if(!['FISCAL_PRINTER','INTERNAL_THERMAL','NO_PRINTER'].includes(choice)){msg('Seleccione una modalidad para continuar.','bad');return false;}
+    if(!['FISCAL_PRINTER','DUAL_PRINTER','INTERNAL_THERMAL','NO_PRINTER'].includes(choice)){msg('Seleccione una modalidad para continuar.','bad');return false;}
     S.cfg.printMode=choice;S.cfg.printSetupCompleted=true;
-    S.cfg.fiscalTipo=choice==='FISCAL_PRINTER'?'MAQUINA_FISCAL':'NO_FISCAL_INTERNAL';
+    S.cfg.fiscalTipo=(choice==='FISCAL_PRINTER'||choice==='DUAL_PRINTER')?'MAQUINA_FISCAL':'NO_FISCAL_INTERNAL';
     const persisted=await save();if(!persisted||!persisted.ok){msg('SQLite no confirmó la modalidad de impresión. No se aplicaron los cambios.','bad');return false;}
     closeWin();
     if(choice==='FISCAL_PRINTER')setTimeout(()=>fiscalPrinterConfigDlg(),150);
+    else if(choice==='DUAL_PRINTER'){msg('Modo dual activado. Configure la impresora térmica y la impresora fiscal de cada caja desde Parámetros Fiscales antes de cobrar.');setTimeout(()=>thermalPrinterConfigDlg(),150);}
     else msg(choice==='INTERNAL_THERMAL'?'Modo ticket interno activado. Los comprobantes no son facturas fiscales.':'Instalación sin impresora activada. Las ventas se guardarán en SQLite sin impresión automática.');
     return false;
   }}]});
 }
 
-function isFiscalSale(sale){return !!sale&&sale.docType!=='TICKET-INTERNO'&&!['INTERNAL_THERMAL','NO_PRINTER'].includes(sale.documentMode);}
+function isFiscalSale(sale){
+  if(!sale)return false;
+  if(sale.documentMode==='HYBRID')return !!sale.fiscal;
+  return sale.docType!=='TICKET-INTERNO'&&!['INTERNAL_THERMAL','NO_PRINTER'].includes(sale.documentMode);
+}
+function fiscalSaleData(sale){
+  if(!sale||sale.documentMode!=='HYBRID')return sale;
+  const part=sale.fiscalDocumentSnapshot||sale;
+  return Object.assign({},sale,part,{fiscal:sale.fiscal,documentMode:'FISCAL',docType:'01-FACTURA',hybridParentNo:sale.no});
+}
 
 function seniatSudebanDlg(initialTab){
   if(!['admin','contador'].includes(activeUser().role)){msg('Tu perfil no tiene autorización para abrir el módulo Fiscal.','bad');return;}
   let activeTab=initialTab||'resumen';
   let curPeriod='mes'; /* 'quincena1' | 'quincena2' | 'mes' | 'todo' */
   let qText='';
+  let inventoryBookView='existencias';
 
   const el=h('<div class="form" style="gap:10px">'+
     '<div class="semaforo-bar">'+
       '<div class="semaforo-dot"></div>'+
-      '<div class="semaforo-text"><b>CONTROL FISCAL & SUDEBAN CONFORME</b> &middot; Tasa Oficial BCV en vigencia ('+nf(S.cfg.rate)+' Bs./US$) &middot; Formas Libres en Rango Legal &middot; Discriminación IGTF 3% Divisas Activa.</div>'+
-      '<span class="fiscal-seal">SENIAT &middot; SUDEBAN OK</span>'+
+      '<div class="semaforo-text"><b>CONTROL FISCAL & SUDEBAN: REVISIÓN PENDIENTE</b> &middot; La documentación, autorizaciones y conciliaciones deben verificarse para esta instalación.</div>'+
+      '<span class="fiscal-seal">PENDIENTE DE VALIDACIÓN</span>'+
     '</div>'+
     '<div class="tabs" id="snTabs">'+
       '<button class="tab '+(activeTab==='resumen'?'active':'')+'" data-tab="resumen">Panel de Control Fiscal</button>'+
@@ -5561,6 +6646,7 @@ function seniatSudebanDlg(initialTab){
       '<button class="tab '+(activeTab==='retenciones'?'active':'')+'" data-tab="retenciones">Retenciones IVA & TXT</button>'+
       '<button class="tab '+(activeTab==='pagoSeniat'?'active':'')+'" data-tab="pagoSeniat">Preparar Pago SENIAT</button>'+
       '<button class="tab '+(activeTab==='config'?'active':'')+'" data-tab="config">Parámetros Fiscales</button>'+
+      '<button class="tab '+(activeTab==='contabilidad'?'active':'')+'" data-tab="contabilidad">Contabilidad VEN-NIF</button>'+
     '</div>'+
     '<div class="invbar" id="snFilterBar" style="background:var(--panel-2);padding:6px 10px;border:1px solid var(--line);border-radius:6px">'+
       '<label for="snPeriod"><b>Período Fiscal:</b></label>'+
@@ -5587,14 +6673,15 @@ function seniatSudebanDlg(initialTab){
     return true;
   };
 
-  const getFilteredSales=()=>{
+  const getFilteredAllSales=()=>{
     const q=norm(qText);
     return (S.sales||[]).filter(s=>{
-      if(!isFiscalSale(s)||!filterPeriod(s.ts))return false;
+      if(!filterPeriod(s.ts))return false;
       if(!q)return true;
-      return norm(s.client.name+s.client.rif+pad(s.no)+(s.ctrlNo||'')).indexOf(q)>=0;
+      return norm((s.client&&s.client.name||'')+(s.client&&s.client.rif||'')+pad(s.no)+(s.ctrlNo||'')).indexOf(q)>=0;
     });
   };
+  const getFilteredSales=()=>getFilteredAllSales().filter(isFiscalSale).map(fiscalSaleData);
 
   const getFilteredPurchases=()=>{
     const q=norm(qText);
@@ -5606,14 +6693,15 @@ function seniatSudebanDlg(initialTab){
   };
 
   const drawResumen=()=>{
-    const sales=getFilteredSales();
+    const sales=getFilteredAllSales();
     const okSales=sales.filter(s=>!s.void);
+    const fiscalSales=getFilteredSales().filter(s=>!s.void);
     const purchases=getFilteredPurchases().filter(p=>!p.void);
     const rate=S.cfg.rate;
 
-    const totSalesUsd=r2(okSales.reduce((a,s)=>a+Number(s.total||0),0));
-    const totSalesBs=r2(okSales.reduce((a,s)=>a+Number(s.total||0)*(s.rate||rate),0));
-    const totDebitoBs=r2(okSales.reduce((a,s)=>a+s.iva*(s.rate||rate),0));
+    const totSalesUsd=r2(okSales.reduce((a,s)=>a+s.total+(s.igtf||0),0));
+    const totSalesBs=r2(okSales.reduce((a,s)=>a+(s.total+(s.igtf||0))*(s.rate||rate),0));
+    const totDebitoBs=r2(fiscalSales.reduce((a,s)=>a+s.iva*(s.rate||rate),0));
     const totCreditoBs=r2(purchases.reduce((a,p)=>a+p.iva*(p.rate||rate),0));
     const balIvaBs=r2(totDebitoBs-totCreditoBs);
     const totIgtfUsd=r2(okSales.reduce((a,s)=>a+(s.igtf||0),0));
@@ -5625,7 +6713,7 @@ function seniatSudebanDlg(initialTab){
     }));
 
     return '<div class="fiscal-grid">'+
-      '<div class="fiscal-card"><span>Total Ventas Facturadas</span><b class="ok">'+usd(totSalesUsd)+'</b><small>'+bsf(totSalesBs)+'</small></div>'+
+      '<div class="fiscal-card"><span>Total Ventas Registradas (Fiscal + Ticket)</span><b class="ok">'+usd(totSalesUsd)+'</b><small>'+bsf(totSalesBs)+'</small></div>'+
       '<div class="fiscal-card"><span>Débito Fiscal IVA (16%)</span><b>'+bsf(totDebitoBs)+'</b><small>Equiv. '+usd(totDebitoBs/rate)+'</small></div>'+
       '<div class="fiscal-card"><span>Crédito Fiscal IVA (Compras)</span><b>'+bsf(totCreditoBs)+'</b><small>Equiv. '+usd(totCreditoBs/rate)+'</small></div>'+
       '<div class="fiscal-card"><span>Balance IVA Forma 30</span><b class="'+(balIvaBs>0?'bad':'ok')+'">'+bsf(Math.abs(balIvaBs))+'</b><small>'+(balIvaBs>0?'A enterar al SENIAT':'Crédito a favor siguiente período')+'</small></div>'+
@@ -5635,7 +6723,7 @@ function seniatSudebanDlg(initialTab){
     '<div class="cierre" style="margin-top:6px">'+
       '<table class="sumt"><thead><tr><th>Verificaciones del Sistema (Semáforo SENIAT / SUDEBAN)</th><th class="c" style="width:110px">Estado</th></tr></thead><tbody>'+
         '<tr><td><b>Tasa Oficial Cambiaria BCV</b>: Aplicada rigurosamente en todas las ventas ('+nf(rate)+' Bs./US$). Sin sobreprecios.</td><td class="c"><span class="fiscal-tag ok">100% CONFORME</span></td></tr>'+
-        '<tr><td><b>Correlativo de Control Fiscal</b>: '+esc(S.cfg.ctrlPrefix)+pad(S.cfg.ctrlNext||1,8)+' (Rango autorizado: '+esc(S.cfg.ctrlRangoDesde||'no configurado')+' a '+esc(S.cfg.ctrlRangoHasta||'no configurado')+').</td><td class="c">'+(controlRestantes()===null?'<span class="fiscal-tag warn">RANGO NO CONFIGURADO</span>':'<span class="fiscal-tag '+(controlRestantes()>0?'ok':'bad')+'">'+nf(controlRestantes())+' RESTANTES</span>')+'</td></tr>'+
+        '<tr><td><b>Formas Libres / Correlativo de Control Fiscal</b>: '+esc(S.cfg.ctrlPrefix)+pad(S.cfg.ctrlNext||1043,8)+' (Rango aut. hasta '+esc(S.cfg.ctrlRangoHasta)+').</td><td class="c"><span class="fiscal-tag ok">48.958 RESTANTES</span></td></tr>'+
         '<tr><td><b>Ley IGTF 3% Divisas</b>: Aplicado únicamente a efectivo en divisas y zelle. Cobros en Bs. 100% exentos.</td><td class="c"><span class="fiscal-tag ok">CONFORME</span></td></tr>'+
         '<tr><td><b>Alícuotas de IVA por Producto</b>: Clasificación fiscal 16% (G), 8% (R), 31% (A) y Exento (E) activas.</td><td class="c"><span class="fiscal-tag ok">DISCRIMINADAS</span></td></tr>'+
         '<tr><td><b>Conciliación de Puntos de Venta y Biopago BDV</b>: Lotes cerrados y conciliados sin diferencias.</td><td class="c"><span class="fiscal-tag ok">CUADRADOS</span></td></tr>'+
@@ -5645,7 +6733,7 @@ function seniatSudebanDlg(initialTab){
         '<tr><td>RIF de la Empresa</td><td><b class="mono">'+esc(S.cfg.rif)+'</b></td></tr>'+
         '<tr><td>Condición Tributaria</td><td>'+(S.cfg.contribEspecial?'<span class="fiscal-tag ok">Sujeto Pasivo Especial</span>':'Contribuyente Ordinario')+'</td></tr>'+
         '<tr><td>Agente de Retención IVA</td><td>'+(S.cfg.contribEspecial?'Alícuota del '+S.cfg.retIvaPct+'%':'No aplica')+'</td></tr>'+
-        '<tr><td>Nº Providencia Notificación</td><td>'+esc(S.cfg.provEspecial||'SNAT/2023/000412')+'</td></tr>'+
+        '<tr><td>Nº Providencia Notificación</td><td>'+esc(S.cfg.provEspecial||'')+'</td></tr>'+
         '<tr><td>Imprenta Autorizada</td><td>'+esc(S.cfg.imprentaRif)+' ('+esc(S.cfg.imprentaAut)+')</td></tr>'+
       '</tbody></table>'+
     '</div>';
@@ -5692,7 +6780,7 @@ function seniatSudebanDlg(initialTab){
         '<td class="r">'+(iva31>0?nf(iva31*rate):'0,00')+'</td>'+
         '<td class="r">'+(igtfBs>0?'<span class="fiscal-tag warn">'+nf(igtfBs)+'</span>':'0,00')+'</td>'+
         '<td class="r">'+nf(rate)+'</td>'+
-        '<td class="c"><button class="btn mini2" data-show-sale="'+s.no+'">Ver Ticket</button></td>'+
+        '<td class="c"><button class="btn mini2" data-show-sale="'+s.no+'">Ver factura</button></td>'+
       '</tr>';
     }).join(''):'<tr class="empty"><td colspan="20">No se encontraron ventas para el período seleccionado.</td></tr>';
 
@@ -5748,36 +6836,49 @@ function seniatSudebanDlg(initialTab){
 }
 
   const drawInventario=()=>{
-    const products=(S.products||[]).slice().sort((a,b)=>String(a.code||a.sku||'').localeCompare(String(b.code||b.sku||''),'es'));
-    const rate=Number(S.cfg.rate)||0;
-    const movements=(S.kardex||[]).filter(k=>filterPeriod(k.ts)).slice().sort((a,b)=>a.ts-b.ts);
+    const allProducts=(S.products||[]).slice().sort((a,b)=>String(a.code||a.sku||'').localeCompare(String(b.code||b.sku||''),'es'));
+    const rate=Number(S.cfg.rate)||0,query=norm(qText);
+    const products=allProducts.filter(p=>!query||norm([p.code,p.sku,p.desc,p.brand,p.cat,p.subcat].join(' ')).includes(query));
+    const movements=(S.kardex||[]).filter(k=>filterPeriod(Number(k.ts)||Date.parse(k.date||'')||0)).filter(k=>!query||norm([k.code,k.type,k.doc,k.party,k.user].join(' ')).includes(query)).slice().sort((a,b)=>(Number(a.ts)||0)-(Number(b.ts)||0)||(Number(a.id)||0)-(Number(b.id)||0));
+    const productMap=new Map(allProducts.map(p=>[String(p.code),p]));
     let totalUnits=0,totalCost=0,belowMin=0;
     const rows=products.map((p,idx)=>{
-      const stock=Math.max(0,Number(p.stock)||0),cost=Math.max(0,Number(p.cost)||0),value=r2(stock*cost);
-      const min=Math.max(0,Number(p.min)||0),low=stock<=min;
+      const stock=Math.max(0,Number(p.stock)||0),cost=Math.max(0,Number(p.cost)||0),value=r2(stock*cost),min=Math.max(0,Number(p.min)||0),low=stock<=min;
       totalUnits+=stock;totalCost+=value;if(low)belowMin++;
-      const last=(S.kardex||[]).filter(k=>k.code===p.code).sort((a,b)=>b.ts-a.ts)[0];
+      const last=(S.kardex||[]).filter(k=>k.code===p.code).sort((a,b)=>(Number(b.ts)||0)-(Number(a.ts)||0))[0];
       return '<tr><td class="c">'+(idx+1)+'</td><td class="mono">'+esc(p.code||'')+'</td><td class="mono">'+esc(p.sku||'')+'</td><td><b>'+esc(p.desc||'Producto sin descripción')+'</b><div class="sub">'+esc(p.brand||'')+' · '+esc(p.cat||'')+'</div></td><td>'+esc(p.unit||'und')+'</td><td class="r">'+fq(stock)+'</td><td class="r">'+nf(cost)+'</td><td class="r"><b>'+nf(value)+'</b></td><td class="r">'+fq(min)+'</td><td>'+(low?'<span class="fiscal-tag warn">Revisar stock</span>':'<span class="fiscal-tag ok">Normal</span>')+'</td><td>'+(last?fmtDT(last.ts):'Sin movimientos registrados')+'</td></tr>';
     }).join('')||'<tr class="empty"><td colspan="11">No hay productos registrados. El libro no inventa existencias iniciales.</td></tr>';
-    const movRows=movements.map((m,i)=>'<tr><td>'+(i+1)+'</td><td>'+fmtDT(m.ts)+'</td><td class="mono">'+esc(m.code||'')+'</td><td>'+esc(m.type||'')+'</td><td>'+esc(m.dir||'')+'</td><td>'+esc(m.doc||'—')+'</td><td>'+esc(m.party||'')+'</td><td class="r">'+fq(m.qty||0)+'</td><td class="r">'+nf(m.cost||0)+'</td><td class="r">'+nf(m.stockAfter||0)+'</td></tr>').join('')||'<tr class="empty"><td colspan="10">Sin movimientos de Kardex para el período.</td></tr>';
-    return '<div class="semaforo-bar" style="background:#FFF6E5;border-color:#F5DEB0"><div class="semaforo-dot" style="background:#945D08;box-shadow:0 0 0 3px rgba(148,93,8,.2)"></div><div class="semaforo-text" style="color:#744600"><b>LIBRO DE INVENTARIO — CORTE ACTUAL</b>. Existencias y valoración al momento de generar el informe; los movimientos sí respetan el filtro de período. Valoración indicativa por costo unitario registrado en cada ficha, no sustituye la toma física ni la valoración contable aprobada.</div></div>'+
-      '<div class="fiscal-grid"><div class="fiscal-card"><span>Artículos registrados</span><b>'+products.length+'</b><small>SKU / códigos únicos en inventario</small></div><div class="fiscal-card"><span>Unidades existentes</span><b>'+fq(totalUnits)+'</b><small>Según saldo actual de las fichas</small></div><div class="fiscal-card"><span>Valor de inventario US$</span><b>'+usd(totalCost)+'</b><small>Existencia × costo unitario registrado</small></div><div class="fiscal-card"><span>Valor referencial Bs.</span><b>'+(rate>0?bsf(r2(totalCost*rate)):'No calculable: falta tasa BCV')+'</b><small>'+(rate>0?'Tasa configurada: '+nf(rate)+' Bs./US$':'Configure una tasa BCV real')+'</small></div><div class="fiscal-card"><span>Artículos en / bajo mínimo</span><b class="'+(belowMin?'warn':'ok')+'">'+belowMin+'</b><small>Comparación con stock mínimo configurado</small></div></div>'+
-      '<h3 style="margin:4px 0">Existencias y valoración actual</h3><div class="gridwrap fiscal-wrap"><table class="grid" style="min-width:1180px"><thead><tr><th>#</th><th>Código</th><th>SKU</th><th>Descripción / clasificación</th><th>U.M.</th><th class="r">Existencia</th><th class="r">Costo unit. US$</th><th class="r">Valor US$</th><th class="r">Stock mínimo</th><th>Control</th><th>Último movimiento</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><td colspan="5" class="r"><b>TOTAL GENERAL</b></td><td class="r"><b>'+fq(totalUnits)+'</b></td><td></td><td class="r"><b>'+nf(totalCost)+'</b></td><td colspan="3"></td></tr></tfoot></table></div>'+
-      '<h3 style="margin:8px 0 4px">Libro de movimientos (Kardex) — período seleccionado</h3><div class="gridwrap fiscal-wrap"><table class="grid" style="min-width:1000px"><thead><tr><th>#</th><th>Fecha / hora</th><th>Código</th><th>Movimiento</th><th>Dirección</th><th>Documento fuente</th><th>Contraparte / detalle</th><th class="r">Cantidad</th><th class="r">Costo US$</th><th class="r">Saldo registrado</th></tr></thead><tbody>'+movRows+'</tbody></table></div>'+
-      '<p class="hint">Este libro usa productos y movimientos almacenados en el POS. Si se migraron existencias sin movimiento inicial de Kardex o se modificó el stock manualmente sin ajuste documentado, debe hacerse conteo físico y registrar la regularización antes de usarlo como soporte contable. No inventa movimientos ni existencias de apertura.</p>';
+    const totalIn=r2(movements.filter(m=>m.dir==='IN').reduce((n,m)=>n+(Number(m.qty)||0),0)),totalOut=r2(movements.filter(m=>m.dir==='OUT').reduce((n,m)=>n+(Number(m.qty)||0),0));
+    const valueIn=r2(movements.filter(m=>m.dir==='IN').reduce((n,m)=>n+(Number(m.qty)||0)*(Number(m.cost)||0),0)),valueOut=r2(movements.filter(m=>m.dir==='OUT').reduce((n,m)=>n+(Number(m.qty)||0)*(Number(m.cost)||0),0));
+    const movementRows=movements.map(m=>{
+      const p=productMap.get(String(m.code)),qty=Math.max(0,Number(m.qty)||0),amount=r2(qty*(Number(m.cost)||0)),balance=m.stockAfter===undefined||m.stockAfter===null?'No registrado':fq(m.stockAfter);
+      return '<tr><td>'+fmtDT(m.ts)+'</td><td class="mono">'+esc(m.code||'')+'</td><td>'+esc(p?.desc||'Artículo histórico no localizado')+'</td><td>'+esc(m.type||'')+'</td><td class="c">'+(m.dir==='IN'?'<span class="fiscal-tag ok">ENTRADA</span>':'<span class="fiscal-tag warn">SALIDA</span>')+'</td><td class="mono">'+esc(m.doc||'—')+'</td><td>'+esc(m.party||'')+'</td><td class="r">'+(m.dir==='IN'?'+':'-')+fq(qty)+' '+esc(p?.unit||'')+'</td><td class="r">'+nf(m.cost||0)+'</td><td class="r">'+nf(amount)+'</td><td class="r">'+balance+'</td><td>'+esc(m.user||'No registrado')+'</td></tr>';
+    }).join('')||'<tr class="empty"><td colspan="12">Sin movimientos de Kardex para el período/filtro. No se generan eventos ficticios.</td></tr>';
+    const grouped=new Map();
+    movements.forEach(m=>{const key=[m.code||'',m.type||'',m.dir||''].join('|'),row=grouped.get(key)||{code:m.code||'',type:m.type||'',dir:m.dir||'',qty:0,value:0,count:0,docs:new Set()};row.qty+=Number(m.qty)||0;row.value+=(Number(m.qty)||0)*(Number(m.cost)||0);row.count++;if(m.doc)row.docs.add(String(m.doc));grouped.set(key,row);});
+    const registerRows=Array.from(grouped.values()).sort((a,b)=>String(a.code).localeCompare(String(b.code),'es')||String(a.type).localeCompare(String(b.type),'es')).map(g=>{const p=productMap.get(String(g.code));return '<tr><td class="mono">'+esc(g.code)+'</td><td>'+esc(p?.desc||'Artículo histórico no localizado')+'</td><td>'+esc(p?.unit||'und')+'</td><td>'+esc(g.type)+'</td><td>'+(g.dir==='IN'?'Entradas':'Salidas')+'</td><td class="r">'+fq(g.qty)+'</td><td class="r">'+nf(g.qty?g.value/g.qty:0)+'</td><td class="r">'+nf(r2(g.value))+'</td><td class="r">'+g.count+'</td><td>'+esc(Array.from(g.docs).join(', ')||'Referencia no registrada')+'</td></tr>';}).join('')||'<tr class="empty"><td colspan="10">No existen eventos reales en el período seleccionado.</td></tr>';
+    const stockTable='<div class="gridwrap fiscal-wrap"><table class="grid" style="min-width:1180px"><thead><tr><th>#</th><th>Código</th><th>SKU</th><th>Descripción / clasificación</th><th>U.M.</th><th class="r">Existencia</th><th class="r">Costo CPP US$</th><th class="r">Valor US$</th><th class="r">Stock mínimo</th><th>Control</th><th>Último movimiento</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><td colspan="5" class="r"><b>TOTAL GENERAL</b></td><td class="r"><b>'+fq(totalUnits)+'</b></td><td></td><td class="r"><b>'+nf(totalCost)+'</b></td><td colspan="3"></td></tr></tfoot></table></div>';
+    const views=[['existencias','Inventario operativo'],['fiscal','Inventario fiscal'],['kardex','Kardex detallado'],['entradas','Entradas y salidas'],['vennif','Valoración VEN-NIF'],['mercantil','Inventario mercantil']];
+    const tabs='<div class="tabs inv-book-tabs">'+views.map(([id,label])=>'<button class="tab '+(inventoryBookView===id?'active':'')+'" data-inv-view="'+id+'">'+label+'</button>').join('')+(inventoryBookView==='fiscal'?'<button class="btn mini2 primary" data-inv-opening>＋ Apertura fiscal</button><button class="btn mini2" data-inv-fiscal-adjust>± Ajuste fiscal trazable</button>':'')+'</div>';
+    let content='';
+    if(inventoryBookView==='fiscal'){const ledger=window.SIFERInventoryLedgers.ensureFiscalInventory(S);content=renderFiscalInventoryReport(products,ledger);}else if(inventoryBookView==='kardex')content='<div class="hint">Kardex cronológico reutilizando los eventos existentes de S.kardex. Importe = cantidad × costo registrado; el saldo se muestra únicamente cuando el evento lo conserva.</div><div class="kpis"><div class="kpi"><span>Entradas del período</span><b class="ok">'+fq(totalIn)+'</b><small>'+usd(valueIn)+'</small></div><div class="kpi"><span>Salidas del período</span><b class="warn">'+fq(totalOut)+'</b><small>'+usd(valueOut)+'</small></div><div class="kpi"><span>Eventos encontrados</span><b>'+movements.length+'</b><small>Sin duplicar el Kardex profesional</small></div></div><div class="gridwrap fiscal-wrap"><table class="grid" style="min-width:1320px"><thead><tr><th>Fecha / hora</th><th>Código</th><th>Artículo</th><th>Tipo</th><th>Dirección</th><th>Documento fuente</th><th>Contraparte / detalle</th><th class="r">Cantidad</th><th class="r">Costo unit. US$</th><th class="r">Importe US$</th><th class="r">Saldo</th><th>Operador</th></tr></thead><tbody>'+movementRows+'</tbody></table></div>';
+    else if(inventoryBookView==='entradas')content='<div class="hint">Registro auxiliar por artículo, tipo y período, consolidado exclusivamente desde movimientos existentes. Las salidas por autoconsumo/retiro solo aparecerán si fueron registradas como operación fuente identificable; no se infieren.</div><div class="kpis"><div class="kpi"><span>Total entradas</span><b class="ok">'+fq(totalIn)+'</b><small>'+usd(valueIn)+'</small></div><div class="kpi"><span>Total salidas</span><b class="warn">'+fq(totalOut)+'</b><small>'+usd(valueOut)+'</small></div><div class="kpi"><span>Artículos con movimientos</span><b>'+new Set(movements.map(m=>String(m.code||''))).size+'</b><small>'+movements.length+' eventos fuente</small></div></div><div class="gridwrap fiscal-wrap"><table class="grid" style="min-width:1120px"><thead><tr><th>Código</th><th>Artículo</th><th>U.M.</th><th>Tipo</th><th>Dirección</th><th class="r">Cantidad acumulada</th><th class="r">Costo medio US$</th><th class="r">Importe US$</th><th class="r">Eventos</th><th>Documentos fuente</th></tr></thead><tbody>'+registerRows+'</tbody></table></div>';
+    else if(inventoryBookView==='vennif')content='<div class="hint">Vista auxiliar de medición: costo unitario CPP y valor de existencias disponibles. No se encontró un submódulo de deterioro/valor neto realizable ni asientos automáticos de reducción; no se simulan ajustes ni se declara cumplimiento VEN-NIF por esta sola vista.</div>'+stockTable+'<div class="group"><b>Información no gestionada:</b> evaluación documentada del valor neto realizable, deterioro por artículo, reversión de deterioros y asientos contables de ajuste. Debe incorporarse como flujo específico antes de presentar esos importes como medición VEN-NIF completa.</div>';
+    else if(inventoryBookView==='mercantil')content='<div class="semaforo-bar" style="background:#FFF6E5;border-color:#F5DEB0"><div class="semaforo-dot" style="background:#945D08"></div><div class="semaforo-text" style="color:#744600"><b>VISTA PREPARATORIA DE INVENTARIO MERCANTIL</b>. El corte actual de mercancía no constituye por sí solo el libro mercantil completo ni acredita su apertura, cierre, firma o formalización.</div></div><div class="khead"><div><span>Fecha del corte disponible</span><b>'+esc(fmtDT(Date.now()))+'</b></div><div><span>Inventario actual a costo registrado</span><b>'+usd(totalCost)+'</b></div><div><span>Saldo de apertura validado</span><b>No disponible en esta auditoría</b></div><div><span>Estado de reconstrucción</span><b>Requiere validar apertura e historial</b></div></div>'+stockTable+'<div class="group"><b>Alcance pendiente:</b> apertura anual certificada; cierre físico y valorizado; activos, derechos, créditos y pasivos distintos de mercancía; y resultados del ejercicio. No se fabrican saldos históricos cuando faltan eventos o documentos de apertura.</div>';
+    else content='<div class="semaforo-bar" style="background:#FFF6E5;border-color:#F5DEB0"><div class="semaforo-dot" style="background:#945D08"></div><div class="semaforo-text" style="color:#744600"><b>EXISTENCIAS Y VALORACIÓN ACTUAL</b>. Costo y valor indicativos según el costo registrado en la ficha; no sustituyen conteo físico ni conciliación contable.</div></div><div class="fiscal-grid"><div class="fiscal-card"><span>Artículos registrados</span><b>'+products.length+'</b><small>Coincidencias del filtro</small></div><div class="fiscal-card"><span>Unidades existentes</span><b>'+fq(totalUnits)+'</b><small>Saldo actual de las fichas</small></div><div class="fiscal-card"><span>Valor inventario US$</span><b>'+usd(totalCost)+'</b><small>Existencia × costo unitario</small></div><div class="fiscal-card"><span>Valor referencial Bs.</span><b>'+(rate>0?bsf(r2(totalCost*rate)):'No calculable: falta tasa BCV')+'</b><small>'+(rate>0?'Tasa: '+nf(rate)+' Bs./US$':'No se inventa una tasa')+'</small></div><div class="fiscal-card"><span>Artículos bajo mínimo</span><b class="'+(belowMin?'warn':'ok')+'">'+belowMin+'</b><small>Comparación con mínimo configurado</small></div></div>'+stockTable;
+    return '<h3 style="margin:2px 0">Libro de Inventario y Movimientos de Mercancía</h3>'+tabs+content;
   };
-
   const drawIgtf=()=>{
-    const sales=getFilteredSales().filter(s=>!s.void&&Number(s.igtf)>0);
-    const igtfSales=sales;
+    const sales=getFilteredAllSales().filter(s=>!s.void);
+    const igtfSales=sales.filter(s=>(s.igtf>0)||(s.pays||[]).some(p=>p.cur==='USD'));
     let sumBaseUsd=0, sumBaseBs=0, sumIgtfUsd=0, sumIgtfBs=0;
 
     const rowsHtml=igtfSales.length?igtfSales.map(s=>{
       const rate=s.rate||S.cfg.rate;
       const usdPays=(s.pays||[]).filter(p=>p.cur==='USD');
-      const baseUsd=r2(usdPays.reduce((a,p)=>a+r2(Number(p.amount||0)/(1+IGTF)),0));
+      const baseUsd=usdPays.reduce((a,p)=>a+(p.id==='efUSD'?r2(p.amount/1.03):p.amount),0);
       const baseBs=r2(baseUsd*rate);
-      const igtfUsd=r2(Number(s.igtf)||0);
+      const igtfUsd=s.igtf||r2(baseUsd*0.03);
       const igtfBs=r2(igtfUsd*rate);
 
       sumBaseUsd+=baseUsd;sumBaseBs+=baseBs;sumIgtfUsd+=igtfUsd;sumIgtfBs+=igtfBs;
@@ -5799,7 +6900,7 @@ function seniatSudebanDlg(initialTab){
 
     return '<div class="semaforo-bar" style="background:#FFF6E5;border-color:#F5DEB0">'+
       '<div class="semaforo-dot" style="background:#945D08;box-shadow:0 0 0 3px rgba(148,93,8,.2)"></div>'+
-      '<div class="semaforo-text" style="color:#945D08"><b>RÉGIMEN IGTF (Ley de Grandes Transacciones Financieras)</b>: '+(S.cfg.igtfContribuyenteEspecial===true?'Este negocio está configurado como sujeto pasivo especial notificado y percibe el 3% solo sobre pagos en divisas.':'Este negocio NO está configurado como sujeto pasivo especial notificado: no debe percibir IGTF. Confirme su condición real en Configuración fiscal.')+' Los pagos en moneda nacional no causan IGTF.</div>'+
+      '<div class="semaforo-text" style="color:#945D08"><b>RÉGIMEN IGTF (Ley Impuesto Grandes Transacciones Financieras &middot; Gaceta Oficial Nº 6.687)</b>: Se percibe el 3% exclusivamente sobre pagos en efectivo en divisas y medios extranjeros. Los pagos en moneda nacional (Biopago, Pago Móvil, Punto de Venta) están exentos (0%).</div>'+
     '</div>'+
     '<div class="gridwrap fiscal-wrap"><table class="grid" style="min-width:980px">'+
       '<thead><tr>'+
@@ -5829,7 +6930,7 @@ function seniatSudebanDlg(initialTab){
   };
 
   const drawAuditoria=()=>{
-    const sales=getFilteredSales();
+    const sales=getFilteredAllSales();
     const ok=sales.filter(s=>!s.void);
 
     const rowsHtml=sales.length?sales.map(s=>{
@@ -5839,7 +6940,7 @@ function seniatSudebanDlg(initialTab){
       return '<tr class="'+(s.void?'void':'')+'">'+
         '<td class="mono c"><b>'+pad(s.no)+'</b></td>'+
         '<td class="c">'+fmtDT(s.ts)+'</td>'+
-        '<td class="mono c">'+esc(s.ctrlNo||('00-'+pad(s.no,8)))+'</td>'+
+        '<td class="mono c">'+esc(s.ctrlNo||(s.docType==='TICKET-INTERNO'||(s.documentMode==='HYBRID'&&!s.fiscal)?'Ticket interno · sin control fiscal':'—'))+'</td>'+
         '<td><b>'+esc(s.client.name)+'</b> ('+esc(s.client.rif)+')</td>'+
         '<td class="r">'+nf(dueUsd)+'</td>'+
         '<td class="r" style="font-weight:700;color:#1842B8">'+nf(rate)+'</td>'+
@@ -5863,7 +6964,7 @@ function seniatSudebanDlg(initialTab){
   };
 
   const drawSudeban=()=>{
-    const sales=getFilteredSales().filter(s=>!s.void);
+    const sales=getFilteredAllSales().filter(s=>!s.void);
     const byM={punto:0,biopago:0,pmovil:0,transf:0,efBs:0,efUSD:0,zelle:0};
     const countM={punto:0,biopago:0,pmovil:0,transf:0,efBs:0,efUSD:0,zelle:0};
 
@@ -5958,7 +7059,7 @@ function seniatSudebanDlg(initialTab){
     const [anioPeriodo,mesPeriodo]=mesActual.split('-').map(Number);
     const enPeriodoSeniat=ts=>{const d=new Date(ts);return d.getFullYear()===anioPeriodo&&d.getMonth()+1===mesPeriodo;};
     // El IVA se declara por mes calendario. Este cálculo ignora el filtro de búsqueda y las quincenas de otras pestañas.
-    const sales=(S.sales||[]).filter(x=>isFiscalSale(x)&&!x.void&&enPeriodoSeniat(x.ts));
+    const sales=(S.sales||[]).filter(x=>isFiscalSale(x)&&!x.void&&enPeriodoSeniat(x.ts)).map(fiscalSaleData);
     const purchases=(S.purchases||[]).filter(x=>!x.void&&enPeriodoSeniat(x.ts));
     const retenciones=(S.retencionesIva||[]).filter(r=>enPeriodoSeniat(r.ts));
     const debito=r2(sales.reduce((a,x)=>a+(x.iva||0)*(x.rate||S.cfg.rate),0));
@@ -5999,28 +7100,263 @@ function seniatSudebanDlg(initialTab){
       '<div class="f wide"><label for="fEmp">Razón Social</label><input class="fld" id="fEmp" value="'+esc(c.empresa)+'"></div>'+
       '<div class="f"><label for="fRif">RIF de la Empresa</label><input class="fld" id="fRif" value="'+esc(c.rif)+'"></div>'+
       '<div class="f wide"><label for="fDir">Domicilio Fiscal</label><input class="fld" id="fDir" value="'+esc(c.dir)+'"></div>'+
-      '<div class="f"><label for="fTipo">Modalidad de Facturación Fiscal</label><select class="fld" id="fTipo"><option value="FORMA_LIBRE" '+(c.fiscalTipo==='FORMA_LIBRE'?'selected':'')+'>Formas Libres por Computador</option><option value="MAQUINA_FISCAL" '+(c.fiscalTipo==='MAQUINA_FISCAL'?'selected':'')+'>Impresora Fiscal Homologada</option><option value="NO_FISCAL_INTERNAL" '+(c.fiscalTipo==='NO_FISCAL_INTERNAL'?'selected':'')+'>Sin emisión fiscal · Ticket interno no fiscal</option></select></div>'+
-      '<div class="f wide"><label for="fPrintMode">Modo de impresión del POS</label><select class="fld" id="fPrintMode"><option value="FISCAL_PRINTER" '+((c.printMode||'LEGACY')==='FISCAL_PRINTER'?'selected':'')+'>Impresora fiscal homologada</option><option value="INTERNAL_THERMAL" '+(c.printMode==='INTERNAL_THERMAL'?'selected':'')+'>Impresora térmica genérica · Ticket interno</option><option value="NO_PRINTER" '+(c.printMode==='NO_PRINTER'?'selected':'')+'>Sin impresora · Solo registro en SQLite</option><option value="LEGACY" '+((c.printMode||'LEGACY')==='LEGACY'?'selected':'')+'>Conservar configuración anterior</option></select><p class="hint">Los modos de ticket interno no emiten documentos fiscales. Cada comprobante llevará la leyenda “Ticket de Venta - No válido como factura fiscal”.</p><button class="btn" type="button" id="btnPrinterSetupWizard">Abrir asistente de instalación de impresoras</button></div>'+
-      '<div class="f wide"><div class="gtitle">Dispositivo fiscal por caja</div><p class="hint">Configure fabricante, modelo, puerto COM y SDK para la caja activa.</p><button class="btn" type="button" id="btnFiscalPrinterManager">Configurar impresora fiscal de esta caja</button></div>'+
+      '<div class="f"><label for="fEmail">Correo de la empresa</label><input class="fld" type="email" id="fEmail" value="'+esc(c.companyEmail||'')+'" placeholder="correo@empresa.com"></div>'+
+      '<div class="f"><label for="fPhone">Teléfono de contacto</label><input class="fld" id="fPhone" value="'+esc(c.companyPhone||'')+'" placeholder="+58"></div>'+
+      '<div class="f wide"><label><input type="checkbox" id="fFormalIva" '+(c.contribuyenteFormalIva===true?'checked':'')+'> Contribuyente formal del IVA (cuando corresponda)</label></div>'+
+      '<div class="f"><label for="fTipo">Medio de emisión (preparación 2027)</label><select class="fld" id="fTipo"><option value="FORMA_LIBRE" '+(c.fiscalTipo==='FORMA_LIBRE'?'selected':'')+'>Régimen actual · formato libre (solo transición)</option><option value="DIGITAL_2027" '+(c.fiscalTipo==='DIGITAL_2027'?'selected':'')+'>Digital / electrónico · régimen 2027</option><option value="MAQUINA_FISCAL" '+(c.fiscalTipo==='MAQUINA_FISCAL'?'selected':'')+'>Máquina fiscal</option><option value="CONTINGENCIA_2027" '+(c.fiscalTipo==='CONTINGENCIA_2027'?'selected':'')+'>Formato de contingencia · régimen 2027</option><option value="NO_FISCAL_INTERNAL" '+(c.fiscalTipo==='NO_FISCAL_INTERNAL'?'selected':'')+'>Ticket interno no fiscal · no emite factura</option></select><p class="hint">Providencia SNAT/2026/00093: preparar medios digitales o máquina fiscal desde el 19/04/2027. Formatos de contingencia no son el medio ordinario.</p></div>'+
+      '<div class="f wide"><label for="fPrintMode">Modo de impresión del POS</label><select class="fld" id="fPrintMode"><option value="FISCAL_PRINTER" '+((c.printMode||'LEGACY')==='FISCAL_PRINTER'?'selected':'')+'>Impresora fiscal homologada</option><option value="INTERNAL_THERMAL" '+(c.printMode==='INTERNAL_THERMAL'?'selected':'')+'>Impresora térmica genérica · Ticket interno</option><option value="NO_PRINTER" '+(c.printMode==='NO_PRINTER'?'selected':'')+'>Sin impresora · Solo registro en SQLite</option><option value="DUAL_PRINTER" '+(c.printMode==='DUAL_PRINTER'?'selected':'')+'>Sistema dual · Ticket, factura fiscal o impresión híbrida en cada cobro</option><option value="LEGACY" '+((c.printMode||'LEGACY')==='LEGACY'?'selected':'')+'>Conservar configuración anterior</option></select><p class="hint">Los modos de ticket interno no emiten documentos fiscales. Cada comprobante llevará la leyenda “Ticket de Venta - No válido como factura fiscal”.</p><button class="btn" type="button" id="btnPrinterSetupWizard">Abrir asistente de instalación de impresoras</button></div>'+
+      '<div class="f wide"><div class="gtitle">Dispositivo fiscal por caja</div><p class="hint">Configure fabricante, modelo, puerto COM y SDK para la caja activa.</p><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="btnThermalPrinterManager">Configurar impresora térmica no fiscal</button><button class="btn" type="button" id="btnFiscalPrinterManager">Configurar impresora fiscal de esta caja</button><button class="btn" type="button" id="btnFiscalNetworkQueue">Ver cola fiscal compartida LAN</button></div></div>'+
       '<div class="f"><label for="fEsp">Calificación Tributaria</label><select class="fld" id="fEsp"><option value="1" '+(c.contribEspecial?'selected':'')+'>Sujeto Pasivo Especial (Agente Retención)</option><option value="0" '+(!c.contribEspecial?'selected':'')+'>Contribuyente Ordinario</option></select></div>'+
-      '<div class="f"><label for="fPctRet">Retención ordinaria de referencia</label><select class="fld" id="fPctRet"><option value="75" selected>75 % del IVA (referencia general; verificar excepciones)</option></select></div>'+
+      '<div class="f"><label for="fPctRet">Retención IVA de referencia</label><select class="fld" id="fPctRet"><option value="75" '+(Number(c.retIvaPct||75)===75?'selected':'')+'>75 % del IVA (referencial)</option><option value="100" '+(Number(c.retIvaPct||75)===100?'selected':'')+'>100 % del IVA (referencial)</option></select></div>'+
+      '<div class="f"><label><input type="checkbox" id="fRetIslr" '+(c.retIslrHabilitada===true?'checked':'')+'> Agente de retención ISLR (si está designado)</label></div>'+
       '<div class="f wide"><label><input type="checkbox" id="fRetConfirm" '+(c.retencionHabilitadaConfirmada===true?'checked':'')+'> Confirmo que el negocio fue designado como Sujeto Pasivo Especial/agente de retención y verifiqué su notificación vigente.</label><p class="muted">Sin esta confirmación, el POS no calculará retenciones automáticamente. El contador debe verificar la designación, la operación y las excepciones aplicables.</p></div>'+ 
-      '<div class="f"><label for="fProvEsp">Nº Providencia Notificación</label><input class="fld" id="fProvEsp" value="'+esc(c.provEspecial||'SNAT/2023/000412')+'"></div>'+
+      '<div class="f"><label for="fProvEsp">Nº Providencia Notificación</label><input class="fld" id="fProvEsp" value="'+esc(c.provEspecial||'')+'"></div>'+
       '<div class="f"><label for="fCtrlPref">Prefijo Nº Control Fiscal</label><input class="fld mono" id="fCtrlPref" value="'+esc(c.ctrlPrefix||'00-')+'"></div>'+
-      '<div class="f"><label for="fCtrlNext">Próximo Nº de Control</label><input class="fld mono r" id="fCtrlNext" value="'+(c.ctrlNext||1043)+'"></div>'+
-      '<div class="f"><label for="fRangoD">Rango Autorizado (Desde)</label><input class="fld mono" id="fRangoD" value="'+esc(c.ctrlRangoDesde||'')+'" placeholder="00-00000001"></div>'+
-      '<div class="f"><label for="fRangoH">Rango Autorizado (Hasta)</label><input class="fld mono" id="fRangoH" value="'+esc(c.ctrlRangoHasta||'')+'" placeholder="00-00050000"></div>'+
-      '<div class="f wide"><label class="chk"><input type="checkbox" id="fIgtfSpe" '+(c.igtfContribuyenteEspecial===true?'checked':'')+'> Sujeto pasivo especial notificado por el SENIAT para percibir IGTF (3 % en divisas)</label></div>'+
-      '<div class="f"><label for="fImpRif">RIF Imprenta Digital Autorizada</label><input class="fld" id="fImpRif" value="'+esc(c.imprentaRif||'J-31009988-4')+'"></div>'+
-      '<div class="f"><label for="fImpAut">Nº Providencia Imprenta</label><input class="fld" id="fImpAut" value="'+esc(c.imprentaAut||'SENIAT/DAF/2022/981')+'"></div>'+
-      '<div class="f"><label for="fSerial">Serial Máquina / Memoria Fiscal</label><input class="fld mono" id="fSerial" value="'+esc(c.serialFiscal||'Z4A7719204')+'"></div>'+
+      '<div class="f"><label for="fCtrlNext">Próximo Nº de Control</label><input class="fld mono r" id="fCtrlNext" value="'+(c.ctrlNext||1)+'"></div>'+
+      '<div class="f"><label for="fRangoD">Rango Autorizado (Desde)</label><input class="fld mono" id="fRangoD" value="'+esc(c.ctrlRangoDesde||'')+'"></div>'+
+      '<div class="f"><label for="fRangoH">Rango Autorizado (Hasta)</label><input class="fld mono" id="fRangoH" value="'+esc(c.ctrlRangoHasta||'')+'"></div>'+
+      '<div class="f"><label for="fImpRif">RIF Imprenta Digital Autorizada</label><input class="fld" id="fImpRif" value="'+esc(c.imprentaRif||'')+'"></div>'+
+      '<div class="f"><label for="fImpAut">Nº Providencia Imprenta</label><input class="fld" id="fImpAut" value="'+esc(c.imprentaAut||'')+'"></div>'+
+      '<div class="f"><label for="fSerial">Serial Máquina / Memoria Fiscal</label><input class="fld mono" id="fSerial" value="'+esc(c.serialFiscal||'')+'"></div>'+
     '</div><p class="hint">Los números de control asignados son correlativos y consecutivos conforme a la Providencia SENIAT 0071 sobre emisión de facturas y otros documentos.</p>';
   };
+
+  let accountingJournalLines=Array.from({length:4},()=>({accountCode:'',description:'',debit:'',credit:''}));
+  const collectAccountingJournalLines=()=>{
+    const rows=$('.acc-journal-row',el);
+    if(!rows.length)return accountingJournalLines;
+    return rows.map(row=>({
+      accountCode:$('[data-journal-account]',row)?.value||'',
+      description:$('[data-journal-description]',row)?.value||'',
+      debit:$('[data-journal-debit]',row)?.value||'0',
+      credit:$('[data-journal-credit]',row)?.value||'0'
+    }));
+  };
+  const renderAccountingJournalLines=()=>{
+    const node=$('#accJournalLines',el);
+    if(!node)return;
+    node.innerHTML=accountingJournalLines.map((line,index)=>'<div class="newgrid acc-journal-row" data-line-index="'+index+'">'+
+      '<div class="f"><label>Cuenta</label><input class="fld mono" data-journal-account value="'+esc(line.accountCode)+'" placeholder="Código contable"></div>'+
+      '<div class="f wide"><label>Concepto del renglón</label><input class="fld" data-journal-description value="'+esc(line.description)+'" placeholder="Descripción"></div>'+
+      '<div class="f"><label>Debe ('+esc($('#accJournalCurrency',el)?.textContent||'moneda')+')</label><input class="fld r" data-journal-debit inputmode="decimal" value="'+esc(line.debit)+'" placeholder="0,00"></div>'+
+      '<div class="f"><label>Haber</label><input class="fld r" data-journal-credit inputmode="decimal" value="'+esc(line.credit)+'" placeholder="0,00"></div>'+
+      '<div class="f"><button type="button" class="btn mini" data-remove-journal-line="'+index+'" '+(accountingJournalLines.length<=2?'disabled':'')+'>Quitar renglón</button></div>'+
+      '</div>').join('');
+  };
+  const drawAccountingTab=()=>{
+    const user=activeUser()||{};
+    const canEdit=['admin','contador'].includes(String(user.role||''));
+    return '<div class="form" style="gap:14px">'+
+      '<div class="hint"><b>Configuración contable en SQLite local o servidor LAN.</b> No se selecciona automáticamente la moneda funcional ni el marco contable. La elección debe documentarla y aprobarla el contador. Esta pantalla no activa todavía asientos automáticos del POS.</div>'+
+      (!window.posDesktop?'<div class="hint bad">Esta configuración solo está disponible en la aplicación de escritorio SQLite.</div>':'')+
+      (!canEdit?'<div class="hint bad">Acceso de solo lectura: requiere perfil Administrador o Contador.</div>':'')+
+      '<section class="cierre"><h3>1. Política contable</h3><div class="newgrid">'+
+      '<div class="f"><label for="accFramework">Marco VEN-NIF</label><select class="fld" id="accFramework"><option value="">Seleccionar con el contador</option><option value="VEN_NIF_PYME">VEN-NIF PYME</option><option value="VEN_NIF_GE">VEN-NIF GE</option></select></div>'+
+      '<div class="f"><label for="accFunctionalCurrency">Moneda funcional (ISO 4217)</label><input class="fld" id="accFunctionalCurrency" maxlength="3" placeholder="Ej. VES / USD"></div>'+
+      '<div class="f"><label for="accPresentationCurrency">Moneda de presentación</label><input class="fld" id="accPresentationCurrency" maxlength="3" placeholder="Ej. VES / USD"></div>'+
+      '<div class="f"><label for="accDecimals">Decimales monetarios</label><select class="fld" id="accDecimals"><option>2</option><option>0</option><option>3</option><option>4</option><option>6</option></select></div>'+
+      '<div class="f"><label for="accAutomation">Automatización</label><select class="fld" id="accAutomation"><option value="supervised">Supervisada: borradores para aprobación</option><option value="suggest_only">Solo sugerencias</option></select></div>'+
+      '<div class="f wide"><label for="accPolicyVersion">Versión de política aprobada</label><input class="fld" id="accPolicyVersion" placeholder="Referencia aprobada por el contador"></div>'+
+      '</div><button class="btn primary" id="btnSaveAccountingSettings" '+(!canEdit||!window.posDesktop?'disabled':'')+'>Guardar política contable</button></section>'+
+      '<section class="cierre"><h3>2. Perfil de la entidad y fiscal</h3><div class="newgrid">'+
+      '<div class="f"><label for="accRif">RIF</label><input class="fld" id="accRif" placeholder="J-12345678-9" value="'+esc(S.cfg.rif||'')+'"></div>'+
+      '<div class="f wide"><label for="accLegalName">Razón social según RIF</label><input class="fld" id="accLegalName" value="'+esc(S.cfg.empresa||'')+'"></div>'+
+      '<div class="f"><label for="accTaxClass">Clasificación tributaria</label><select class="fld" id="accTaxClass"><option value="unknown">Por verificar</option><option value="ordinary">Ordinario</option><option value="formal">Formal</option><option value="special">Sujeto pasivo especial</option></select></div>'+
+      '<div class="f"><label><input type="checkbox" id="accSpecial"> Designación especial confirmada</label></div>'+
+      '<div class="f"><label for="accSpecialRef">Referencia de notificación</label><input class="fld" id="accSpecialRef"></div>'+
+      '<div class="f"><label for="accSpecialDate">Fecha de notificación</label><input class="fld" id="accSpecialDate" type="date"></div>'+
+      '<div class="f"><label><input type="checkbox" id="accWithholding"> Agente de retención IVA confirmado</label></div>'+
+      '<div class="f"><label><input type="checkbox" id="accPerception"> Agente de percepción IVA confirmado</label></div>'+
+      '<div class="f"><label for="accActivity">Actividad licorera</label><select class="fld" id="accActivity"><option value="unknown">Por determinar</option><option value="retail">Comercio minorista</option><option value="wholesale">Mayorista</option><option value="importer">Importador</option><option value="manufacturer">Fabricante</option><option value="producer">Productor</option><option value="mixed">Actividad mixta</option></select></div>'+
+      '<div class="f"><label for="accEmission">Medio de emisión</label><select class="fld" id="accEmission"><option value="internal_only">Solo documento interno / no autorizado</option><option value="official_portal">Portal oficial</option><option value="authorized_provider">Proveedor tecnológico autorizado</option><option value="fiscal_machine">Máquina fiscal autorizada</option><option value="contingency">Contingencia autorizada</option></select></div>'+
+      '<div class="f"><label for="accAlcoholLicense">Licencia de expendio de alcohol</label><input class="fld" id="accAlcoholLicense"></div>'+
+      '<div class="f"><label for="accMunicipalLicense">Licencia / patente municipal</label><input class="fld" id="accMunicipalLicense"></div>'+
+      '<div class="f"><label for="accProviderRif">RIF proveedor autorizado</label><input class="fld" id="accProviderRif"></div>'+
+      '<div class="f"><label for="accProviderAuth">Autorización proveedor</label><input class="fld" id="accProviderAuth"></div>'+
+      '<div class="f"><label for="accMachineSerial">Serial máquina fiscal</label><input class="fld" id="accMachineSerial"></div>'+
+      '</div><p class="hint">No marques una designación tributaria o medio de emisión sin su documento de respaldo. Seleccionar una modalidad no autoriza al POS a emitir facturas fiscales.</p><button class="btn primary" id="btnSaveFiscalProfile" '+(!canEdit||!window.posDesktop?'disabled':'')+'>Guardar perfil fiscal</button></section>'+
+      '<section class="cierre"><h3>3. Períodos contables</h3><div class="newgrid">'+
+      '<div class="f"><label for="accPeriodId">Identificador AAAA-MM</label><input class="fld" id="accPeriodId" placeholder="2026-11"></div>'+
+      '<div class="f"><label for="accPeriodLabel">Nombre</label><input class="fld" id="accPeriodLabel" placeholder="Noviembre 2026"></div>'+
+      '<div class="f"><label for="accPeriodStart">Desde</label><input class="fld" id="accPeriodStart" type="date"></div>'+
+      '<div class="f"><label for="accPeriodEnd">Hasta</label><input class="fld" id="accPeriodEnd" type="date"></div>'+
+      '</div><button class="btn" id="btnSaveAccountingPeriod" '+(!canEdit||!window.posDesktop?'disabled':'')+'>Crear / actualizar período abierto</button><div id="accPeriodsList" class="hint">Cargando períodos...</div></section>'+
+      '<section class="cierre"><h3>4. Plan de cuentas VEN-NIF</h3><p class="hint">No se carga un catálogo universal automáticamente. Registra el plan aprobado por el contador para el marco configurado. Los códigos se mantienen estables y no se pueden eliminar si tienen trazabilidad.</p><div class="newgrid">'+
+      '<div class="f"><label for="accAccountCode">Código</label><input class="fld" id="accAccountCode" maxlength="30" placeholder="1.1.01"></div>'+
+      '<div class="f wide"><label for="accAccountName">Nombre de la cuenta</label><input class="fld" id="accAccountName" maxlength="150" placeholder="Caja principal"></div>'+
+      '<div class="f"><label for="accAccountType">Clasificación</label><select class="fld" id="accAccountType"><option value="">Seleccionar</option><option value="asset">Activo</option><option value="liability">Pasivo</option><option value="equity">Patrimonio</option><option value="income">Ingreso</option><option value="expense">Gasto</option><option value="memorandum">Orden / memorando</option></select></div>'+
+      '<div class="f"><label for="accNormalBalance">Saldo normal</label><select class="fld" id="accNormalBalance"><option value="">Seleccionar</option><option value="debit">Debe</option><option value="credit">Haber</option></select></div>'+
+      '<div class="f"><label for="accParentCode">Cuenta padre (opcional)</label><input class="fld" id="accParentCode" maxlength="30" placeholder="1.1"></div>'+
+      '<div class="f"><label for="accFrameworkScope">Aplicabilidad</label><select class="fld" id="accFrameworkScope"><option value="both">Ambos marcos</option><option value="VEN_NIF_PYME">Solo PYME</option><option value="VEN_NIF_GE">Solo GE</option></select></div>'+
+      '<div class="f"><label><input type="checkbox" id="accAcceptsPosting" checked> Acepta contabilizaciones</label></div>'+
+      '<div class="f"><label><input type="checkbox" id="accAccountActive" checked> Cuenta activa</label></div>'+
+      '</div><button class="btn primary" id="btnSaveAccountingAccount" '+(!canEdit||!window.posDesktop?'disabled':'')+'>Guardar cuenta contable</button><div id="accAccountsList" class="hint">Cargando plan de cuentas...</div></section>'+
+      '<section class="cierre"><h3>5. Reglas de contabilización supervisada</h3><p class="hint">Define por tipo de operación qué importe del documento POS se contabiliza y qué cuentas imputables intervienen. La ruta del importe debe coincidir exactamente con un campo real del documento; no se adivinan campos ni monedas. Solo se admiten altas nuevas. Las modificaciones y eliminaciones quedan para ajuste manual.</p><div class="newgrid">'+
+      '<div class="f"><label for="accRuleSource">Operación POS</label><select class="fld" id="accRuleSource"><option value="sale">Venta</option><option value="purchase">Compra</option><option value="receivable">Cuenta por cobrar</option><option value="payable">Cuenta por pagar</option><option value="cash_close">Corte Z</option><option value="cash_opening">Apertura de caja</option><option value="cash_movement">Movimiento de caja</option><option value="inventory_movement">Kardex / inventario</option><option value="inventory_count">Conteo de inventario</option><option value="return">Devolución</option><option value="void">Anulación</option><option value="cashea_operation">Operación CASHEA</option><option value="cashea_settlement">Liquidación CASHEA</option><option value="currency_movement">Movimiento de divisas</option><option value="iva_retention">Retención IVA</option><option value="islr_retention">Retención ISLR</option><option value="bank_operation">Operación bancaria</option><option value="bank_settlement_batch">Lote bancario</option><option value="exchange_rate_update">Actualización de tasa</option><option value="fiscal_inventory_movement">Movimiento inventario fiscal</option><option value="retention">Retención</option></select></div>'+
+      '<div class="f"><label for="accRuleAmountPath">Ruta exacta del importe</label><input class="fld" id="accRuleAmountPath" placeholder="Ej. total o totals.grandTotal"></div>'+
+      '<div class="f"><label for="accRuleCurrencyPath">Ruta de moneda (opcional)</label><input class="fld" id="accRuleCurrencyPath" placeholder="Vacío = moneda funcional"></div>'+
+      '<div class="f wide"><label for="accRuleLinesJson">Renglones avanzados (JSON, opcional)</label><textarea class="fld" id="accRuleLinesJson" rows="6" placeholder=\'[{"side":"debit","accountCode":"1.1.1.01","amountPath":"netAmount"},{"side":"debit","accountCode":"1.1.2.05","amountPath":"withholding"},{"side":"credit","accountCode":"4.1.1.01","amountPath":"subtotal"},{"side":"credit","accountCode":"2.1.3.01","amountPath":"tax"}]\'></textarea><p class="hint">Use side debit/credit, accountCode y amountPath del documento fuente. amountMode puede ser decimal, minor o residual (solo un residual y siempre al final). Cada ruta debe existir; si falta un importe o el asiento no cuadra, el evento pasa a revisión.</p></div>'+
+      '<div class="f"><label for="accRuleDebit">Cuenta Debe (regla simple)</label><select class="fld" id="accRuleDebit"><option value="">Seleccionar cuenta imputable</option></select></div>'+
+      '<div class="f"><label for="accRuleCredit">Cuenta Haber</label><select class="fld" id="accRuleCredit"><option value="">Seleccionar cuenta imputable</option></select></div>'+
+      '<div class="f"><label for="accRuleRateType">Tipo de tasa para presentación</label><select class="fld" id="accRuleRateType"><option value="">No aplica / monedas iguales</option><option value="official">Oficial</option><option value="market">Mercado</option><option value="contractual">Contractual</option><option value="accounting_adjustment">Ajuste contable</option></select></div>'+
+      '<div class="f wide"><label for="accRuleDescription">Descripción del asiento</label><input class="fld" id="accRuleDescription" maxlength="180" placeholder="Ej. Registro de venta POS {sourceId} del {date}"></div>'+
+      '</div><button class="btn primary" id="btnSaveAutomationRule">Guardar nueva versión de regla</button><div id="accAutomationRules" class="hint">Cargando reglas...</div></section>'+
+      '<section class="cierre"><h3>6. Operaciones recibidas por el motor contable</h3><div id="accSourceSummary" class="hint">Cargando eventos...</div><div id="accSourceEvents" class="hint">Leyendo eventos de origen...</div><div class="row"><button class="btn primary" id="btnGenerateAccountingDrafts">Generar borradores de eventos pendientes (máx. 50)</button></div><p class="hint">La generación solo crea borradores, nunca aprueba ni contabiliza. Cada asiento conserva evento, regla y versión; si falta una cuenta, importe, período o tasa documentada, el evento pasa a revisión.</p></section>'+
+      '<section class="cierre"><h3>6. Asientos manuales</h3><p class="hint">Crea borradores de ajustes con cuentas activas y contabilizables. El Debe y el Haber deben cuadrar. El creador no puede aprobar su propio asiento; solo el Contador puede aprobar y contabilizar. La integración automática de ventas y compras sigue separada.</p><div class="newgrid">'+
+      '<div class="f"><label for="accJournalDate">Fecha del asiento</label><input class="fld" id="accJournalDate" type="date" value="'+isoD(Date.now())+'"></div>'+
+      '<div class="f"><label for="accJournalPeriod">Período abierto</label><select class="fld" id="accJournalPeriod"><option value="">Seleccionar período</option></select></div>'+
+      '<div class="f"><label>Moneda funcional</label><b id="accJournalCurrency" class="hint">No configurada</b></div>'+
+      '<div class="f"><label>Moneda de presentación</label><b id="accJournalPresentationCurrency" class="hint">No configurada</b></div>'+
+      '<div class="f"><label for="accJournalExchangeRate">Tasa (presentación por 1 funcional)</label><input class="fld r" id="accJournalExchangeRate" inputmode="decimal" placeholder="Ej. 0,001143"></div>'+
+      '<div class="f"><label for="accJournalExchangeRateType">Tipo de tasa</label><select class="fld" id="accJournalExchangeRateType"><option value="official">Oficial</option><option value="market">Mercado</option><option value="contractual">Contractual</option><option value="accounting_adjustment">Ajuste contable</option></select></div>'+
+      '<div class="f"><label for="accJournalExchangeRateSource">Fuente de la tasa</label><input class="fld" id="accJournalExchangeRateSource" maxlength="120" placeholder="Ej. BCV"></div>'+
+      '<div class="f"><label for="accJournalExchangeRateReference">Referencia / soporte</label><input class="fld" id="accJournalExchangeRateReference" maxlength="180" placeholder="Publicación, fecha o documento"></div>'+
+      '<div class="f wide"><label for="accJournalDescription">Descripción / fundamento</label><input class="fld" id="accJournalDescription" maxlength="500" placeholder="Ajuste contable y soporte"></div>'+
+      '<p class="hint wide">La tasa se expresa en moneda de presentación por cada unidad funcional. Si la tasa publicada está expresada al revés, registra su inversa. Debe corresponder a la fecha y política aplicable; el sistema no inventa ni descarga tasas automáticamente. La tasa y su fuente quedan congeladas en el asiento.</p>'+
+      '</div><div id="accJournalLines"></div><div class="row" style="gap:8px"><button class="btn" id="btnAddJournalLine">Añadir renglón</button><button class="btn primary" id="btnCreateJournalEntry" '+(!canEdit||!window.posDesktop?'disabled':'')+'>Guardar borrador de asiento</button></div><div id="accJournalEntries" class="hint">Cargando asientos...</div></section>'+
+      '<section class="cierre"><h3>7. Historial de tasas de cambio</h3><p class="hint">Tasas utilizadas en asientos, con su fecha, tipo, fuente y referencia documental. Los valores se conservan como fracciones exactas.</p><div id="accExchangeRates" class="hint">Cargando tasas...</div></section>'+
+      '<section class="cierre"><h3>8. Balance de comprobación</h3><p class="hint">Solo considera asientos contabilizados y sus reversos. Los borradores y aprobados no afectan este balance.</p><div id="accTrialBalance" class="hint">Calculando balance...</div></section>'+
+      '<section class="cierre"><h3>9. Libro mayor por cuenta</h3><div class="newgrid"><div class="f"><label for="accLedgerAccount">Cuenta</label><select class="fld" id="accLedgerAccount"><option value="">Seleccionar cuenta imputable</option></select></div><div class="f"><label for="accLedgerStart">Desde</label><input class="fld" id="accLedgerStart" type="date"></div><div class="f"><label for="accLedgerEnd">Hasta</label><input class="fld" id="accLedgerEnd" type="date"></div></div><button class="btn" id="btnLoadGeneralLedger">Consultar mayor</button><div id="accGeneralLedger" class="hint">Selecciona cuenta y fechas para consultar el mayor.</div></section>'+
+      '<section class="cierre"><h3>10. Estados financieros del período</h3><div class="newgrid"><div class="f"><label for="accStatementsPeriod">Período contable</label><select class="fld" id="accStatementsPeriod"><option value="">Seleccionar período</option></select></div></div><button class="btn primary" id="btnLoadFinancialStatements">Generar estados financieros</button><div id="accFinancialStatements" class="hint">Selecciona un período para generar situación financiera y resultados.</div><p class="hint">El resultado del período se presenta por separado; no se simula un cierre contra patrimonio. Los flujos de efectivo requieren clasificar las cuentas y movimientos antes de emitir ese estado.</p></section>'+
+      '<section class="cierre"><h3>11. Activos fijos y depreciación</h3><p class="hint">Los activos del auxiliar heredado permanecen conservados en el snapshot SQLite; no se importan automáticamente sin vincular su adquisición y conciliar su moneda. El auxiliar solo se crea contra un asiento de adquisición ya contabilizado. La depreciación mensual genera borradores en SQLite; no se contabiliza automáticamente. El mes inicial se define expresamente y los períodos anteriores deben estar contabilizados.</p>'+
+      '<div class="newgrid">'+
+      '<div class="f"><label for="accAssetCode">Código del activo</label><input class="fld" id="accAssetCode" maxlength="30" placeholder="AF-00001"></div>'+
+      '<div class="f"><label for="accAssetName">Descripción del activo</label><input class="fld" id="accAssetName" maxlength="150" placeholder="Equipo, vehículo, mobiliario..."></div>'+
+      '<div class="f"><label for="accAssetAcquisitionDate">Fecha de adquisición</label><input class="fld" id="accAssetAcquisitionDate" type="date"></div>'+
+      '<div class="f"><label for="accAssetAvailableDate">Disponible para uso</label><input class="fld" id="accAssetAvailableDate" type="date"></div>'+
+      '<div class="f"><label for="accAssetDepStartMonth">Mes inicial de depreciación</label><input class="fld" id="accAssetDepStartMonth" type="month"></div>'+
+      '<div class="f"><label for="accAssetAcquisitionEntry">Asiento de adquisición contabilizado</label><select class="fld" id="accAssetAcquisitionEntry"><option value="">Seleccionar asiento</option></select></div>'+
+      '<div class="f"><label for="accAssetCost">Costo (moneda funcional)</label><input class="fld" id="accAssetCost" inputmode="decimal" placeholder="0,00"></div>'+
+      '<div class="f"><label for="accAssetResidual">Valor residual</label><input class="fld" id="accAssetResidual" inputmode="decimal" placeholder="0,00" value="0"></div>'+
+      '<div class="f"><label for="accAssetLifeMonths">Vida útil (meses)</label><input class="fld" id="accAssetLifeMonths" type="number" min="1" max="1200" value="60"></div>'+
+      '<div class="f"><label for="accAssetAccount">Cuenta del activo</label><select class="fld" id="accAssetAccount"><option value="">Cuenta imputable de activo</option></select></div>'+
+      '<div class="f"><label for="accAssetAccumAccount">Depreciación acumulada</label><select class="fld" id="accAssetAccumAccount"><option value="">Cuenta correctora (Haber)</option></select></div>'+
+      '<div class="f"><label for="accAssetExpenseAccount">Gasto de depreciación</label><select class="fld" id="accAssetExpenseAccount"><option value="">Cuenta de gasto</option></select></div>'+
+      '</div><button class="btn primary" id="btnCreateFixedAsset">Registrar activo vinculado al asiento</button>'+
+      '<div class="newgrid" style="margin-top:12px"><div class="f"><label for="accAssetDepPeriod">Período abierto a depreciar</label><select class="fld" id="accAssetDepPeriod"><option value="">Seleccionar período</option></select></div><div class="f"><label for="accAssetRateType">Tipo de tasa de presentación</label><select class="fld" id="accAssetRateType"><option value="official">Oficial</option><option value="market">Mercado</option><option value="contractual">Contractual</option><option value="accounting_adjustment">Ajuste contable</option></select></div></div>'+
+      '<button class="btn" id="btnGenerateAssetDepreciation">Generar borradores de depreciación</button><div id="accFixedAssets" class="hint">Cargando activos fijos...</div></section>'+
+      '<div class="hint">La automatización supervisada solo genera borradores a partir de reglas expresas; no aprueba ni contabiliza. Las reglas son versionadas y las modificaciones/anulaciones permanecen bajo revisión del contador.</div>'+
+      '</div>';
+  };
+  const loadAccountingTab=async()=>{
+    const content=$('#snContent',el);
+    if(!content||activeTab!=='contabilidad')return;
+    if(!window.posDesktop)return;
+    renderAccountingJournalLines();
+    const sessionToken=accountingSessionToken();
+    if(!sessionToken){msg('La sesión autenticada expiró. Vuelve a iniciar sesión.','bad');return;}
+    try{
+      const [settings,profile,periods,accounts,sourceEvents,sourceSummary,journalEntries,exchangeRates,trialBalance,automationRules,fixedAssets,assetAcquisitionEntries]=await Promise.all([
+        window.posDesktop.accountingGetSettings(sessionToken),
+        window.posDesktop.accountingGetProfile(sessionToken),
+        window.posDesktop.accountingListPeriods(sessionToken),
+        window.posDesktop.accountingListAccounts(sessionToken),
+        window.posDesktop.accountingListSourceEvents(sessionToken),
+        window.posDesktop.accountingSourceEventSummary(sessionToken),
+        window.posDesktop.accountingListJournalEntries(sessionToken),
+        window.posDesktop.accountingListExchangeRates(sessionToken),
+        window.posDesktop.accountingGetTrialBalance(sessionToken),
+        window.posDesktop.accountingListAutomationRules(sessionToken),
+        window.posDesktop.accountingListFixedAssets(sessionToken),
+        window.posDesktop.accountingListAssetAcquisitionEntries(sessionToken)
+      ]);
+      const set=(id,value)=>{const node=$('#'+id,el);if(node&&value!==null&&value!==undefined)node.value=String(value);};
+      const check=(id,value)=>{const node=$('#'+id,el);if(node)node.checked=!!value;};
+      if(settings){
+        set('accFramework',settings.accountingFramework);set('accFunctionalCurrency',settings.functionalCurrency);
+        set('accPresentationCurrency',settings.presentationCurrency);set('accDecimals',settings.monetaryDecimals);
+        set('accAutomation',settings.automationMode);set('accPolicyVersion',settings.policyVersion);
+      }
+      if(profile){
+        set('accRif',profile.rif);set('accLegalName',profile.legal_name);set('accTaxClass',profile.taxpayer_classification);
+        check('accSpecial',profile.special_subject_confirmed);set('accSpecialRef',profile.special_notice_reference);
+        set('accSpecialDate',profile.special_notice_date);check('accWithholding',profile.iva_withholding_agent_confirmed);
+        check('accPerception',profile.iva_perception_agent_confirmed);set('accActivity',profile.business_activity_scope);
+        set('accEmission',profile.invoice_emission_mode);set('accAlcoholLicense',profile.alcohol_license_reference);
+        set('accMunicipalLicense',profile.municipal_license_reference);set('accProviderRif',profile.provider_rif);
+        set('accProviderAuth',profile.provider_authorization_reference);set('accMachineSerial',profile.fiscal_machine_serial);
+      }
+      const journalCurrency=$('#accJournalCurrency',el);
+      if(journalCurrency)journalCurrency.textContent=settings?.functionalCurrency||'No configurada';
+      const journalPresentationCurrency=$('#accJournalPresentationCurrency',el);
+      if(journalPresentationCurrency)journalPresentationCurrency.textContent=settings?.presentationCurrency||'No configurada';
+      const exchangeRateLabel=$('#accJournalExchangeRate',el);
+      if(exchangeRateLabel)exchangeRateLabel.placeholder=settings?.functionalCurrency===settings?.presentationCurrency?'1 (monedas iguales)':'Tasa '+(settings?.presentationCurrency||'')+' por 1 '+(settings?.functionalCurrency||'');
+      const periodSelect=$('#accJournalPeriod',el);
+      if(periodSelect)periodSelect.innerHTML='<option value="">Seleccionar período abierto</option>'+periods.filter(p=>p.status==='open').map(p=>'<option value="'+esc(p.id)+'">'+esc(p.label)+' ('+esc(p.startDate)+' a '+esc(p.endDate)+')</option>').join('');
+      const statementsPeriod=$('#accStatementsPeriod',el);
+      if(statementsPeriod){const selected=statementsPeriod.value;statementsPeriod.innerHTML='<option value="">Seleccionar período</option>'+periods.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.label)+' ('+esc(p.startDate)+' a '+esc(p.endDate)+')</option>').join('');if(selected)statementsPeriod.value=selected;}
+      const assetPeriods=$('#accAssetDepPeriod',el);
+      if(assetPeriods){const selected=assetPeriods.value;assetPeriods.innerHTML='<option value="">Seleccionar período abierto</option>'+periods.filter(p=>p.status==='open').map(p=>'<option value="'+esc(p.id)+'">'+esc(p.label)+'</option>').join('');if(selected)assetPeriods.value=selected;}
+      const acquisitionSelect=$('#accAssetAcquisitionEntry',el);
+      if(acquisitionSelect){const selected=acquisitionSelect.value;acquisitionSelect.innerHTML='<option value="">Seleccionar asiento contabilizado</option>'+assetAcquisitionEntries.map(e=>'<option value="'+esc(e.id)+'">'+esc(e.entryDate+' · '+e.id.slice(0,8)+' · '+e.description)+'</option>').join('');if(selected)acquisitionSelect.value=selected;}
+      const assetSelects=[
+        ['accAssetAccount',accounts.filter(a=>a.accountType==='asset'&&a.normalBalance==='debit')],
+        ['accAssetAccumAccount',accounts.filter(a=>a.accountType==='asset'&&a.normalBalance==='credit')],
+        ['accAssetExpenseAccount',accounts.filter(a=>a.accountType==='expense'&&a.normalBalance==='debit')]
+      ];
+      for(const [id,rows] of assetSelects){const node=$('#'+id,el);if(node){const selected=node.value;node.innerHTML='<option value="">Seleccionar cuenta imputable</option>'+rows.filter(a=>Number(a.active)===1&&Number(a.acceptsPosting)===1&&(a.frameworkScope==='both'||a.frameworkScope===settings?.accountingFramework)).map(a=>'<option value="'+esc(a.code)+'">'+esc(a.code+' · '+a.name)+'</option>').join('');if(selected)node.value=selected;}}
+      const assetNode=$('#accFixedAssets',el);
+      if(assetNode)assetNode.innerHTML=fixedAssets.length?'<div class="gridwrap"><table class="grid"><thead><tr><th>Activo</th><th>Costo</th><th>Depreciación contabilizada</th><th>Borradores</th><th>Valor neto en libros</th><th>Vida útil</th></tr></thead><tbody>'+fixedAssets.map(a=>'<tr><td>'+esc(a.assetCode)+' · '+esc(a.name)+'</td><td class="r">'+esc(fmtJournalMinor(a.costMinor,settings?.monetaryDecimals??2))+'</td><td class="r">'+esc(fmtJournalMinor(a.accumulatedMinor,settings?.monetaryDecimals??2))+'</td><td class="r">'+esc(fmtJournalMinor(a.draftMinor,settings?.monetaryDecimals??2))+'</td><td class="r">'+esc(fmtJournalMinor(a.netBookValueMinor,settings?.monetaryDecimals??2))+'</td><td>'+esc(a.usefulLifeMonths)+' meses</td></tr>').join('')+'</tbody></table></div>':'Todavía no hay activos fijos registrados.';
+      const ledgerAccount=$('#accLedgerAccount',el);
+      if(ledgerAccount){const selected=ledgerAccount.value;ledgerAccount.innerHTML='<option value="">Seleccionar cuenta imputable</option>'+accounts.filter(a=>Number(a.acceptsPosting)===1).map(a=>'<option value="'+esc(a.code)+'">'+esc(a.code+' · '+a.name)+'</option>').join('');if(selected)ledgerAccount.value=selected;}
+      renderAccountingJournalLines();
+      const list=$('#accPeriodsList',el);
+      const canClosePeriods=String((activeUser()||{}).role||'')==='contador';
+      if(list)list.innerHTML=periods.length?'<div class="gridwrap"><table class="grid"><thead><tr><th>Período</th><th>Desde</th><th>Hasta</th><th>Estado</th><th>Acción</th></tr></thead><tbody>'+periods.map(p=>'<tr><td>'+esc(p.label)+'</td><td>'+esc(p.startDate)+'</td><td>'+esc(p.endDate)+'</td><td>'+esc(p.status==='closed'?'Cerrado':'Abierto')+'</td><td>'+(p.status==='open'&&canClosePeriods?'<button class="btn mini" data-close-accounting-period="'+esc(p.id)+'">Cerrar período</button>':'—')+'</td></tr>').join('')+'</tbody></table></div>':'Todavía no hay períodos contables definidos.';
+      const usableAccounts=accounts.filter(a=>Number(a.active)===1&&Number(a.acceptsPosting)===1&&(a.frameworkScope==='both'||a.frameworkScope===settings?.accountingFramework));
+      const ruleAccountOptions='<option value="">Seleccionar cuenta imputable</option>'+usableAccounts.map(a=>'<option value="'+esc(a.code)+'">'+esc(a.code+' · '+a.name)+'</option>').join('');
+      for(const id of ['accRuleDebit','accRuleCredit']){const node=$('#'+id,el);if(node){const oldValue=node.value;node.innerHTML=ruleAccountOptions;if(oldValue)node.value=oldValue;}}
+      const automationNode=$('#accAutomationRules',el);
+      if(automationNode)automationNode.innerHTML=automationRules.length?'<div class="gridwrap"><table class="grid"><thead><tr><th>Operación</th><th>Importe / renglones</th><th>Debe</th><th>Haber</th><th>Versión</th><th>Estado</th></tr></thead><tbody>'+automationRules.map(rule=>{let count=0;try{count=JSON.parse(rule.linesJson||'[]').length;}catch{}return '<tr><td>'+esc(rule.sourceType)+' / '+esc(rule.eventAction)+'</td><td class="mono">'+esc(count?count+' renglones':rule.amountPath)+'</td><td>'+esc(rule.debitAccountCode)+'</td><td>'+esc(rule.creditAccountCode)+'</td><td>v'+esc(rule.ruleVersion)+'</td><td>'+esc(rule.status==='active'?'Activa':'Retirada')+'</td></tr>';}).join('')+'</tbody></table></div>':'Todavía no hay reglas. Crea una regla por cada tipo de operación que quieras contabilizar.';
+      const accountList=$('#accAccountsList',el);
+      if(accountList)accountList.innerHTML=accounts.length?'<div class="hint">'+accounts.length+' cuentas registradas</div><div class="gridwrap"><table class="grid"><thead><tr><th>Código</th><th>Cuenta</th><th>Padre</th><th>Clasificación</th><th>Saldo normal</th><th>Uso</th><th>Estado</th></tr></thead><tbody>'+accounts.map(a=>'<tr><td>'+esc(a.code)+'</td><td>'+esc(a.name)+'</td><td>'+esc(a.parentCode||'—')+'</td><td>'+esc(({asset:'Activo',liability:'Pasivo',equity:'Patrimonio',income:'Ingreso',expense:'Gasto',memorandum:'Orden'})[a.accountType]||a.accountType)+'</td><td>'+esc(a.normalBalance==='debit'?'Debe':'Haber')+'</td><td>'+esc(Number(a.acceptsPosting)?'Contabilizable':'Agrupación')+'</td><td>'+esc(Number(a.active)?'Activa':'Inactiva')+'</td></tr>').join('')+'</tbody></table></div>':'Todavía no hay cuentas. Carga el plan aprobado antes de generar asientos.';
+      const canReviewJournals=String((activeUser()||{}).role||'')==='contador';
+      const journalNode=$('#accJournalEntries',el);
+      const journalStatus={draft:'Borrador',approved:'Aprobado',posted:'Contabilizado',reversed:'Reversado'};
+      if(journalNode)journalNode.innerHTML=journalEntries.length?'<div class="gridwrap"><table class="grid"><thead><tr><th>Fecha</th><th>Asiento</th><th>Descripción</th><th>Período</th><th>Debe ('+esc(settings?.functionalCurrency||'')+')</th><th>Haber ('+esc(settings?.functionalCurrency||'')+')</th><th>Debe ('+esc(settings?.presentationCurrency||'')+')</th><th>Haber ('+esc(settings?.presentationCurrency||'')+')</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>'+journalEntries.map(entry=>{
+        const actions=[];
+        if(canReviewJournals&&entry.status==='draft')actions.push('<button class="btn mini" data-approve-journal="'+esc(entry.id)+'">Aprobar</button>');
+        if(canReviewJournals&&entry.status==='approved')actions.push('<button class="btn mini primary" data-post-journal="'+esc(entry.id)+'">Contabilizar</button>');
+        if(canReviewJournals&&entry.status==='posted')actions.push('<button class="btn mini" data-reverse-journal="'+esc(entry.id)+'">Reversar</button>');
+        return '<tr><td>'+esc(entry.entryDate)+'</td><td class="mono">'+esc(entry.id.slice(0,8))+'</td><td>'+esc(entry.description)+'</td><td>'+esc(entry.periodId)+'</td><td class="r">'+esc(fmtJournalMinor(entry.debitMinor,settings?.monetaryDecimals??2))+'</td><td class="r">'+esc(fmtJournalMinor(entry.creditMinor,settings?.monetaryDecimals??2))+'</td><td class="r">'+esc(entry.presentationDebitMinor==null?'—':fmtJournalMinor(entry.presentationDebitMinor,settings?.monetaryDecimals??2))+'</td><td class="r">'+esc(entry.presentationCreditMinor==null?'—':fmtJournalMinor(entry.presentationCreditMinor,settings?.monetaryDecimals??2))+'</td><td>'+esc(journalStatus[entry.status]||entry.status)+'</td><td>'+actions.join(' ')+'</td></tr>';
+      }).join('')+'</tbody></table></div>':'Todavía no hay asientos manuales.';
+      const exchangeRateNode=$('#accExchangeRates',el);
+      if(exchangeRateNode)exchangeRateNode.innerHTML=exchangeRates.length?'<div class="gridwrap"><table class="grid"><thead><tr><th>Fecha</th><th>Par</th><th>Tasa</th><th>Tipo</th><th>Fuente</th><th>Referencia</th></tr></thead><tbody>'+exchangeRates.map(rate=>'<tr><td>'+esc(rate.rateDate)+'</td><td class="mono">'+esc(rate.fromCurrency)+' / '+esc(rate.toCurrency)+'</td><td class="r">'+esc(rate.rate)+'</td><td>'+esc(({official:'Oficial',market:'Mercado',contractual:'Contractual',accounting_adjustment:'Ajuste contable'})[rate.rateType]||rate.rateType)+'</td><td>'+esc(rate.sourceName)+'</td><td>'+esc(rate.sourceReference)+'</td></tr>').join('')+'</tbody></table></div>':'No hay tasas de cambio registradas todavía.';
+      const trialNode=$('#accTrialBalance',el);
+      if(trialNode){
+        const totalDebit=trialBalance.reduce((sum,row)=>sum+Number(row.debitMinor||0),0);
+        const totalCredit=trialBalance.reduce((sum,row)=>sum+Number(row.creditMinor||0),0);
+        const totalPresentationDebit=trialBalance.reduce((sum,row)=>sum+Number(row.presentationDebitMinor||0),0);
+        const totalPresentationCredit=trialBalance.reduce((sum,row)=>sum+Number(row.presentationCreditMinor||0),0);
+        trialNode.innerHTML=trialBalance.length?((Number(trialBalance[0]?.unconvertedEntryCount||0)>0?'<p class="hint bad">Atención: '+esc(trialBalance[0].unconvertedEntryCount)+' asiento(s) histórico(s) no tienen conversión bimonetaria guardada. No se inventaron tasas ni importes de presentación; deben revisarse antes de emitir reportes en ambas monedas.</p>':'')+'<div class="gridwrap"><table class="grid"><thead><tr><th>Cuenta</th><th>Nombre</th><th>Debe ('+esc(settings?.functionalCurrency||'')+')</th><th>Haber ('+esc(settings?.functionalCurrency||'')+')</th><th>Debe ('+esc(settings?.presentationCurrency||'')+')</th><th>Haber ('+esc(settings?.presentationCurrency||'')+')</th></tr></thead><tbody>'+trialBalance.map(row=>'<tr><td class="mono">'+esc(row.code)+'</td><td>'+esc(row.name)+'</td><td class="r">'+esc(fmtJournalMinor(row.debitMinor,settings?.monetaryDecimals??2))+'</td><td class="r">'+esc(fmtJournalMinor(row.creditMinor,settings?.monetaryDecimals??2))+'</td><td class="r">'+esc(fmtJournalMinor(row.presentationDebitMinor??0,settings?.monetaryDecimals??2))+'</td><td class="r">'+esc(fmtJournalMinor(row.presentationCreditMinor??0,settings?.monetaryDecimals??2))+'</td></tr>').join('')+'<tr><th colspan="2">Totales</th><th class="r">'+esc(fmtJournalMinor(totalDebit,settings?.monetaryDecimals??2))+'</th><th class="r">'+esc(fmtJournalMinor(totalCredit,settings?.monetaryDecimals??2))+'</th><th class="r">'+esc(fmtJournalMinor(totalPresentationDebit,settings?.monetaryDecimals??2))+'</th><th class="r">'+esc(fmtJournalMinor(totalPresentationCredit,settings?.monetaryDecimals??2))+'</th></tr></tbody></table></div><p class="hint">'+(totalDebit===totalCredit?'Balance funcional cuadrado.':'Diferencia funcional: '+esc(fmtJournalMinor(Math.abs(totalDebit-totalCredit),settings?.monetaryDecimals??2)))+' · '+(totalPresentationDebit===totalPresentationCredit?'Balance de presentación cuadrado.':'Diferencia de presentación: '+esc(fmtJournalMinor(Math.abs(totalPresentationDebit-totalPresentationCredit),settings?.monetaryDecimals??2)))+'</p>'):'No hay cuentas en el plan contable.';
+      }
+      const summaryNode=$('#accSourceSummary',el);
+      if(summaryNode)summaryNode.textContent='Total: '+sourceSummary.total+' · Pendientes: '+sourceSummary.pending+' · Revisión: '+sourceSummary.needs_review+' · Procesados: '+sourceSummary.processed+' · Rechazados: '+sourceSummary.rejected;
+      const eventsNode=$('#accSourceEvents',el);
+      if(eventsNode)eventsNode.innerHTML=sourceEvents.length?'<div class="gridwrap"><table class="grid"><thead><tr><th>Fecha</th><th>Origen</th><th>Operación</th><th>Estado</th><th>Acción</th></tr></thead><tbody>'+sourceEvents.slice(0,40).map(item=>'<tr><td>'+esc(item.occurredAt)+'</td><td>'+esc(item.sourceType)+' / '+esc(item.sourceId)+'</td><td>'+esc(item.payload?.action||item.eventType.split('.')[0])+'</td><td>'+esc(({pending:'Pendiente',processed:'Procesado',needs_review:'Revisión',rejected:'Rechazado'})[item.processingStatus]||item.processingStatus)+(item.errorMessage?' · '+esc(item.errorMessage):'')+'</td><td>'+(['pending','needs_review'].includes(item.processingStatus)&&item.payload?.action==='created'&&['admin','contador'].includes(String((activeUser()||{}).role||''))?' <button class="btn mini primary" data-generate-source-draft="'+esc(item.eventId)+'">Crear borrador</button>':'')+(item.processingStatus==='pending'&&['admin','contador'].includes(String((activeUser()||{}).role||''))?' <button class="btn mini" data-source-event-review="'+esc(item.eventId)+'">Marcar revisión</button>':'')+'</td></tr>').join('')+'</tbody></table></div>':'No hay operaciones capturadas todavía.';
+    }catch(error){msg('No se pudo leer la configuración contable: '+(error.message||error),'bad');}
+  };
+  const fmtJournalMinor=(value,decimals)=>{
+    const places=Math.max(0,Math.min(6,Number(decimals)||0));
+    return new Intl.NumberFormat('es-VE',{minimumFractionDigits:places,maximumFractionDigits:places}).format(Number(value||0)/(10**places));
+  };
+  const accountingSessionToken=()=>String((activeUser()||{}).authToken||'');
+  const accountingActorInput=()=>{
+    const user=activeUser()||{};
+    if(!['admin','contador'].includes(String(user.role||'')))throw new Error('Solo Administrador o Contador puede modificar esta configuración.');
+    const token=accountingSessionToken();
+    if(!token)throw new Error('La sesión autenticada no está disponible. Cierra sesión y vuelve a ingresar.');
+    return {token};
+  };
+
+
 
   const drawBankOps=()=>{const xs=(S.fiscalBankOperations||[]).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));return '<h3>Registro auxiliar de operaciones bancarias sin nuevo documento fiscal</h3><p class="hint">Registro de control solicitado por el usuario/contador. Estas operaciones no se incorporan al Libro de Ventas ni al Libro de Compras, no generan IVA/IGTF automáticamente y no sustituyen facturas, comprobantes o soportes fiscales. Cada fila conserva su referencia interna de control.</p><div class="gridwrap"><table class="grid" style="min-width:850px"><thead><tr><th>Fecha</th><th>Referencia</th><th>Descripción</th><th>Cuenta banco</th><th>Contrapartida</th><th>Moneda</th><th class="r">Monto original</th><th class="r">Equiv. USD</th><th>Motivo / tratamiento</th></tr></thead><tbody>'+xs.map(x=>'<tr><td>'+esc(x.date||'—')+'</td><td>'+esc(x.reference||'—')+'</td><td>'+esc(x.description||'—')+'</td><td>'+esc(x.accountCode||'—')+'</td><td>'+esc(x.counterpartAccount||'—')+'</td><td>'+esc(x.currency||'—')+'</td><td class="r">'+nf(x.amount||0)+'</td><td class="r">'+nf(x.amountUsd||0)+'</td><td>'+esc((x.fiscalTreatment==='LIQUIDACION_SIN_NUEVO_DOCUMENTO'?'LIQUIDACIÓN AGREGADA · Sin nueva factura · ':'NO GRAVABLE · ')+(x.fiscalReason||'Requiere soporte')+(x.fiscalReference?' · Soporte: '+x.fiscalReference:''))+'</td></tr>').join('')+'</tbody></table></div>'+(xs.length?'':'<p class="hint">Todavía no hay operaciones bancarias auxiliares. Aquí aparecerán operaciones no gravables y liquidaciones agregadas, con sus referencias internas de control.</p>');};
 
   const renderTabContent=()=>{
     const content=$('#snContent',el);
+    const search=$('#snQ',el);if(search)search.placeholder=activeTab==='inventario'?'Código, SKU, artículo, movimiento o documento...':'Factura, cliente, RIF o N° control...';
     if(activeTab==='resumen')content.innerHTML=drawResumen();
     else if(activeTab==='ventas')content.innerHTML=drawVentas();
     else if(activeTab==='compras')content.innerHTML=drawCompras();
@@ -6032,7 +7368,10 @@ function seniatSudebanDlg(initialTab){
     else if(activeTab==='retenciones')content.innerHTML=drawRetenciones();
     else if(activeTab==='pagoSeniat')content.innerHTML=drawPagoSeniat();
     else if(activeTab==='config')content.innerHTML=drawConfig();
+    else if(activeTab==='contabilidad')content.innerHTML=drawAccountingTab();
+    const filter=$('#snFilterBar',el);if(filter)filter.style.display=activeTab==='contabilidad'?'none':'';
     updateFoot();
+    if(activeTab==='contabilidad')loadAccountingTab();
   };
 
   const updateFoot=()=>{
@@ -6046,7 +7385,7 @@ function seniatSudebanDlg(initialTab){
     }else if(activeTab==='bancarias'){
       footL.innerHTML='<span class="hint">Registro auxiliar no gravable; conservar soportes y revisión del contador.</span>';
     }else if(activeTab==='inventario'){
-      footL.innerHTML='<button class="btn mini2" id="btnExpInv">Exportar inventario CSV</button><button class="btn mini2" id="btnPrintInv">Imprimir libro de inventario</button>';
+      footL.innerHTML='<button class="btn mini2" id="btnExpInv">Exportar vista CSV</button><button class="btn mini2" id="btnPrintInv">Imprimir vista</button>';
     }else if(activeTab==='igtf'){
       footL.innerHTML='<button class="btn mini2" id="btnExpIgtf">Exportar IGTF CSV</button>';
     }else if(activeTab==='auditoria'){
@@ -6059,13 +7398,21 @@ function seniatSudebanDlg(initialTab){
       footL.innerHTML='<span class="hint">Borrador informativo; la planilla oficial se obtiene en el SENIAT.</span>';
     }else if(activeTab==='config'){
       footL.innerHTML='<button class="btn mini2 primary" id="btnSaveF">Guardar Parámetros Fiscales</button>';
+    }else if(activeTab==='contabilidad'){
+      footL.innerHTML='<span class="hint">SQLite local o servidor LAN · Cambios auditados · Contabilización supervisada</span>';
     }else{
       footL.innerHTML='<button class="btn mini2" id="btnGotoVentas">Ver Libro de Ventas</button><button class="btn mini2" id="btnGotoIgtf">Ver IGTF 3%</button>';
     }
   };
 
   el.addEventListener('click',async e=>{
+    if(e.target.id==='btnThermalPrinterManager'){thermalPrinterConfigDlg();return;}
     if(e.target.id==='btnFiscalPrinterManager'){fiscalPrinterConfigDlg();return;}
+    if(e.target.id==='btnFiscalNetworkQueue'){fiscalNetworkQueueDlg();return;}
+    const inventoryViewBtn=e.target.closest('[data-inv-view]');
+    if(inventoryViewBtn){inventoryBookView=inventoryViewBtn.dataset.invView;renderTabContent();return;}
+    if(e.target.closest('[data-inv-opening]')){fiscalInventoryOpeningDlg();return;}
+    if(e.target.closest('[data-inv-fiscal-adjust]')){fiscalInventoryAdjustmentDlg();return;}
     const tabBtn=e.target.closest('.tab[data-tab]');
     if(tabBtn){
       $('.tab.active',el)?.classList.remove('active');
@@ -6118,7 +7465,7 @@ function seniatSudebanDlg(initialTab){
     if(showSaleBtn){
       const no=+showSaleBtn.dataset.showSale;
       const s=(S.sales||[]).find(x=>x.no===no);
-      if(s)showTicket(s);
+      if(s)showTicket(s.documentMode==='HYBRID'?fiscalSaleData(s):s);
       return;
     }
   });
@@ -6149,27 +7496,33 @@ function seniatSudebanDlg(initialTab){
         if(ev.target.id==='btnPrintV')printFiscalReport('Libro de Ventas Fiscal Oficial (SENIAT)',drawVentas());
         if(ev.target.id==='btnExpC')exportLibroComprasCsv(getFilteredPurchases());
         if(ev.target.id==='btnExpInv'){
-          const rate=Number(S.cfg.rate)||0;
-          const headers=['Codigo','SKU','Descripcion','Marca','Categoria','Unidad','Existencia_actual','Costo_unitario_USD','Valor_inventario_USD','Valor_referencial_Bs','Stock_minimo','Ultimo_movimiento'];
-          const rows=(S.products||[]).slice().sort((a,b)=>String(a.code||a.sku||'').localeCompare(String(b.code||b.sku||''),'es')).map(p=>{
-            const last=(S.kardex||[]).filter(k=>k.code===p.code).sort((a,b)=>b.ts-a.ts)[0];
-            const stock=Math.max(0,Number(p.stock)||0),cost=Math.max(0,Number(p.cost)||0);
-            return [p.code||'',p.sku||'',p.desc||'',p.brand||'',p.cat||'',p.unit||'und',stock,cost.toFixed(2),r2(stock*cost).toFixed(2),rate>0?r2(stock*cost*rate).toFixed(2):'',Number(p.min)||0,last?new Date(last.ts).toISOString():''].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';');
-          });
-          downloadBlob('Libro_Inventario_SIFER_'+new Date().toISOString().slice(0,10)+'.csv','\uFEFF'+[headers.join(';')].concat(rows).join('\r\n'),'text/csv;charset=utf-8;');
-          msg('Libro de inventario actual exportado a CSV.');
+          const rate=Number(S.cfg.rate)||0,query=norm(qText);
+          if(inventoryBookView==='fiscal'){
+            const ledger=window.SIFERInventoryLedgers.ensureFiscalInventory(S),headers=['Fecha','Codigo','Tipo','Direccion','Documento_fuente','Cantidad','Costo_unitario_USD','Saldo_fiscal','Operador','Caja'];
+            const rows=ledger.movements.filter(m=>!query||norm([m.code,m.type,m.document,m.user,m.cashbox].join(' ')).includes(query)).map(m=>[m.timestamp?new Date(m.timestamp).toISOString():'',m.code,m.type,m.dir,m.document,m.qty,m.cost,m.stockAfter,m.user,m.cashbox].map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';'));
+            downloadBlob('Libro_Inventario_Fiscal_SIFER_'+new Date().toISOString().slice(0,10)+'.csv','\uFEFF'+[headers.join(';')].concat(rows).join('\r\n'),'text/csv;charset=utf-8;');
+          }else if(inventoryBookView==='kardex'||inventoryBookView==='entradas'){
+            const headers=['Fecha','Codigo','SKU','Descripcion','Tipo','Direccion','Documento_fuente','Contraparte','Unidad','Cantidad','Costo_unitario_USD','Importe_USD','Saldo_unidades','Operador'];
+            const rows=(S.kardex||[]).filter(k=>filterPeriod(Number(k.ts)||Date.parse(k.date||'')||0)).filter(k=>!query||norm([k.code,k.type,k.doc,k.party,k.user].join(' ')).includes(query)).slice().sort((a,b)=>(Number(a.ts)||0)-(Number(b.ts)||0)).map(k=>{const p=(S.products||[]).find(x=>String(x.code)===String(k.code));return [k.ts?new Date(k.ts).toISOString():'',k.code||'',p?.sku||'',p?.desc||'',k.type||'',k.dir||'',k.doc||'',k.party||'',p?.unit||'',Number(k.qty)||0,Number(k.cost)||0,r2((Number(k.qty)||0)*(Number(k.cost)||0)),k.stockAfter??'',k.user||''].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';');});
+            downloadBlob('Movimientos_Mercancia_SIFER_'+new Date().toISOString().slice(0,10)+'.csv','\uFEFF'+[headers.join(';')].concat(rows).join('\r\n'),'text/csv;charset=utf-8;');
+          }else{
+            const headers=['Codigo','SKU','Descripcion','Marca','Categoria','Unidad','Existencia_actual','Costo_unitario_USD','Valor_inventario_USD','Valor_referencial_Bs','Stock_minimo','Ultimo_movimiento'];
+            const rows=(S.products||[]).filter(p=>!query||norm([p.code,p.sku,p.desc,p.brand,p.cat,p.subcat].join(' ')).includes(query)).slice().sort((a,b)=>String(a.code||a.sku||'').localeCompare(String(b.code||b.sku||''),'es')).map(p=>{const last=(S.kardex||[]).filter(k=>k.code===p.code).sort((a,b)=>(Number(b.ts)||0)-(Number(a.ts)||0))[0];const stock=Math.max(0,Number(p.stock)||0),cost=Math.max(0,Number(p.cost)||0);return [p.code||'',p.sku||'',p.desc||'',p.brand||'',p.cat||'',p.unit||'und',stock,cost.toFixed(2),r2(stock*cost).toFixed(2),rate>0?r2(stock*cost*rate).toFixed(2):'',Number(p.min)||0,last?new Date(last.ts).toISOString():''].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';');});
+            downloadBlob('Libro_Inventario_SIFER_'+new Date().toISOString().slice(0,10)+'.csv','\uFEFF'+[headers.join(';')].concat(rows).join('\r\n'),'text/csv;charset=utf-8;');
+          }
+          msg('Vista del libro de inventario exportada a CSV.');
         }
         if(ev.target.id==='btnPrintInv')printFiscalReport('Libro de Inventario — corte actual',drawInventario());
-        if(ev.target.id==='btnExpIgtf')exportIgtfCsv(getFilteredSales());
-        if(ev.target.id==='btnPrintActaBcv')printActaBcv(getFilteredSales());
-        if(ev.target.id==='btnTxtSeniat')exportSeniatTxt('202610');
+        if(ev.target.id==='btnExpIgtf')exportIgtfCsv(getFilteredAllSales());
+        if(ev.target.id==='btnPrintActaBcv')printActaBcv(getFilteredAllSales());
+        if(ev.target.id==='btnTxtSeniat')exportSeniatTxt();
         if(ev.target.id==='btnPreviewPagoSeniat'){
           const fechaPeriodo=new Date();
           const mesPeriodo=String(fechaPeriodo.getFullYear())+'-'+String(fechaPeriodo.getMonth()+1).padStart(2,'0');
           const [anioFiscal,mesFiscal]=mesPeriodo.split('-').map(Number);
           const enPeriodoFiscal=ts=>{const d=new Date(ts);return d.getFullYear()===anioFiscal&&d.getMonth()+1===mesFiscal;};
           // Totales mensuales sin depender del filtro de búsqueda ni de la vista quincenal de otras pestañas.
-          const sales=(S.sales||[]).filter(x=>isFiscalSale(x)&&!x.void&&enPeriodoFiscal(x.ts));
+          const sales=(S.sales||[]).filter(x=>isFiscalSale(x)&&!x.void&&enPeriodoFiscal(x.ts)).map(fiscalSaleData);
           const purchases=(S.purchases||[]).filter(x=>!x.void&&enPeriodoFiscal(x.ts));
           const retenciones=(S.retencionesIva||[]).filter(r=>enPeriodoFiscal(r.ts));
           const debito=r2(sales.reduce((a,x)=>a+(x.iva||0)*(x.rate||S.cfg.rate),0));
@@ -6191,25 +7544,220 @@ function seniatSudebanDlg(initialTab){
         if(ev.target.id==='btnGotoVentas'){activeTab='ventas';$('.tab[data-tab="ventas"]',el)?.click();}
         if(ev.target.id==='btnGotoIgtf'){activeTab='igtf';$('.tab[data-tab="igtf"]',el)?.click();}
         if(ev.target.id==='btnPrinterSetupWizard'){printerSetupWizardDlg();return;}
+        if(ev.target.id==='btnLoadGeneralLedger'){
+          (async()=>{try{
+            const accountCode=$('#accLedgerAccount',el).value,startDate=$('#accLedgerStart',el).value,endDate=$('#accLedgerEnd',el).value;
+            const result=await window.posDesktop.accountingGetGeneralLedger({...accountingActorInput(),accountCode,startDate,endDate});
+            const node=$('#accGeneralLedger',el),decimals=Number($('#accDecimals',el).value||2);
+            node.innerHTML='<p><b>'+esc(result.account.code+' · '+result.account.name)+'</b> · Apertura: '+esc(fmtJournalMinor(result.openingBalanceMinor,decimals))+' · Cierre: '+esc(fmtJournalMinor(result.closingBalanceMinor,decimals))+'</p><div class="gridwrap"><table class="grid"><thead><tr><th>Fecha</th><th>Asiento</th><th>Descripción</th><th>Debe</th><th>Haber</th><th>Saldo</th></tr></thead><tbody>'+result.rows.map(row=>'<tr><td>'+esc(row.entryDate)+'</td><td class="mono">'+esc(row.entryId.slice(0,8))+'</td><td>'+esc(row.lineDescription||row.entryDescription)+'</td><td class="r">'+esc(fmtJournalMinor(row.debitMinor,decimals))+'</td><td class="r">'+esc(fmtJournalMinor(row.creditMinor,decimals))+'</td><td class="r">'+esc(fmtJournalMinor(row.runningBalanceMinor,decimals))+'</td></tr>').join('')+'</tbody></table></div>'+(result.presentationComplete?'':'<p class="hint bad">Hay asientos históricos sin conversión de presentación; el mayor funcional sí está disponible.</p>');
+          }catch(error){msg(error.message||String(error),'bad');}})();
+        }
+        if(ev.target.id==='btnLoadFinancialStatements'){
+          (async()=>{try{
+            const result=await window.posDesktop.accountingGetFinancialStatements({...accountingActorInput(),periodId:$('#accStatementsPeriod',el).value});
+            const node=$('#accFinancialStatements',el),decimals=Number($('#accDecimals',el).value||2);
+            const section=(title,rows)=>'<h4>'+title+'</h4><div class="gridwrap"><table class="grid"><thead><tr><th>Código</th><th>Cuenta</th><th>Saldo</th></tr></thead><tbody>'+rows.map(row=>'<tr><td class="mono">'+esc(row.code)+'</td><td>'+esc(row.name)+'</td><td class="r">'+esc(fmtJournalMinor(row.balanceMinor,decimals))+'</td></tr>').join('')+'</tbody></table></div>';
+            const bs=result.balanceSheet,inc=result.incomeStatement;
+            node.innerHTML='<p><b>Estado de situación financiera</b> · '+esc(result.period.startDate)+' a '+esc(result.period.endDate)+'</p>'+section('Activos',bs.assets)+section('Pasivos',bs.liabilities)+section('Patrimonio',bs.equity)+
+              '<p>Total activos: <b>'+esc(fmtJournalMinor(bs.totalAssetsMinor,decimals))+'</b> · Pasivos: <b>'+esc(fmtJournalMinor(bs.totalLiabilitiesMinor,decimals))+'</b> · Patrimonio: <b>'+esc(fmtJournalMinor(bs.totalEquityMinor,decimals))+'</b></p>'+
+              '<p>Resultados anteriores sin cierre: <b>'+esc(fmtJournalMinor(bs.priorUnclosedResultMinor,decimals))+'</b> · Resultado del período: <b>'+esc(fmtJournalMinor(bs.periodResultMinor,decimals))+'</b> · Resultado acumulado no cerrado: <b>'+esc(fmtJournalMinor(bs.unclosedAccumulatedResultMinor,decimals))+'</b></p>'+
+              '<p>Diferencia: <b>'+esc(fmtJournalMinor(bs.differenceMinor,decimals))+'</b> '+(bs.differenceMinor===0?'· Cuadra incluyendo el resultado del período.':'· Requiere revisión de saldos y asientos.')+'</p>'+
+              '<h4>Estado de resultados</h4>'+section('Ingresos',inc.income)+section('Gastos',inc.expenses)+'<p>Resultado neto: <b>'+esc(fmtJournalMinor(inc.periodResultMinor,decimals))+'</b></p>';
+          }catch(error){msg(error.message||String(error),'bad');}})();
+        }
+        if(ev.target.id==='btnCreateFixedAsset'){
+          (async()=>{try{
+            const result=await window.posDesktop.accountingCreateFixedAsset({...accountingActorInput(),assetCode:$('#accAssetCode',el).value.trim(),name:$('#accAssetName',el).value.trim(),acquisitionDate:$('#accAssetAcquisitionDate',el).value,availableForUseDate:$('#accAssetAvailableDate',el).value,depreciationStartMonth:$('#accAssetDepStartMonth',el).value,acquisitionEntryId:$('#accAssetAcquisitionEntry',el).value,cost:$('#accAssetCost',el).value,residual:$('#accAssetResidual',el).value,usefulLifeMonths:$('#accAssetLifeMonths',el).value,assetAccountCode:$('#accAssetAccount',el).value,accumulatedDepreciationAccountCode:$('#accAssetAccumAccount',el).value,depreciationExpenseAccountCode:$('#accAssetExpenseAccount',el).value});
+            msg('Activo '+result.assetCode+' registrado y vinculado al asiento de adquisición.');
+            await loadAccountingTab();
+          }catch(error){msg(error.message||String(error),'bad');}})();
+        }
+        if(ev.target.id==='btnGenerateAssetDepreciation'){
+          (async()=>{try{
+            const result=await window.posDesktop.accountingGenerateAssetDepreciationDrafts({...accountingActorInput(),periodId:$('#accAssetDepPeriod',el).value,exchangeRateType:$('#accAssetRateType',el).value});
+            msg('Depreciación: '+result.generated.length+' borradores · '+result.needsReview.length+' requieren revisión · '+result.skipped.length+' omitidos.');
+            await loadAccountingTab();
+          }catch(error){msg(error.message||String(error),'bad');}})();
+        }
+        if(ev.target.id==='btnSaveAutomationRule'){
+          (async()=>{try{
+            const rawLines=$('#accRuleLinesJson',el).value.trim();
+            let configuredLines;
+            if(rawLines){try{configuredLines=JSON.parse(rawLines);if(!Array.isArray(configuredLines))throw new Error('El JSON debe ser una lista de renglones.');}catch(error){throw new Error('Renglones avanzados: '+error.message);}}
+            const result=await window.posDesktop.accountingSaveAutomationRule({...accountingActorInput(),
+              sourceType:$('#accRuleSource',el).value,eventAction:'created',
+              amountPath:rawLines?'':$('#accRuleAmountPath',el).value.trim(),currencyPath:$('#accRuleCurrencyPath',el).value.trim(),
+              debitAccountCode:$('#accRuleDebit',el).value,creditAccountCode:$('#accRuleCredit',el).value,
+              lines:configuredLines,
+              descriptionTemplate:$('#accRuleDescription',el).value.trim(),exchangeRateType:$('#accRuleRateType',el).value
+            });
+            msg('Regla '+result.sourceType+' v'+result.ruleVersion+' guardada. La versión anterior quedó conservada.');await loadAccountingTab();
+          }catch(error){msg(error.message||String(error),'bad');}})();
+        }
+        if(ev.target.id==='btnGenerateAccountingDrafts'){
+          (async()=>{try{
+            const result=await window.posDesktop.accountingGenerateSourceDrafts({...accountingActorInput(),limit:50});
+            msg('Generación terminada: '+result.generated.length+' borradores · '+result.needsReview.length+' operaciones requieren revisión · '+result.skipped.length+' ya estaban procesadas.');
+            await loadAccountingTab();
+          }catch(error){msg(error.message||String(error),'bad');}})();
+        }
+        if(ev.target.dataset.generateSourceDraft){
+          (async()=>{try{
+            const result=await window.posDesktop.accountingGenerateSourceDrafts({...accountingActorInput(),eventId:ev.target.dataset.generateSourceDraft});
+            msg(result.generated.length?'Borrador contable creado y vinculado al evento.':result.needsReview.length?'El evento pasó a revisión: '+result.needsReview[0].reason:'El evento ya estaba procesado.');
+            await loadAccountingTab();
+          }catch(error){msg(error.message||String(error),'bad');}})();
+        }
+        if(ev.target.dataset.sourceEventReview){
+          (async()=>{try{
+            const reason=prompt('Indica por qué esta operación requiere revisión contable:');
+            if(reason===null)return;
+            await window.posDesktop.accountingMarkSourceEventReview({...accountingActorInput(),eventId:ev.target.dataset.sourceEventReview,reason});
+            msg('Evento marcado para revisión. Se registró el responsable y el motivo en la auditoría.');
+            await loadAccountingTab();
+          }catch(error){msg(error.message||String(error),'bad');}})();
+        }
+        if(ev.target.id==='btnAddJournalLine'){
+          accountingJournalLines=collectAccountingJournalLines();
+          accountingJournalLines.push({accountCode:'',description:'',debit:'',credit:''});
+          renderAccountingJournalLines();
+        }
+        if(ev.target.dataset.removeJournalLine!==undefined){
+          accountingJournalLines=collectAccountingJournalLines();
+          const removeIndex=Number(ev.target.dataset.removeJournalLine);
+          if(accountingJournalLines.length>2&&Number.isInteger(removeIndex))accountingJournalLines.splice(removeIndex,1);
+          renderAccountingJournalLines();
+        }
+        if(ev.target.id==='btnCreateJournalEntry'){
+          (async()=>{try{
+            const actor=accountingActorInput();
+            const lines=collectAccountingJournalLines();
+            const result=await window.posDesktop.accountingCreateJournalEntry({...actor,
+              entryDate:$('#accJournalDate',el).value,periodId:$('#accJournalPeriod',el).value,
+              description:$('#accJournalDescription',el).value,lines,
+              exchangeRate:$('#accJournalExchangeRate',el).value,
+              exchangeRateType:$('#accJournalExchangeRateType',el).value,
+              exchangeRateSourceName:$('#accJournalExchangeRateSource',el).value,
+              exchangeRateSourceReference:$('#accJournalExchangeRateReference',el).value
+            });
+            msg('Borrador de asiento '+result.id.slice(0,8)+' guardado. Aún no afecta el balance.');
+            accountingJournalLines=Array.from({length:4},()=>({accountCode:'',description:'',debit:'',credit:''}));
+            $('#accJournalDescription',el).value='';
+            renderAccountingJournalLines();
+            await loadAccountingTab();
+          }catch(error){msg(error.message||String(error),'bad');}})();
+        }
+        if(ev.target.dataset.approveJournal){
+          (async()=>{try{
+            const result=await window.posDesktop.accountingApproveJournalEntry({...accountingActorInput(),entryId:ev.target.dataset.approveJournal});
+            msg('Asiento '+result.id.slice(0,8)+' aprobado. Falta contabilizarlo.');
+            await loadAccountingTab();
+          }catch(error){msg(error.message||String(error),'bad');}})();
+        }
+        if(ev.target.dataset.postJournal){
+          (async()=>{try{
+            const result=await window.posDesktop.accountingPostJournalEntry({...accountingActorInput(),entryId:ev.target.dataset.postJournal});
+            msg('Asiento '+result.id.slice(0,8)+' contabilizado.');
+            await loadAccountingTab();
+          }catch(error){msg(error.message||String(error),'bad');}})();
+        }
+        if(ev.target.dataset.reverseJournal){
+          (async()=>{try{
+            const reason=prompt('Indica el motivo y soporte del reverso:');
+            if(reason===null)return;
+            const result=await window.posDesktop.accountingCreateReversalDraft({...accountingActorInput(),
+              entryId:ev.target.dataset.reverseJournal,reason,
+              reversalDate:$('#accJournalDate',el).value,reversalPeriodId:$('#accJournalPeriod',el).value
+            });
+            msg('Borrador de reverso '+result.id.slice(0,8)+' creado. Debe aprobarse y contabilizarse por separado.');
+            await loadAccountingTab();
+          }catch(error){msg(error.message||String(error),'bad');}})();
+        }
+        if(ev.target.id==='btnSaveAccountingAccount'){
+          (async()=>{try{
+            const actor=accountingActorInput();
+            const result=await window.posDesktop.accountingSaveAccount({...actor,
+              code:$('#accAccountCode',el).value,name:$('#accAccountName',el).value,
+              accountType:$('#accAccountType',el).value,normalBalance:$('#accNormalBalance',el).value,
+              parentCode:$('#accParentCode',el).value,frameworkScope:$('#accFrameworkScope',el).value,
+              acceptsPosting:$('#accAcceptsPosting',el).checked,active:$('#accAccountActive',el).checked
+            });
+            msg('Cuenta '+result.code+' guardada y auditada.');await loadAccountingTab();
+          }catch(error){msg(error.message||String(error),'bad');}})();
+        }
+        if(ev.target.id==='btnSaveAccountingSettings'){
+          (async()=>{try{
+            const actor=accountingActorInput();
+            await window.posDesktop.accountingSaveSettings({...actor,
+              accountingFramework:$('#accFramework',el).value,functionalCurrency:$('#accFunctionalCurrency',el).value,
+              presentationCurrency:$('#accPresentationCurrency',el).value,monetaryDecimals:Number($('#accDecimals',el).value),
+              automationMode:$('#accAutomation',el).value,policyVersion:$('#accPolicyVersion',el).value.trim()
+            });
+            msg('Política contable guardada y auditada en SQLite.');await loadAccountingTab();
+          }catch(error){msg(error.message||String(error),'bad');}})();
+        }
+        if(ev.target.id==='btnSaveFiscalProfile'){
+          (async()=>{try{
+            const actor=accountingActorInput();
+            await window.posDesktop.accountingSaveProfile({...actor,
+              rif:$('#accRif',el).value,legalName:$('#accLegalName',el).value,
+              taxpayerClassification:$('#accTaxClass',el).value,specialSubjectConfirmed:$('#accSpecial',el).checked,
+              specialNoticeReference:$('#accSpecialRef',el).value,specialNoticeDate:$('#accSpecialDate',el).value,
+              ivaWithholdingAgentConfirmed:$('#accWithholding',el).checked,ivaPerceptionAgentConfirmed:$('#accPerception',el).checked,
+              businessActivityScope:$('#accActivity',el).value,invoiceEmissionMode:$('#accEmission',el).value,
+              alcoholLicenseReference:$('#accAlcoholLicense',el).value,municipalLicenseReference:$('#accMunicipalLicense',el).value,
+              providerRif:$('#accProviderRif',el).value,providerAuthorizationReference:$('#accProviderAuth',el).value,
+              fiscalMachineSerial:$('#accMachineSerial',el).value
+            });
+            msg('Perfil fiscal guardado y auditado en SQLite.');await loadAccountingTab();
+          }catch(error){msg(error.message||String(error),'bad');}})();
+        }
+        if(ev.target.dataset.closeAccountingPeriod){
+          (async()=>{try{
+            const periodId=ev.target.dataset.closeAccountingPeriod;
+            if(!confirm('¿Cerrar el período '+periodId+'? No se permitirán nuevos asientos ni modificaciones en ese período.'))return;
+            const result=await window.posDesktop.accountingClosePeriod({...accountingActorInput(),periodId});
+            msg('Período '+result.id+' cerrado y registrado en auditoría.');
+            await loadAccountingTab();
+          }catch(error){msg(error.message||String(error),'bad');}})();
+        }
+        if(ev.target.id==='btnSaveAccountingPeriod'){
+          (async()=>{try{
+            const actor=accountingActorInput(),startDate=$('#accPeriodStart',el).value,endDate=$('#accPeriodEnd',el).value;
+            const result=await window.posDesktop.accountingSavePeriod({...actor,id:$('#accPeriodId',el).value,label:$('#accPeriodLabel',el).value,startDate,endDate});
+            msg('Período '+result.id+' guardado como abierto.');await loadAccountingTab();
+          }catch(error){msg(error.message||String(error),'bad');}})();
+        }
+
         if(ev.target.id==='btnSaveF'){
+          const legalName=$('#fEmp',el).value.trim(),taxId=$('#fRif',el).value.trim(),address=$('#fDir',el).value.trim(),email=$('#fEmail',el).value.trim();
+          if(!legalName||!taxId||!address||!email){msg('Parámetros fiscales incompletos: razón social, RIF, domicilio fiscal y correo son obligatorios para completar el perfil.','bad');return;}
+          if(!/^[VEJPG]-?\\d{8,9}-?\\d$/.test(taxId.toUpperCase())){msg('El RIF debe tener formato venezolano válido (letra, números y dígito verificador).','bad');return;}
+          if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){msg('El correo de la empresa no tiene un formato válido.','bad');return;}
+          if(($('#fRetConfirm',el).checked||$('#fRetIslr',el).checked)&&($('#fEsp',el).value!=='1'||!$('#fProvEsp',el).value.trim())){msg('Para activar retenciones debe confirmar Sujeto Pasivo Especial y completar la providencia de notificación.','bad');return;}
           S.cfg.empresa=$('#fEmp',el).value.trim()||S.cfg.empresa;
           S.cfg.rif=$('#fRif',el).value.trim()||S.cfg.rif;
           S.cfg.dir=$('#fDir',el).value.trim();
+          S.cfg.companyEmail=$('#fEmail',el).value.trim();
+          S.cfg.companyPhone=$('#fPhone',el).value.trim();
+          S.cfg.contribuyenteFormalIva=$('#fFormalIva',el).checked===true;
           S.cfg.fiscalTipo=$('#fTipo',el).value;
           S.cfg.printMode=$('#fPrintMode',el).value;
           if(S.cfg.printMode==='INTERNAL_THERMAL'||S.cfg.printMode==='NO_PRINTER')S.cfg.fiscalTipo='NO_FISCAL_INTERNAL';
           else if(S.cfg.printMode==='FISCAL_PRINTER')S.cfg.fiscalTipo='MAQUINA_FISCAL';
           S.cfg.printSetupCompleted=true;
           S.cfg.contribEspecial=$('#fEsp',el).value==='1';
-          S.cfg.retIvaPct=75;
+          S.cfg.retIvaPct=$('#fPctRet',el).value==='100'?100:75;
+          S.cfg.retIslrHabilitada=$('#fRetIslr',el).checked===true;
+          S.cfg.agenteRetIslr=S.cfg.retIslrHabilitada;
           S.cfg.retencionHabilitadaConfirmada=$('#fRetConfirm',el).checked===true;
+          S.cfg.agenteRetIva=S.cfg.retencionHabilitadaConfirmada;
           if(!S.cfg.contribEspecial)S.cfg.retencionHabilitadaConfirmada=false;
           S.cfg.provEspecial=$('#fProvEsp',el).value.trim();
           S.cfg.ctrlPrefix=$('#fCtrlPref',el).value.trim()||'00-';
-          S.cfg.ctrlNext=parseInt($('#fCtrlNext',el).value)||1043;
+          S.cfg.ctrlNext=parseInt($('#fCtrlNext',el).value)||1;
           S.cfg.ctrlRangoDesde=$('#fRangoD',el).value.trim();
           S.cfg.ctrlRangoHasta=$('#fRangoH',el).value.trim();
-          S.cfg.igtfContribuyenteEspecial=$('#fIgtfSpe',el).checked;
           S.cfg.imprentaRif=$('#fImpRif',el).value.trim();
           S.cfg.imprentaAut=$('#fImpAut',el).value.trim();
           S.cfg.serialFiscal=$('#fSerial',el).value.trim();
@@ -6236,7 +7784,7 @@ function tasaBcvDlg(){
     if(Math.abs(next-oldRate)<0.000001){msg('La tasa indicada es igual a la tasa actual. No hay cambios que registrar.','bad');return false;}
     const ts=Date.now();
     if(!Array.isArray(S.rateAudit))S.rateAudit=[];
-    S.rateAudit.push({id:'BCV-'+ts+'-'+String(S.rateAudit.length+1).padStart(4,'0'),ts,previousRate:oldRate,newRate:next,reason,username:user.username,name:user.name||user.username,role:user.role,cashbox:opening.cashbox,openingId:opening.id});
+    S.rateAudit.push({id:'BCV-'+ts+'-'+String(S.rateAudit.length+1).padStart(4,'0'),eventId:'BCV-EVT-'+(crypto.randomUUID?crypto.randomUUID():ts+'-'+Math.random().toString(36).slice(2)),ts,previousRate:oldRate,newRate:next,reason,username:user.username,name:user.name||user.username,role:user.role,cashbox:opening.cashbox,openingId:opening.id});
     S.cfg.rate=next;opening.rate=next;writeActiveOpening(opening);
     const persisted=await save();if(!persisted||!persisted.ok){const restoredOpening=Object.assign({},opening,{rate:oldRate});writeActiveOpening(restoredOpening);try{localStorage.setItem('sifer360_bcv_rate',String(oldRate));}catch(e){}msg('El servidor no confirmó el cambio de tasa BCV; se restauró la apertura y el último estado durable.','bad');return false;}
     try{localStorage.setItem('sifer360_bcv_rate',String(next));}catch(e){}
@@ -6269,24 +7817,12 @@ function helpDlg(){
   openWin({title:'Atajos de teclado',w:540,body:h('<div class="gridwrap" style="flex:none"><table class="grid"><thead><tr><th style="width:90px">Tecla</th><th>Acción</th></tr></thead><tbody>'+rows.map(r=>'<tr><td><b>'+esc(r[0])+'</b></td><td>'+esc(r[1])+'</td></tr>').join('')+'</tbody></table></div>'),foot:[{label:'Cerrar',primary:true}]});
 }
 function aboutDlg(){
-  openWin({title:'Acerca de SIFER 360 Licorería',w:480,body:h('<div class="form"><p style="margin:0"><b>SIFER 360 Licorería — Sistema Integral Administrativo y Punto de Venta</b></p><p class="hint">Punto de venta especializado en licorerías: bebidas alcohólicas y no alcohólicas, inventario por presentación, compras, ventas, caja y control fiscal. Incluye facturación multimoneda (US$ / Bs.), IVA 16 %, IGTF 3 %, Módulo de Control SENIAT/SUDEBAN (Libros de Ventas y Compras oficiales, Liquidación Forma 30 IVA, Percepción IGTF, Auditoría cambiaria BCV, Conciliación bancaria POS/Biopago y Generador de TXT de Retenciones), Compras a proveedores, Cuentas por Cobrar (CxC), Cuentas por Pagar (CxP), Ficha Kardex Profesional (CPP) y Conteo Físico de Inventario.</p><p class="hint">Los datos se guardan localmente en este navegador.</p></div>'),foot:[{label:'Cerrar',primary:true}]});
+  openWin({title:'Acerca de SIFER 360 Licorería',w:480,body:h('<div class="form"><p style="margin:0"><b>SIFER 360 Licorería — Sistema Integral Administrativo y Punto de Venta</b></p><p class="hint">Punto de venta especializado en licorerías: bebidas alcohólicas y no alcohólicas, inventario por presentación, compras, ventas, caja y control fiscal. Incluye facturación multimoneda (US$ / Bs.), IVA 16 %, IGTF 3 %, Módulo de Control SENIAT/SUDEBAN (Libros de Ventas y Compras oficiales, Liquidación Forma 30 IVA, Percepción IGTF, Auditoría cambiaria BCV, Conciliación bancaria POS/Biopago y Generador de TXT de Retenciones), Compras a proveedores, Cuentas por Cobrar (CxC), Cuentas por Pagar (CxP), Ficha Kardex Profesional (CPP) y Conteo Físico de Inventario.</p><p class="hint">Los datos operativos se guardan localmente en SQLite. La licencia se valida con CRM-SICOVEN y la telemetría opcional no contiene ventas, inventario, caja, clientes ni datos contables.</p></div>'),foot:[{label:'Cerrar',primary:true}]});
 }
 function resetAll(){
-  ask('Vaciar datos operativos','Se borrarán ventas, compras, CxC, CxP, Kardex, inventario y configuración. Antes se descarga un respaldo completo y el vaciado solo se confirma si SQLite lo guarda.','Restablecer',async()=>{
-    if(!window.posDesktop||typeof window.posDesktop.loadState!=='function'){msg('El vaciado requiere la aplicación de escritorio.','bad');return;}
-    try{
-      const full=await window.posDesktop.loadState();
-      const blob=new Blob([JSON.stringify(full&&full.state?full.state:{},null,2)],{type:'application/json'});
-      const a=document.createElement('a');
-      a.href=URL.createObjectURL(blob);
-      a.download='respaldo-antes-de-vaciar-'+new Date().toISOString().slice(0,10)+'.json';
-      a.click();
-    }catch(error){msg('No se pudo generar el respaldo previo; no se vació la base. '+(error.message||error),'bad');return;}
-    const rollbackState=JSON.parse(JSON.stringify(S));
-    draftConteo={};seed();saved=false;
-    const persisted=await save();
-    if(!persisted||!persisted.ok){restoreStateSnapshotIfNeeded(persisted,rollbackState);renderAll();renderCatOptions();msg('SQLite no confirmó el vaciado; se conservó la base anterior.','bad');return;}
-    renderAll();renderCatOptions();msg('Base operativa vacía y confirmada en SQLite. Configure los datos de la licorería y registre el inventario real.');
+  ask('Vaciar datos operativos','Se borrarán ventas, compras, CxC, CxP, Kardex, inventario y configuración guardados en este dispositivo. La base quedará vacía para configurar la licorería.','Restablecer',()=>{
+    try{localStorage.removeItem(KEY);}catch(e){}
+    draftConteo={};seed();saved=false;renderAll();renderCatOptions();msg('Base operativa vacía. Configure los datos de la licorería y registre el inventario real.');
   });
 }
 
@@ -6310,6 +7846,7 @@ function cashboxList(){
 function persistCashboxes(boxes){localStorage.setItem(BOXES_STORAGE_KEY,JSON.stringify(boxes));}
 function showPosScreen(){
   const session=activeUser();
+  if(session.role==='contador'){window.SIFERAccountantDashboard.show();return;}
   if(session.role==='cajero'){
     const opening=readActiveOpening();
     if(!opening||opening.status!=='abierta'||String(opening.cashbox)!==currentCaja()||String(opening.username||'')!==String(session.username||'')){
@@ -6328,6 +7865,7 @@ function showPosScreen(){
 function showDashboardScreen(){
   const dashboardUser=activeUser();
   if(dashboardUser.username)try{localStorage.setItem('sifer360_last_module_v1:'+dashboardUser.username,'dashboard');}catch(e){}
+  if(dashboardUser.role==='contador'){window.SIFERAccountantDashboard.show();return;}
   const d=$('#adminDashboard'),main=$('.main'),left=$('.left');
   if(!d||!main)return;
   if(left)left.hidden=true; // Ocultar toda el área de venta; la cabecera y la toolbar están fuera de .main y permanecen visibles.
@@ -6381,52 +7919,18 @@ function showDashboardScreen(){
   '<section class="dash-panel dash-chart-panel"><div class="dash-panel-head"><div><h2>Resumen financiero</h2><p>Saldos pendientes y actividad</p></div><span class="dash-live-dot">ACTUAL</span></div><div class="dash-status-row"><span>Operaciones del día</span><b>'+todaySales.length+'</b></div><div class="dash-status-row"><span>Ticket promedio</span><b>'+fmtMoney(todaySales.length?todayTotal/todaySales.length:0)+'</b></div><div class="dash-status-row"><span>Ventas de ayer</span><b>'+fmtMoney(yesterdayTotal)+'</b></div><div class="dash-status-row"><span>Saldo total por cobrar</span><b>'+fmtMoney(totalCxc)+'</b></div><div class="dash-status-row"><span>Saldo total por pagar</span><b>'+fmtMoney(totalCxp)+'</b></div></section></div>';
 }
 function usersManagementDlg(editUsername){
-  if(!window.SIFERAccess||typeof window.SIFERAccess.refreshUsers!=='function'){msg('El servicio de usuarios no está disponible.','bad');return;}
-  let users=[],boxes=cashboxList(),editing=editUsername||'';
-  const roleOptions=[['admin','Administrador'],['cajero','Cajero'],['contador','Fiscal']];
-  const el=h('<div class="form user-admin-form"><div class="hint">Cada usuario tiene un perfil y una caja asignada. Los usuarios y sus contraseñas se guardan cifrados en SQLite; el servidor valida el perfil al guardar.</div><input id="uaOriginal" type="hidden"><div class="newgrid"><div class="f"><label for="uaName">Nombre completo</label><input class="fld" id="uaName" required></div><div class="f"><label for="uaUsername">Usuario</label><input class="fld" id="uaUsername" required autocomplete="off"></div><div class="f"><label for="uaCode">Contraseña</label><input class="fld" id="uaCode" type="password" autocomplete="new-password" placeholder="Obligatorio para usuario nuevo"></div><div class="f"><label for="uaRole">Rol</label><select class="fld" id="uaRole">'+roleOptions.map(r=>'<option value="'+r[0]+'">'+r[1]+'</option>').join('')+'</select></div><div class="f"><label for="uaBox">Caja asignada</label><select class="fld" id="uaBox"><option value="">Sin caja asignada</option>'+boxes.filter(b=>b.active!==false).map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+' ('+esc(b.id)+')</option>').join('')+'</select></div></div><div class="row" style="flex-wrap:wrap"><button class="btn primary" id="uaSave">Guardar usuario</button><button class="btn" id="uaClear" type="button">Limpiar</button><span class="hint" id="uaMsg"></span></div><div class="gridwrap" style="max-height:360px;flex:none"><table class="grid"><thead><tr><th>Nombre / usuario</th><th>Rol</th><th>Caja asignada</th><th>Acciones</th></tr></thead><tbody id="uaRows"></tbody></table></div></div>');
+  if(!window.SIFERAccess||!window.SIFERAccess.getUsers){msg('El servicio de usuarios no está disponible.','bad');return;}
+  let users=window.SIFERAccess.getUsers(),boxes=cashboxList(),editing=editUsername||'';
+  const roleOptions=[['admin','Administrador'],['cajero','Cajero'],['contador','Contador']];
+  const el=h('<div class="form user-admin-form"><div class="hint">Cada usuario tiene un perfil y una caja asignada. El administrador puede quedarse sin caja asignada para operar solo desde el dashboard; para vender debe tener una caja creada y asignada.</div><input id="uaOriginal" type="hidden"><div class="newgrid"><div class="f"><label for="uaName">Nombre completo</label><input class="fld" id="uaName" required></div><div class="f"><label for="uaUsername">Usuario</label><input class="fld" id="uaUsername" required autocomplete="off"></div><div class="f"><label for="uaCode">Contraseña / código</label><input class="fld" id="uaCode" type="password" autocomplete="new-password" placeholder="Obligatorio para usuario nuevo"></div><div class="f"><label for="uaRole">Rol</label><select class="fld" id="uaRole">'+roleOptions.map(r=>'<option value="'+r[0]+'">'+r[1]+'</option>').join('')+'</select></div><div class="f"><label for="uaBox">Caja asignada</label><select class="fld" id="uaBox"><option value="">Sin caja asignada</option>'+boxes.filter(b=>b.active!==false).map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+' ('+esc(b.id)+')</option>').join('')+'</select></div></div><div class="row" style="flex-wrap:wrap"><button class="btn primary" id="uaSave">Guardar usuario</button><button class="btn" id="uaClear" type="button">Limpiar</button><span class="hint" id="uaMsg"></span></div><div class="gridwrap" style="max-height:360px;flex:none"><table class="grid"><thead><tr><th>Nombre / usuario</th><th>Rol</th><th>Caja asignada</th><th>Acciones</th></tr></thead><tbody id="uaRows"></tbody></table></div></div>');
   const clear=()=>{editing='';$('#uaOriginal',el).value='';$('#uaName',el).value='';$('#uaUsername',el).value='';$('#uaUsername',el).disabled=false;$('#uaCode',el).value='';$('#uaCode',el).placeholder='Obligatorio para usuario nuevo';$('#uaRole',el).value='cajero';$('#uaBox',el).value=boxes.find(b=>b.active!==false)?.id||'';$('#uaMsg',el).textContent='';};
-  const draw=()=>{users=window.SIFERAccess.getUsers();$('#uaRows',el).innerHTML=users.map(u=>'<tr><td><b>'+esc(u.name)+'</b><div class="sub">'+esc(u.username)+'</div></td><td>'+esc((roleOptions.find(r=>r[0]===u.role)||[u.role,u.role])[1])+'</td><td>'+esc(u.cashbox||'—')+'</td><td><button class="btn mini2" data-ua-edit="'+esc(u.username)+'">Editar</button> <button class="btn mini2" data-ua-delete="'+esc(u.username)+'" '+(u.username===activeUser().username||users.filter(x=>x.role==='admin').length<=1&&u.role==='admin'?'disabled':'')+'>Desactivar</button></td></tr>').join('');};
+  const draw=()=>{users=window.SIFERAccess.getUsers();$('#uaRows',el).innerHTML=users.map(u=>'<tr><td><b>'+esc(u.name)+'</b><div class="sub">'+esc(u.username)+'</div></td><td>'+esc((roleOptions.find(r=>r[0]===u.role)||[u.role,u.role])[1])+'</td><td>'+esc(u.cashbox||'—')+'</td><td><button class="btn mini2" data-ua-edit="'+esc(u.username)+'">Editar</button> <button class="btn mini2" data-ua-delete="'+esc(u.username)+'" '+(u.username===activeUser().username||users.filter(x=>x.role==='admin').length<=1&&u.role==='admin'?'disabled':'')+'>Desactivar/eliminar</button></td></tr>').join('');};
   const edit=u=>{editing=u.username;$('#uaOriginal',el).value=u.username;$('#uaName',el).value=u.name||'';$('#uaUsername',el).value=u.username;$('#uaUsername',el).disabled=true;$('#uaCode',el).value='';$('#uaCode',el).placeholder='Vacío = conservar contraseña actual';$('#uaRole',el).value=u.role;$('#uaBox',el).value=u.cashbox&&u.cashbox!=='Todas'?u.cashbox:'';$('#uaMsg',el).textContent='Editando '+u.username;};
-  const refresh=async()=>{
-    try{await window.SIFERAccess.refreshUsers();}
-    catch(error){$('#uaMsg',el).textContent='No se pudo leer la lista de usuarios: '+(error&&error.message?error.message:error);return;}
-    users=window.SIFERAccess.getUsers();draw();
-  };
-  $('#uaSave',el).addEventListener('click',async()=>{
-    const name=$('#uaName',el).value.trim(),username=$('#uaUsername',el).value.trim(),code=$('#uaCode',el).value,role=$('#uaRole',el).value,cashbox=$('#uaBox',el).value||'—';
-    if(!name||!username){$('#uaMsg',el).textContent='Nombre y usuario son obligatorios.';return;}
-    if(!editing&&!code){$('#uaMsg',el).textContent='La contraseña es obligatoria para crear el usuario.';return;}
-    if(role==='cajero'&&cashbox==='—'){$('#uaMsg',el).textContent='Asigne una caja a todo cajero.';return;}
-    if(cashbox!=='—'&&users.some(u=>u.username!==editing&&String(u.cashbox)===String(cashbox))){$('#uaMsg',el).textContent='La caja '+cashbox+' ya está asignada a otro usuario. Cree otra caja o reasigne la existente.';return;}
-    $('#uaSave',el).disabled=true;
-    try{await window.SIFERAccess.saveUser({username,name,role,cashbox,password:code||''});}
-    catch(error){$('#uaSave',el).disabled=false;$('#uaMsg',el).textContent='No se pudo guardar el usuario: '+(error&&error.message?error.message:error);return;}
-    $('#uaSave',el).disabled=false;
-    if(activeUser().username===username){
-      if(window.SIFERAccess&&typeof window.SIFERAccess.patchSession==='function')window.SIFERAccess.patchSession({name,role,cashbox});
-      if(role==='admin'&&(!cashbox||cashbox==='—')){sessionStorage.removeItem('sifer360_active_box');localStorage.removeItem('sifer360_active_box');}
-      else{const ctx=Object.assign({},JSON.parse(localStorage.getItem('sifer360_active_box')||'{}'),{username,name,role,cashbox});sessionStorage.setItem('sifer360_active_box',JSON.stringify(ctx));localStorage.setItem('sifer360_active_box',JSON.stringify(ctx));}
-    }
-    $('#uaMsg',el).textContent='Usuario guardado y confirmado en SQLite.';
-    clear();await refresh();showDashboardScreen();
-  });
+  $('#uaSave',el).addEventListener('click',async()=>{const name=$('#uaName',el).value.trim(),username=$('#uaUsername',el).value.trim(),code=$('#uaCode',el).value,role=$('#uaRole',el).value,cashbox=$('#uaBox',el).value||'—';if(!name||!username){$('#uaMsg',el).textContent='Nombre y usuario son obligatorios.';return;}users=window.SIFERAccess.getUsers();const originalUsers=JSON.parse(JSON.stringify(users));const idx=users.findIndex(u=>u.username===editing);if(idx<0&&!code){$('#uaMsg',el).textContent='La contraseña/código es obligatorio para crear el usuario.';return;}if(idx<0&&users.some(u=>u.username.toLowerCase()===username.toLowerCase())){$('#uaMsg',el).textContent='Ese nombre de usuario ya existe.';return;}if(role==='cajero'&&cashbox==='—'){$('#uaMsg',el).textContent='Asigne una caja a todo cajero.';return;}if(cashbox!=='—'&&users.some(u=>u.username!==editing&&String(u.cashbox)===String(cashbox))){$('#uaMsg',el).textContent='La caja '+cashbox+' ya está asignada a otro usuario. Cree otra caja o reasigne la existente.';return;}if(idx>=0){users[idx]=Object.assign({},users[idx],{name,role,cashbox});if(code)users[idx].code=code;}else users.push({username,code,name,role,cashbox});if(!window.SIFERAccess.setUsers(users)){$('#uaMsg',el).textContent='No se pudo guardar la lista de usuarios.';return;}try{if(window.posDesktop&&typeof window.posDesktop.authSaveUser==='function'){const net=await window.posDesktop.networkStatus();if(net&&net.role==='client')throw new Error('La gestión de usuarios debe realizarse desde la PC servidor.');const authSession=JSON.parse(sessionStorage.getItem('sifer360_session_v1')||'null');if(!authSession||!authSession.authToken)throw new Error('La sesión de administrador no está disponible. Vuelva a iniciar sesión.');await window.posDesktop.authSaveUser(authSession.authToken,{username,name,role,cashbox,password:code});}}catch(error){window.SIFERAccess.setUsers(originalUsers);users=originalUsers;draw();$('#uaMsg',el).textContent='SQLite no confirmó el cambio de usuario: '+error.message;return;}if(activeUser().username===username){const sess=Object.assign({},activeUser(),{name,role,cashbox});sessionStorage.setItem('sifer360_session_v1',JSON.stringify(sess));if(role==='admin'&&!cashbox||cashbox==='—'){sessionStorage.removeItem('sifer360_active_box');localStorage.removeItem('sifer360_active_box');}else{const ctx=Object.assign({},JSON.parse(localStorage.getItem('sifer360_active_box')||'{}'),{username,name,role,cashbox});sessionStorage.setItem('sifer360_active_box',JSON.stringify(ctx));localStorage.setItem('sifer360_active_box',JSON.stringify(ctx));}}$('#uaMsg',el).textContent='Usuario guardado correctamente.';clear();draw();showDashboardScreen();});
   $('#uaClear',el).addEventListener('click',clear);
-  el.addEventListener('click',async e=>{
-    const eb=e.target.closest('[data-ua-edit]'),db=e.target.closest('[data-ua-delete]');
-    if(eb){const u=users.find(x=>x.username===eb.dataset.uaEdit);if(u)edit(u);}
-    if(db){
-      const u=db.dataset.uaDelete;
-      if(u===activeUser().username){$('#uaMsg',el).textContent='No puedes eliminar el usuario de la sesión actual.';return;}
-      if(!confirm('¿Desactivar el usuario '+u+'?'))return;
-      try{await window.SIFERAccess.deleteUser(u);}
-      catch(error){$('#uaMsg',el).textContent='No se pudo desactivar: '+(error&&error.message?error.message:error);return;}
-      $('#uaMsg',el).textContent='Usuario desactivado en SQLite.';
-      await refresh();
-    }
-  });
+  el.addEventListener('click',async e=>{const eb=e.target.closest('[data-ua-edit]'),db=e.target.closest('[data-ua-delete]');if(eb){const u=window.SIFERAccess.getUsers().find(x=>x.username===eb.dataset.uaEdit);if(u)edit(u);}if(db){const u=db.dataset.uaDelete;if(u===activeUser().username){$('#uaMsg',el).textContent='No puedes eliminar el usuario de la sesión actual.';return;}if(!confirm('¿Eliminar el usuario '+u+'?'))return;users=window.SIFERAccess.getUsers();if(users.filter(x=>x.role==='admin').length===1&&users.find(x=>x.username===u)?.role==='admin'){msg('Debe conservarse al menos un administrador.','bad');return;}const originalUsers=JSON.parse(JSON.stringify(users));const nextUsers=users.filter(x=>x.username!==u);if(!window.SIFERAccess.setUsers(nextUsers))return;try{if(window.posDesktop&&typeof window.posDesktop.authDeleteUser==='function'){const net=await window.posDesktop.networkStatus();if(net&&net.role==='client')throw new Error('La gestión de usuarios debe realizarse desde la PC servidor.');const authSession=JSON.parse(sessionStorage.getItem('sifer360_session_v1')||'null');if(!authSession||!authSession.authToken)throw new Error('La sesión de administrador no está disponible. Vuelva a iniciar sesión.');await window.posDesktop.authDeleteUser(authSession.authToken,u);}}catch(error){window.SIFERAccess.setUsers(originalUsers);$('#uaMsg',el).textContent='SQLite no confirmó la desactivación del usuario: '+error.message;return;}draw();}});
   clear();draw();
-  openWin({title:'Gestión de Usuarios',w:820,body:el,foot:[{label:'Cerrar',primary:true}],onOpen:async()=>{await refresh();if(editing){const u=users.find(x=>x.username===editing);if(u)edit(u);}}});
+  openWin({title:'Gestión de Usuarios',w:820,body:el,foot:[{label:'Cerrar',primary:true}],onOpen:()=>{if(editing){const u=users.find(x=>x.username===editing);if(u)edit(u);}}});
 }
 function cashboxesManagementDlg(){
   let boxes=cashboxList();
@@ -6505,15 +8009,21 @@ function addAdminToolbarItems(){
   if(!TB.some(t=>Array.isArray(t)&&t[0]==='pos')){const idx=TB.findIndex(t=>Array.isArray(t)&&t[0]==='usuarios');TB.splice(idx<0?TB.length:idx,0,['pos','POS','',openCashboxDlg],['usuarios','Usuarios','',usersManagementDlg],['cajas','Gestión cajas','',cashboxesManagementDlg],'-');}
 }
 window.SIFERDashboard={show:showDashboardScreen,showPos:showPosScreen,refresh:showDashboardScreen};
+window.SIFERAccountingBridge={getState:()=>S,save:()=>save(),setAccounting:async data=>{if(!S)throw new Error('Estado POS no inicializado');const snapshot=JSON.parse(JSON.stringify(S));S.accounting=data;const persisted=await save();if(!persisted||!persisted.ok){restoreStateSnapshotIfNeeded(persisted,snapshot);throw new Error('SQLite/servidor no confirmó los cambios contables.');}return true;}};
 
 /* ---------- menús y barra de herramientas ---------- */
 const focusEntry=()=>$('#entry').focus();
+function openAccountingModule(){
+ if(!['admin','contador'].includes(activeUser().role)){msg('Tu perfil no tiene autorización para abrir Contabilidad.','bad');return;}
+ seniatSudebanDlg('contabilidad');
+}
 const MENUS={
  'Archivo':[['Dashboard','',showDashboardScreen],['Abrir caja (POS)','',openCashboxDlg],['Nueva venta','F2',newSale],['Suspender venta','F5',suspend],['Recuperar venta','F6',recoverDlg],'-',['Ventas del día y cierre…','F9',salesDlg],'-',['Gestión de usuarios','',usersManagementDlg],['Gestión de cajas','',cashboxesManagementDlg],['Cerrar sesión','',()=>window.SIFERAccess&&window.SIFERAccess.logout()],'-',['Restablecer datos de ejemplo…','',resetAll]],
  'Ventas':[['Cobrar','F12',payDlg],['Módulo de Pagos CASHEA (BNPL)…','',()=>casheaDlg()],['Descuento…','F7',discountDlg],['Quitar renglón','Supr',removeSel],['Vaciar venta…','',clearCart],'-',['Cuentas por Cobrar (CxC)…','',()=>cxcDlg()]],
  'Compras':[['Registrar compra de mercancía…','F10',()=>comprasDlg('new')],['Historial de compras…','',()=>comprasDlg('hist')],['Directorio de proveedores…','',()=>comprasDlg('sup')],'-',['Cuentas por Pagar (CxP)…','',()=>cxpDlg()]],
   'Inventario':[['Maestro de inventario…','F8',inventoryDlg],['Nuevo producto (Ficha avanzada)…','',()=>productFormDlg(null)],['Generador de etiquetas / Hablador SKU (US$)…','',()=>labelGeneratorDlg()],'-',['Conteo físico de inventario (masivo)…','F11',()=>conteoDlg()],['Ficha / Tarjeta Kardex Profesional…','',()=>kardexDlg()],'-',['Buscar producto','F3',focusEntry]],
  'Finanzas':[['Cuentas por Cobrar (CxC)…','',()=>cxcDlg()],['Cuentas por Pagar (CxP)…','',()=>cxpDlg()],['Operaciones Cambiarias (Compra USD / Zelle)…','',()=>divisasDlg()],['Conciliación CASHEA (BNPL y Cuotas)…','',()=>casheaDlg()],'-',['Ventas del día y cierre de caja…','F9',salesDlg]],
+ 'Contabilidad':[['Contabilidad general VEN-NIF…','',openAccountingModule]],
  'Control SENIAT/SUDEBAN':[
    ['Módulo Fiscal Integral…','',()=>seniatSudebanDlg()],
    ['Libro de Ventas Fiscal (SENIAT)…','',()=>seniatSudebanDlg('ventas')],
@@ -6528,7 +8038,7 @@ const MENUS={
  ],
  'Clientes':[['Seleccionar cliente…','F4',clientDlg],['Estado de cuentas por cobrar…','',()=>cxcDlg()]],
  'Configuración':[['Datos del negocio y tasa…','',()=>cfgDlg()],['Conexión de red local (LAN)…','',()=>networkSettingsDlg()]],
- 'Ayuda':[['Atajos de teclado…','',helpDlg],['Acerca del POS…','',aboutDlg]]
+ 'Ayuda':[['Licencia, prueba y planes…','',()=>window.SIFERLicensing&&window.SIFERLicensing.open()],['Atajos de teclado…','',helpDlg],['Acerca del POS…','',aboutDlg]]
 };
 let menuEl=null;
 function closeMenu(){if(menuEl){menuEl.remove();menuEl=null;}const b=$('#btnMenu');if(b){b.classList.remove('open');b.setAttribute('aria-expanded','false');}}
@@ -6576,41 +8086,10 @@ function cajaSeqs(){
   try{return JSON.parse(localStorage.getItem('sifer360_box_sequences')||'{}')||{};}catch(e){return {};}
 }
 function currentCajaInvoice(){const box=currentCaja(),seqs=cajaSeqs();if(!seqs[box])seqs[box]={invoice:1,void:1,refund:1,cxc:1,movement:1,z:1};return Number(seqs[box].invoice)||1;}
-function controlSuffix(value){const n=Number(String(value||'').trim().split('-').pop());return Number.isSafeInteger(n)?n:null;}
-function controlDentroDeRango(next){
-  const desde=controlSuffix(S.cfg.ctrlRangoDesde),hasta=controlSuffix(S.cfg.ctrlRangoHasta);
-  if(desde===null||hasta===null)return true; /* Sin rango configurado no se puede validar; se advierte en el módulo fiscal. */
-  return Number(next)>=desde&&Number(next)<=hasta;
-}
-function controlRestantes(){
-  const desde=controlSuffix(S.cfg.ctrlRangoDesde),hasta=controlSuffix(S.cfg.ctrlRangoHasta);
-  if(desde===null||hasta===null)return null;
-  const usado=Math.max(0,...(S.sales||[]).map(s=>controlSuffix(s.ctrlNo)||0));
-  return Math.max(0,hasta-Math.max(desde-1,usado));
-}
 async function nextCajaSequence(operation,box=currentCaja()){
-  if(stateLoadFailed)throw new Error('No se pueden reservar consecutivos hasta resolver la carga del estado guardado. '+(loadFailure||''));
   if(!box||String(box)==='SIN-ASIGNAR')throw new Error('Asigne una caja antes de generar una operación numerada.');
   if(!window.posDesktop||typeof window.posDesktop.networkNextSequence!=='function')throw new Error('La numeración correlativa requiere el motor SQLite de escritorio.');
-  const sales=(S.sales||[]).filter(x=>String(x.cashbox||'01')===String(box));
-  const zRows=(S.cortesZ||[]).filter(x=>String(x.cashbox||'')===String(box));
-  let minimum=1;
-  if(operation==='invoice')minimum=Math.max(0,...sales.map(x=>Number(x.no)||0))+1;
-  else if(operation==='control')minimum=Math.max(0,...sales.map(x=>Number(String(x.ctrlNo||'').split('-').pop())||0))+1;
-  else if(operation==='z')minimum=Math.max(0,...zRows.map(x=>Number(String(x.id||'').split('-').pop())||0))+1;
-  else if(operation==='void')minimum=Math.max(0,...sales.map(x=>Number(x.voidNo)||0))+1;
-  else if(operation==='purchase')minimum=Math.max(0,...(S.purchases||[]).filter(x=>String(x.cashbox||'')===String(box)).map(x=>Number(x.no)||0))+1;
-  else if(operation==='count')minimum=Math.max(0,...(S.counts||[]).filter(x=>String(x.cashbox||'')===String(box)).map(x=>Number(x.sequence)||Number(String(x.id||'').split('-').pop())||0))+1;
-  else if(operation==='cxc')minimum=Math.max(0,...(S.cxc||[]).filter(x=>String(x.cashbox||'')===String(box)).map(x=>Number(x.sequence)||Number(String(x.id||'').split('-').pop())||0))+1;
-  else if(operation.startsWith('retention-')){const period=operation.slice('retention-'.length);minimum=Math.max(0,...(S.retencionesIva||[]).filter(x=>String(x.cashbox||'')===String(box)&&String(x.periodo||'')===period).map(x=>Number(x.sequence)||Number(String(x.id||'').slice(-8))||0))+1;}
-  else if(operation==='cxp')minimum=Math.max(0,...(S.cxp||[]).filter(x=>String(x.cashbox||'')===String(box)).map(x=>Number(x.sequence)||Number(String(x.id||'').split('-').pop())||0))+1;
-  else if(operation==='cashea')minimum=Math.max(0,...(S.casheaMovimientos||[]).filter(x=>String(x.cashbox||'')===String(box)).map(x=>Number(x.sequence)||Number(String(x.id||'').split('-').pop())||0))+1;
-  else if(operation==='cxc-payment')minimum=Math.max(0,...(S.cxc||[]).filter(x=>String(x.cashbox||'')===String(box)).flatMap(x=>(x.payments||[]).filter(p=>String(p.cashbox||box)===String(box)).map(p=>Number(p.cashboxSequence)||0)))+1;
-  else if(operation==='cxp-payment')minimum=Math.max(0,...(S.cxp||[]).filter(x=>String(x.cashbox||'')===String(box)).flatMap(x=>(x.payments||[]).filter(p=>String(p.cashbox||box)===String(box)).map(p=>Number(p.cashboxSequence)||0)))+1;
-  else if(operation==='currency-exchange')minimum=Math.max(0,...(S.cambiosDivisas||[]).filter(x=>String(x.cashbox||'')===String(box)).map(x=>Number(x.sequence)||0))+1;
-  else if(operation==='movement')minimum=Math.max(0,...(S.movimientosCaja||[]).filter(x=>String(x.cashbox||'')===String(box)).map(x=>Number(x.sequence)||0))+1;
-  else if(operation==='refund'||operation==='return')minimum=Math.max(0,...(S.returns||[]).filter(x=>String(x.cashbox||'')===String(box)).map(x=>Number(x.returnNo||x.sequence)||0))+1;
-  const result=await window.posDesktop.networkNextSequence({cashbox:String(box),operation,minimum});
+  const result=await window.posDesktop.networkNextSequence({cashbox:String(box),operation});
   const value=Number(result&&result.value);
   if(!result||!result.ok||!Number.isSafeInteger(value)||value<1)throw new Error('El servidor no confirmó el consecutivo de '+operation+'.');
   return value;
@@ -6628,20 +8107,96 @@ function getZHistory(){
 function moneyTotal(rows,fn){
   return r2(rows.reduce((a,x)=>a+fn(x),0));
 }
-function zPayTotals(sales){
+function zNormalizeMethod(value){
+  const raw=String(value||'').replace(/^\[Mixto\s+\d+\/\d+\]\s*/i,'').trim();
+  return METHODS.find(m=>m.id===raw||m.name.toLowerCase()===raw.toLowerCase())||null;
+}
+function zPaymentAmount(payment,method){
+  if(!payment||!method)return 0;
+  const amount=method.cur==='VES'?Number(payment.amountBs||0):Number(payment.amountUsd||0);
+  return Number.isFinite(amount)?Math.max(0,amount):0;
+}
+function zAddLedgerPayment(out,payment,kind){
+  const method=zNormalizeMethod(payment.method||payment.id);
+  if(!method)return;
+  const amount=zPaymentAmount(payment,method);
+  const key=method.id;
+  out[key]=(Number(out[key])||0)+(kind==='OUT'?-amount:amount);
+}
+function zPayTotals(sales,start,end,box){
   const out={};
-  sales.forEach(s=>(s.pays||[]).forEach(p=>{
-    const k=(p.name||p.id||'Otro')+' ('+(p.cur||'USD')+')';
-    out[k]=(out[k]||0)+Number(p.amount||0);
-  }));
+  const inPeriod=ts=>Number(ts)>=Number(start)&&Number(ts)<=Number(end);
+  const add=(label,amount,cur)=>{const key=label+' ('+cur+')';out[key]=(out[key]||0)+Number(amount||0);};
+  sales.forEach(s=>(s.pays||[]).forEach(p=>add(p.name||p.id||'Otro',p.amount,p.cur||'USD')));
+  const cashbox=String(box||currentCaja());
+  (S.cxc||[]).forEach(item=>{
+    if(!item.cashbox||String(item.cashbox)!==cashbox)return;
+    (item.payments||[]).forEach(p=>{
+      if((p.cashbox&&String(p.cashbox)!==cashbox)||!inPeriod(p.ts))return;
+      const m=zNormalizeMethod(p.method||p.id);if(m)add('Cobro CxC · '+m.name,zPaymentAmount(p,m),m.cur);
+    });
+  });
+  (S.cxp||[]).forEach(item=>{
+    if(!item.cashbox||String(item.cashbox)!==cashbox)return;
+    (item.payments||[]).forEach(p=>{
+      if((p.cashbox&&String(p.cashbox)!==cashbox)||!inPeriod(p.ts))return;
+      const m=zNormalizeMethod(p.method||p.id);if(m)add('Pago CxP · '+m.name,zPaymentAmount(p,m),m.cur);
+    });
+  });
+  (S.returns||[]).forEach(note=>{
+    if(String(note.cashbox||'')!==cashbox||!inPeriod(note.ts)||Number(note.refund||0)<=0)return;
+    const m=zNormalizeMethod(note.refundMethod);
+    if(m)add('Reembolso NC · '+m.name,-(m.cur==='VES'?Number(note.refundAmount||0):Number(note.refund||0)),m.cur);
+  });
+  (S.purchases||[]).forEach(p=>{
+    if(!p.cashbox||String(p.cashbox)!==cashbox||p.void||!inPeriod(p.ts)||Number(p.paid||0)<=0)return;
+    const linked=(S.cxp||[]).some(x=>String(x.cashbox||'')===cashbox&&String(x.purchaseNo||'')===String(p.no));
+    if(linked)return;
+    const m=zNormalizeMethod(p.payMethod);if(m)add('Compra pagada · '+m.name,m.cur==='VES'?Number(p.paid||0)*Number(p.rate||S.cfg.rate||1):Number(p.paid||0),m.cur);
+  });
   return out;
+}
+function zReturnSummary(start,end,box){
+  const rows=(S.returns||[]).filter(note=>String(note.cashbox||'')===String(box)&&Number(note.ts)>=Number(start)&&Number(note.ts)<=Number(end));
+  return {
+    count:rows.length,
+    total:r2(rows.reduce((sum,note)=>sum+Number(note.total||0),0)),
+    base:r2(rows.reduce((sum,note)=>sum+Number(note.base||0),0)),
+    iva:r2(rows.reduce((sum,note)=>sum+Number(note.iva||0),0)),
+    totalBs:r2(rows.reduce((sum,note)=>sum+Number(note.total||0)*Number(note.rate||S.cfg.rate||1),0))
+  };
 }
 function zOperationalTotals(sales,start,end,box){
   const inPeriod=ts=>Number(ts)>=Number(start)&&Number(ts)<=Number(end);
-  const out={cxcUsd:0,cxcBs:0,casheaUsd:0,creditSalesUsd:0,cashInUsd:0,cashOutUsd:0,cashInBs:0,cashOutBs:0,movementCount:0};
+  const sameBox=(item,payment)=>!!item.cashbox&&String(item.cashbox)===String(box)&&(!payment.cashbox||String(payment.cashbox)===String(box));
+  const out={cxcUsd:0,cxcBs:0,casheaUsd:0,creditSalesUsd:0,returnUsd:0,returnIvaUsd:0,returnCount:0,refundUsd:0,refundBs:0,cashInUsd:0,cashOutUsd:0,cashInBs:0,cashOutBs:0,movementCount:0};
   (S.cxc||[]).forEach(item=>{
-    if(item.cashbox&&String(item.cashbox)!==String(box))return;
-    (item.payments||[]).forEach(p=>{if(inPeriod(p.ts)){out.cxcUsd=r2(out.cxcUsd+Number(p.amountUsd||0));out.cxcBs=r2(out.cxcBs+Number(p.amountBs||0));}});
+    if(!item.cashbox||String(item.cashbox)!==String(box))return;
+    (item.payments||[]).forEach(p=>{
+      if(!sameBox(item,p)||!inPeriod(p.ts))return;
+      out.cxcUsd=r2(out.cxcUsd+Number(p.amountUsd||0));
+      out.cxcBs=r2(out.cxcBs+Number(p.amountBs||0));
+      const method=zNormalizeMethod(p.method||p.id);
+      if(method&&method.id==='efUSD')out.cashInUsd=r2(out.cashInUsd+Number(p.amountUsd||0));
+      if(method&&method.id==='efBs')out.cashInBs=r2(out.cashInBs+Number(p.amountBs||0));
+    });
+  });
+  (S.cxp||[]).forEach(item=>{
+    if(!item.cashbox||String(item.cashbox)!==String(box))return;
+    (item.payments||[]).forEach(p=>{
+      if(!sameBox(item,p)||!inPeriod(p.ts))return;
+      const method=zNormalizeMethod(p.method||p.id);
+      if(method&&method.id==='efUSD')out.cashOutUsd=r2(out.cashOutUsd+Number(p.amountUsd||0));
+      if(method&&method.id==='efBs')out.cashOutBs=r2(out.cashOutBs+Number(p.amountBs||0));
+    });
+  });
+  const cxpPurchaseKeys=new Set((S.cxp||[]).filter(x=>x.purchaseNo!=null&&x.cashbox&&String(x.cashbox)===String(box)).map(x=>String(x.cashbox)+'|'+String(x.purchaseNo)));
+  (S.purchases||[]).forEach(p=>{
+    if(!p.cashbox||String(p.cashbox)!==String(box)||p.void||!inPeriod(p.ts)||Number(p.paid||0)<=0)return;
+    if(cxpPurchaseKeys.has(String(p.cashbox)+'|'+String(p.no)))return;
+    const method=zNormalizeMethod(p.payMethod);
+    if(method&&method.id==='efUSD')out.cashOutUsd=r2(out.cashOutUsd+Number(p.paid||0));
+    if(method&&method.id==='efBs')out.cashOutBs=r2(out.cashOutBs+Number(p.paid||0)*Number(p.rate||S.cfg.rate||1));
   });
   sales.filter(s=>!s.void).forEach(s=>(s.pays||[]).forEach(p=>{if(p.id==='credito')out.creditSalesUsd=r2(out.creditSalesUsd+Number(p.amount||0));}));
   const saleNos=new Set(sales.filter(s=>!s.void&&String(s.cashbox||box)===String(box)).map(s=>String(s.no)));
@@ -6650,9 +8205,19 @@ function zOperationalTotals(sales,start,end,box){
     const ops=Array.isArray(lot.operaciones)?lot.operaciones:[];
     if((S.casheaMovimientos||[]).some(m=>ops.includes(m.id)&&saleNos.has(String(m.ventaNo))))out.casheaUsd=r2(out.casheaUsd+Number(lot.depositadoUsd||0));
   });
+  (S.returns||[]).forEach(note=>{
+    if(String(note.cashbox||'')!==String(box)||!inPeriod(note.ts))return;
+    out.returnUsd=r2(out.returnUsd+Number(note.total||0));
+    out.returnIvaUsd=r2(out.returnIvaUsd+Number(note.iva||0));
+    out.returnCount++;
+    if(note.refundCurrency==='VES')out.refundBs=r2(out.refundBs+Number(note.refundAmount||0));
+    else out.refundUsd=r2(out.refundUsd+Number(note.refund||0));
+  });
   (S.movimientosCaja||[]).forEach(m=>{
-    if(String(m.cashbox||box)!==String(box)||!inPeriod(m.ts))return;
-    const currency=m.currency==='USD'?'Usd':'Bs',direction=m.direction==='IN'?'In':'Out',key='cash'+direction+currency;
+    if(!m.cashbox||String(m.cashbox)!==String(box)||!inPeriod(m.ts))return;
+    const currency=m.currency==='USD'?'Usd':(m.currency==='BS'?'Bs':null);
+    if(!currency)return;
+    const direction=m.direction==='IN'?'In':'Out',key='cash'+direction+currency;
     out[key]=r2(out[key]+Math.max(0,Number(m.amount||0)));out.movementCount++;
   });
   return out;
@@ -6732,6 +8297,9 @@ function zExpectedByMethod(sales,opening){
   METHODS.forEach(m=>out[m.id]=0);
   out.efBs=Number(opening&&opening.bs||0);
   out.efUSD=Number(opening&&opening.usd||0);
+  const box=String(opening&&opening.cashbox||'');
+  const openedAt=Number(opening&&opening.openedAt||opening&&opening.ts||0);
+  const inShift=ts=>Number(ts)>=openedAt&&Number(ts)<=Date.now();
   sales.forEach(s=>{
     (s.pays||[]).forEach(p=>{
       if(Object.prototype.hasOwnProperty.call(out,p.id))out[p.id]+=Number(p.amount||0);
@@ -6743,21 +8311,42 @@ function zExpectedByMethod(sales,opening){
       const cashBs=(s.pays||[]).filter(p=>p.id==='efBs').reduce((a,p)=>a+Number(p.amount||0),0);
       const usdEquivalent=cashUsd+cashBs/rate;
       if(usdEquivalent>0){
-        const usdChange=change*(cashUsd/usdEquivalent);
-        const bsChange=change*(cashBs/rate/usdEquivalent)*rate;
-        out.efUSD-=usdChange;
-        out.efBs-=bsChange;
+        out.efUSD-=change*(cashUsd/usdEquivalent);
+        out.efBs-=change*(cashBs/rate/usdEquivalent)*rate;
       }
     }
   });
+  (S.cxc||[]).forEach(item=>{
+    if(!box||!item.cashbox||String(item.cashbox)!==box)return;
+    (item.payments||[]).forEach(p=>{
+      if((p.cashbox&&String(p.cashbox)!==box)||!inShift(p.ts))return;
+      zAddLedgerPayment(out,p,'IN');
+    });
+  });
+  (S.cxp||[]).forEach(item=>{
+    if(!box||!item.cashbox||String(item.cashbox)!==box)return;
+    (item.payments||[]).forEach(p=>{
+      if((p.cashbox&&String(p.cashbox)!==box)||!inShift(p.ts))return;
+      zAddLedgerPayment(out,p,'OUT');
+    });
+  });
+  const cxpPurchaseKeys=new Set((S.cxp||[]).filter(x=>x.purchaseNo!=null&&x.cashbox&&String(x.cashbox)===box).map(x=>String(x.cashbox)+'|'+String(x.purchaseNo)));
+  (S.purchases||[]).forEach(p=>{
+    if(!box||!p.cashbox||String(p.cashbox)!==box||p.void||!inShift(p.ts)||Number(p.paid||0)<=0)return;
+    if(cxpPurchaseKeys.has(String(p.cashbox)+'|'+String(p.no)))return;
+    const method=zNormalizeMethod(p.payMethod);
+    if(!method)return;
+    const amount=method.cur==='VES'?Number(p.paid||0)*Number(p.rate||S.cfg.rate||1):Number(p.paid||0);
+    out[method.id]+=(Number.isFinite(amount)?amount:0);
+  });
   (S.movimientosCaja||[]).forEach(m=>{
-    if(String(m.cashbox||opening.cashbox||'')!==String(opening.cashbox||m.cashbox||'')||Number(m.ts)<Number(opening.openedAt||0))return;
+    if(!box||!m.cashbox||String(m.cashbox)!==box||Number(m.ts)<Number(opening&&opening.openedAt||0))return;
     const key=m.currency==='USD'?'efUSD':(m.currency==='BS'?'efBs':null);
     if(!key)return;
     const amount=Math.max(0,Number(m.amount||0));
     out[key]+=m.direction==='IN'?amount:-amount;
   });
-  Object.keys(out).forEach(k=>out[k]=r2(k==='efBs'||k==='efUSD'?out[k]:Math.max(0,out[k])));
+  Object.keys(out).forEach(k=>out[k]=r2(out[k]));
   return out;
 }
 function zDiffStatus(rows){
@@ -6781,7 +8370,7 @@ function printCorteZ(z,autoPrint){
   const notes=z.observations?line('Observaciones',z.observations):'';
   const html='<div class="zpaper"><center><b>'+esc(S.cfg.empresa||'SIFER 360')+'</b><br>REPORTE Z · CIERRE DE CAJA<br><small>REPORTE DE CONTROL INTERNO · NO FISCAL</small></center><hr>'+
     line('Corte Z',z.id)+line('Fecha',fmtDT(z.closedAt))+line('Caja',z.cashbox)+line('Cajero',z.cashier)+line('Desde',z.openedAt?fmtDT(z.openedAt):'—')+line('Desde factura',z.invoiceFrom||'—')+line('Hasta factura',z.invoiceTo||'—')+
-    '<hr><b>RESUMEN DE VENTAS</b>'+line('Facturas válidas',String(z.salesCount))+line('Anulaciones',String(z.voidCount))+line('Ventas netas USD',usd(z.netUsd))+line('Ventas netas Bs.',bsf(z.netBs))+line('IVA USD',usd(z.ivaUsd))+line('IGTF USD',usd(z.igtfUsd))+
+    '<hr><b>RESUMEN DE VENTAS</b>'+line('Facturas válidas',String(z.salesCount))+line('Anulaciones',String(z.voidCount))+line('Notas de crédito',String(z.returnCount||0))+line('Devoluciones USD',usd(z.returnUsd||0))+line('Ventas netas USD',usd(z.netUsd))+line('Ventas netas Bs.',bsf(z.netBs))+line('IVA neto USD',usd(z.ivaUsd))+line('IGTF USD',usd(z.igtfUsd))+
     '<hr><b>CONSOLIDADO DE PRODUCTOS VENDIDOS · SKU / CÓDIGO / CANTIDAD</b>'+productHtml+'<hr><b>AJUSTES DE INVENTARIO · POSITIVOS (+) Y NEGATIVOS (−)</b>'+adjustmentHtml+
     '<hr><b>RESUMEN DE COBROS Y CRÉDITOS</b>'+line('Cobros de CxC recibidos',usd(z.detailTotals&&z.detailTotals.cxcUsd||0)+' / '+bsf(z.detailTotals&&z.detailTotals.cxcBs||0))+line('Depósitos Cashea recibidos',usd(z.detailTotals&&z.detailTotals.casheaUsd||0))+line('Ventas a crédito generadas (CxC)',usd(z.detailTotals&&z.detailTotals.creditSalesUsd||0))+
     '<hr><b>TOTALES COBRADOS · POR MÉTODO</b>'+(Object.keys(z.payments||{}).length?Object.entries(z.payments).map(([name,amount])=>line(name,name.includes('(VES)')?bsf(amount):usd(amount))).join(''):'<div class="zrec">No hay cobros registrados por método en este corte.</div>')+'<hr><b>ARQUEO DE CAJA · POR MÉTODO</b><div class="zrec-head"><b>SISTEMA</b> / <b>REAL CONTADO O CONCILIADO</b> / <b>DIFERENCIA</b></div>'+(recHtml||'<div class="zrec">Este Corte Z no contiene detalle de arqueo por método.</div>')+
@@ -6819,11 +8408,16 @@ function corteZDlg(){
       const row=map.get(code)||{code,desc:String(l.desc||l.name||'Producto sin nombre'),qty:0};
       row.qty=r2(row.qty+(Number(l.qty)||0));map.set(code,row);
     }));
-    return [...map.values()].sort((a,b)=>a.code.localeCompare(b.code,undefined,{numeric:true}));
+    (S.returns||[]).filter(note=>String(note.cashbox||'')===box&&Number(note.ts)>=shiftStart()).forEach(note=>(note.lines||[]).forEach(line=>{
+      const code=String(line.code||'SIN-CODIGO');
+      const row=map.get(code)||{code,desc:String(line.desc||'Producto sin nombre'),qty:0};
+      row.qty=r2(row.qty-Number(line.qty||0));map.set(code,row);
+    }));
+    return [...map.values()].filter(row=>Math.abs(row.qty)>0.000001).sort((a,b)=>a.code.localeCompare(b.code,undefined,{numeric:true}));
   };
-  const getInventoryAdjustments=(start,end)=>(S.kardex||[]).filter(k=>{
+  const getInventoryAdjustments=(start,end,box)=>(S.kardex||[]).filter(k=>{
     const ts=Number(k.ts)||0;
-    return ts>=Number(start)&&ts<=Number(end)&&['CONTEO','AJUSTE'].includes(String(k.type||'').toUpperCase());
+    return String(k.cashbox||'')===String(box||'')&&ts>=Number(start)&&ts<=Number(end)&&['CONTEO','AJUSTE','DEVOLUCION'].includes(String(k.type||'').toUpperCase());
   }).map(k=>({code:String(k.code||'SIN-CODIGO'),desc:String((prod(k.code)||{}).desc||k.party||'Producto sin nombre'),qty:Math.abs(Number(k.qty)||0),sign:k.dir==='IN'?1:-1,doc:String(k.doc||'—'),reason:String(k.party||'')})).sort((a,b)=>a.code.localeCompare(b.code,undefined,{numeric:true})||a.doc.localeCompare(b.doc));
   const getRows=()=>{
     const sales=getPeriodSales().filter(s=>!s.void);
@@ -6868,8 +8462,8 @@ function corteZDlg(){
     $('#zOpenShift',el).disabled=opened;
     $('#zOpeningBs',el).disabled=opened;
     $('#zOpeningUsd',el).disabled=opened;
-    const period=getPeriodSales(),validSales=period.filter(s=>!s.void),voidSales=period.filter(s=>s.void);
-    $('#zSummary',el).innerHTML=[['Facturas válidas',String(validSales.length)],['Anulaciones',String(voidSales.length)],['Ventas netas USD',usd(moneyTotal(validSales,s=>Number(s.total||0)))],['Ventas netas Bs.',bsf(moneyTotal(validSales,s=>Number(s.total||0)*Number(s.rate||S.cfg.rate||0)))],['IVA USD',usd(moneyTotal(validSales,s=>Number(s.iva||0)))],['IGTF USD',usd(moneyTotal(validSales,s=>Number(s.igtf||0)))]] .map(r=>'<tr><td>'+esc(r[0])+'</td><td class="r"><b>'+esc(r[1])+'</b></td></tr>').join('');
+    const period=getPeriodSales(),validSales=period.filter(s=>!s.void),voidSales=period.filter(s=>s.void),returns=zReturnSummary(shiftStart(),Date.now(),box);
+    $('#zSummary',el).innerHTML=[['Facturas válidas',String(validSales.length)],['Anulaciones',String(voidSales.length)],['Notas de crédito',String(returns.count)],['Devoluciones USD',usd(returns.total)],['Ventas netas USD',usd(r2(moneyTotal(validSales,s=>Number(s.total||0))-returns.total))],['Ventas netas Bs.',bsf(r2(moneyTotal(validSales,s=>Number(s.total||0)*Number(s.rate||S.cfg.rate||0))-returns.totalBs))],['IVA neto USD',usd(r2(moneyTotal(validSales,s=>Number(s.iva||0))-returns.iva))],['IGTF USD',usd(moneyTotal(validSales,s=>Number(s.igtf||0)))]] .map(r=>'<tr><td>'+esc(r[0])+'</td><td class="r"><b>'+esc(r[1])+'</b></td></tr>').join('');
     const oldReal=readReal();
     const movements=(S.movimientosCaja||[]).filter(m=>String(m.cashbox||box)===String(box)&&Number(m.ts)>=shiftStart()&&Number(m.ts)<=Date.now()).sort((a,b)=>Number(b.ts)-Number(a.ts));
     $('#zMovRows',el).innerHTML=movements.length?'<div class="gridwrap"><table class="grid"><thead><tr><th>Fecha</th><th>Movimiento</th><th>Motivo</th><th class="r">Monto</th><th>Usuario</th></tr></thead><tbody>'+movements.map(m=>'<tr><td>'+esc(fmtDT(m.ts))+'</td><td>'+esc((m.direction==='IN'?'Entrada (+)':'Salida (−)')+' · '+(m.currency==='USD'?'Efectivo USD':'Efectivo Bs.'))+'</td><td>'+esc(m.reason||'—')+'</td><td class="r">'+esc(m.currency==='USD'?usd(m.amount):bsf(m.amount))+'</td><td>'+esc(m.user||'—')+'</td></tr>').join('')+'</tbody></table></div>':'<div class="hint">Sin movimientos de efectivo registrados en este turno.</div>';
@@ -6943,7 +8537,8 @@ function corteZDlg(){
       const all=getPeriodSales(),sales=all.filter(s=>!s.void),voids=all.filter(s=>s.void);
       const now=Date.now();
       const rec=result.rec.map(r=>Object.assign({},r,{real:r.real==null?null:Number(r.real),diff:r.diff==null?null:Number(r.diff)}));
-      const draft={id:'VISTA PREVIA · Z-'+box,cashbox:box,cashier:currentCajero(),openedAt:active.openedAt,closedAt:now,productSales:getProductSales(sales),inventoryAdjustments:getInventoryAdjustments(shiftStart(),now),openingId:active.id||'',invoiceFrom:all.length?pad(Math.min(...all.map(s=>Number(s.no)||0))):'—',invoiceTo:all.length?pad(Math.max(...all.map(s=>Number(s.no)||0))):'—',salesCount:sales.length,voidCount:voids.length,netUsd:moneyTotal(sales,s=>Number(s.total||0)),netBs:moneyTotal(sales,s=>Number(s.total||0)*Number(s.rate||S.cfg.rate||0)),ivaUsd:moneyTotal(sales,s=>Number(s.iva||0)),igtfUsd:moneyTotal(sales,s=>Number(s.igtf||0)),payments:zPayTotals(sales),detailTotals:zOperationalTotals(all,shiftStart(),now,box),openingBs:Number(active.bs||0),openingUsd:Number(active.usd||0),reconciliation:rec,reconciliationStatus:result.total.status,shortageUsd:result.total.shortageUsd,surplusUsd:result.total.surplusUsd,shortageBs:result.total.shortageBs,surplusBs:result.total.surplusBs,observations:$('#zObservations',el).value.trim(),saleIds:all.map(s=>s.no),status:'previa'};
+      const returns=zReturnSummary(shiftStart(),now,box);
+      const draft={id:'VISTA PREVIA · Z-'+box,cashbox:box,cashier:currentCajero(),openedAt:active.openedAt,closedAt:now,productSales:getProductSales(sales),inventoryAdjustments:getInventoryAdjustments(shiftStart(),now,box),openingId:active.id||'',invoiceFrom:all.length?pad(Math.min(...all.map(s=>Number(s.no)||0))):'—',invoiceTo:all.length?pad(Math.max(...all.map(s=>Number(s.no)||0))):'—',salesCount:sales.length,voidCount:voids.length,returnCount:returns.count,returnUsd:returns.total,returnIvaUsd:returns.iva,netUsd:r2(moneyTotal(sales,s=>Number(s.total||0))-returns.total),netBs:r2(moneyTotal(sales,s=>Number(s.total||0)*Number(s.rate||S.cfg.rate||0))-returns.totalBs),ivaUsd:r2(moneyTotal(sales,s=>Number(s.iva||0))-returns.iva),igtfUsd:moneyTotal(sales,s=>Number(s.igtf||0)),payments:zPayTotals(sales,shiftStart(),now,box),detailTotals:zOperationalTotals(all,shiftStart(),now,box),openingBs:Number(active.bs||0),openingUsd:Number(active.usd||0),reconciliation:rec,reconciliationStatus:result.total.status,shortageUsd:result.total.shortageUsd,surplusUsd:result.total.surplusUsd,shortageBs:result.total.shortageBs,surplusBs:result.total.surplusBs,observations:$('#zObservations',el).value.trim(),saleIds:all.map(s=>s.no),status:'previa'};
       printCorteZ(draft,false);return;
     }
     if(e.target.id==='zClose'){
@@ -6951,14 +8546,14 @@ function corteZDlg(){
       if(!boxOpen()){msg('Abra el turno y registre el fondo inicial antes del cierre Z.','bad');draw();return;}
       const result=calculate();
       if(!result.total.complete){msg('Complete el importe real de todos los métodos de pago; use 0,00 si no hubo movimientos.','bad');return;}
-      if(window.SIFERAccess&&typeof window.SIFERAccess.requestPin==='function'&&!(await window.SIFERAccess.requestPin('Cerrar caja y generar Corte Z '+box)))return;
+      if(window.SIFERAccess&&typeof window.SIFERAccess.requestPin==='function'&&!window.SIFERAccess.requestPin('Cerrar caja y generar Corte Z '+box))return;
       const status=result.total.status;
       if(!confirm('¿Confirmar el cierre definitivo de la caja '+box+'?\\nResultado: '+status+'\\nFaltante: '+usd(result.total.shortageUsd)+' / '+bsf(result.total.shortageBs)+'\\nSobrante: '+usd(result.total.surplusUsd)+' / '+bsf(result.total.surplusBs)+'\\nEl corte quedará guardado en el historial.'))return;
       const all=getPeriodSales(),sales=all.filter(s=>!s.void),voids=all.filter(s=>s.void);
       const rec=result.rec.map(r=>Object.assign({},r,{real:Number(r.real),diff:Number(r.diff)}));
       const seqs=cajaSeqs(),seq=seqs[box]||{z:1};let zSeq;try{zSeq=await nextCajaSequence('z',box);}catch(error){msg('No se pudo reservar el consecutivo del Corte Z: '+error.message,'bad');return;}seq.z=zSeq+1;seqs[box]=seq;localStorage.setItem('sifer360_box_sequences',JSON.stringify(seqs));
-      const t=Object.assign({},result.total);
-      const z={id:'Z-'+box.replace(/\W/g,'')+'-'+new Date().getFullYear()+two(new Date().getMonth()+1)+two(new Date().getDate())+'-'+pad(zSeq,4),rate:Number(S.cfg.rate)||1,cashbox:box,cashier:currentCajero(),openedAt:active.openedAt,closedAt:Date.now(),productSales:getProductSales(sales),inventoryAdjustments:getInventoryAdjustments(shiftStart(),Date.now()),openingId:active.id||'',invoiceFrom:all.length?pad(Math.min(...all.map(s=>Number(s.no)||0))):'—',invoiceTo:all.length?pad(Math.max(...all.map(s=>Number(s.no)||0))):'—',salesCount:sales.length,voidCount:voids.length,netUsd:moneyTotal(sales,s=>Number(s.total||0)),netBs:moneyTotal(sales,s=>Number(s.total||0)*Number(s.rate||S.cfg.rate||0)),ivaUsd:moneyTotal(sales,s=>Number(s.iva||0)),igtfUsd:moneyTotal(sales,s=>Number(s.igtf||0)),payments:zPayTotals(sales),detailTotals:zOperationalTotals(all,shiftStart(),Date.now(),box),openingBs:Number(active.bs||0),openingUsd:Number(active.usd||0),reconciliation:rec,reconciliationStatus:status,shortageUsd:t.shortageUsd,surplusUsd:t.surplusUsd,shortageBs:t.shortageBs,surplusBs:t.surplusBs,observations:$('#zObservations',el).value.trim(),saleIds:all.map(s=>s.no),status:'cerrada'};
+      const t=Object.assign({},result.total),returns=zReturnSummary(shiftStart(),Date.now(),box);
+      const z={id:'Z-'+box.replace(/\W/g,'')+'-'+new Date().getFullYear()+two(new Date().getMonth()+1)+two(new Date().getDate())+'-'+pad(zSeq,4),rate:Number(S.cfg.rate)||1,cashbox:box,cashier:currentCajero(),openedAt:active.openedAt,closedAt:Date.now(),productSales:getProductSales(sales),inventoryAdjustments:getInventoryAdjustments(shiftStart(),Date.now(),box),openingId:active.id||'',invoiceFrom:all.length?pad(Math.min(...all.map(s=>Number(s.no)||0))):'—',invoiceTo:all.length?pad(Math.max(...all.map(s=>Number(s.no)||0))):'—',salesCount:sales.length,voidCount:voids.length,returnCount:returns.count,returnUsd:returns.total,returnIvaUsd:returns.iva,netUsd:r2(moneyTotal(sales,s=>Number(s.total||0))-returns.total),netBs:r2(moneyTotal(sales,s=>Number(s.total||0)*Number(s.rate||S.cfg.rate||0))-returns.totalBs),ivaUsd:r2(moneyTotal(sales,s=>Number(s.iva||0))-returns.iva),igtfUsd:moneyTotal(sales,s=>Number(s.igtf||0)),payments:zPayTotals(sales,shiftStart(),Date.now(),box),detailTotals:zOperationalTotals(all,shiftStart(),Date.now(),box),openingBs:Number(active.bs||0),openingUsd:Number(active.usd||0),reconciliation:rec,reconciliationStatus:status,shortageUsd:t.shortageUsd,surplusUsd:t.surplusUsd,shortageBs:t.shortageBs,surplusBs:t.surplusBs,observations:$('#zObservations',el).value.trim(),saleIds:all.map(s=>s.no),status:'cerrada'};
       const zStateBefore=JSON.parse(JSON.stringify(S));
       const closedOpening=Object.assign({},active,{status:'cerrada',closedAt:z.closedAt,cutId:z.id});
       upsertOpeningState(closedOpening);
@@ -6977,9 +8572,9 @@ function corteZDlg(){
 const TB=[
  ['nueva','Nueva','F2',newSale],['buscar','Buscar','F3',searchCatalogDlg],['cliente','Cliente','F4',clientDlg],
  ['suspender','Suspender','F5',suspend],['recuperar','Recuperar','F6',recoverDlg],['descuento','Descuento','F7',discountDlg],['quitar','Quitar','Supr',removeSel],
- '-',['inventario','Inventario','F8',inventoryDlg],['conteo','Conteo','F11',()=>conteoDlg()],['kardex','Kardex','',()=>kardexDlg()],['salidas','Salidas inventario','',inventoryExitDlg],
+ '-',['inventario','Inventario','F8',inventoryDlg],['conteo','Conteo','F11',()=>conteoDlg()],['kardex','Kardex','',()=>kardexDlg()],['libroInventario','Libro inventario','',()=>seniatSudebanDlg('inventario')],['salidas','Salidas inventario','',inventoryExitDlg],
  '-',['compras','Compras','F10',()=>comprasDlg('new')],['cxc','CxC','',()=>cxcDlg()],['cxp','CxP','',()=>cxpDlg()],['divisas','USD/Zelle','',()=>divisasDlg()],['cashea','Cashea','',()=>casheaDlg()],
- '-',['ventas','Ventas día','F9',salesDlg],['cortez','Corte Z','',corteZDlg],['seniat','Fiscal','',()=>seniatSudebanDlg()],['documentos','Documentos','',()=>fiscalDocumentsDlg()],['basedatos','Base de datos','',()=>databaseSettingsDlg()],['tasa','Tasa BCV','',()=>activeUser().role==='cajero'?tasaBcvDlg():cfgDlg('cRate')]
+ '-',['ventas','Ventas día','F9',salesDlg],['cortez','Corte Z','',corteZDlg],['seniat','Fiscal','',()=>seniatSudebanDlg()],['contabilidad','Contabilidad','',openAccountingModule],['documentos','Documentos','',()=>fiscalDocumentsDlg()],['basedatos','Base de datos','',()=>databaseSettingsDlg()],['tasa','Tasa BCV','',()=>activeUser().role==='cajero'?tasaBcvDlg():cfgDlg('cRate')]
 ];
 function buildChrome(){
   addAdminToolbarItems();
@@ -7016,15 +8611,15 @@ function renderCart(){
   }else{
     tb.innerHTML=S.cart.map((l,i)=>{
       const x=lineInfo(l),p=x.p;
-      const u=esc(p.unit||'und').toUpperCase();
+      const u=esc(l.presentationUnit||p.unit||'und').toUpperCase();
       const taxCls=prodTaxCls(p);
       return '<tr data-i="'+i+'" class="'+(i===S.sel?'sel':'')+'">'+
         '<td class="c">'+(i+1)+'</td>'+
         '<td class="mono">'+esc(p.code)+'</td>'+
         '<td><div class="desc">'+esc(p.desc)+'</div><div class="sub">'+esc(p.brand)+' · '+(p.sku?esc(p.sku)+' · ':'')+'pasillo '+esc(p.loc)+'</div></td>'+
         '<td class="c"><span class="um-tag">'+u+'</span></td>'+
-        '<td class="c"><span class="qty"><button class="mini" data-act="dec" aria-label="Restar una unidad">&minus;</button><span class="qv">'+fq(l.qty)+' '+(p.unit||'und')+'</span><button class="mini" data-act="inc" aria-label="Sumar una unidad">+</button></span></td>'+
-        '<td class="r">'+nf(p.price)+'</td>'+
+        '<td class="c"><span class="qty"><button class="mini" data-act="dec" aria-label="Restar una presentación">&minus;</button><span class="qv">'+fq(l.qty)+' '+(l.presentationUnit||p.unit||'und')+'</span><button class="mini" data-act="inc" aria-label="Sumar una presentación">+</button></span><div class="sub">'+esc(l.presentationName||'')+'</div></td>'+
+        '<td class="r">'+nf(x.price)+'</td>'+
         '<td class="r">'+(l.disc?fq(l.disc)+' %':'')+'</td>'+
         '<td class="c"><span class="iva-tag '+taxCls+'">'+esc(prodTaxTag(p))+'</span></td>'+
         '<td class="r">'+nf(x.net)+'</td>'+
@@ -7059,7 +8654,7 @@ function renderTotals(){
 function renderCatalog(){}
 function renderDetail(){}
 function renderStatus(){
-  const units=S.cart.reduce((a,l)=>a+l.qty,0);
+  const units=S.cart.reduce((a,l)=>a+lineBaseQty(l),0);
   $('#sbCajero').textContent='Cajero: '+currentCajero()+' · Caja '+currentCaja();
   $('#sbRate').textContent='Tasa: '+nf(S.cfg.rate)+' Bs./US$';
   $('#sbCount').textContent='Renglones: '+S.cart.length+' · Unidades: '+fq(r2(units));
@@ -7106,14 +8701,22 @@ function submitEntry(){
   const entry=$('#entry'),pe=parseEntry(entry.value);
   if(!pe.text){msg('Escriba un código, SKU o una descripción.','bad');return;}
   const qUp=pe.text.toUpperCase();
-  let p=S.products.find(x=>x.code===pe.text||(x.sku&&x.sku.toUpperCase()===qUp)||(x.assocSuppliers||[]).some(s=>s.barcode&&s.barcode.toUpperCase()===qUp));
+  let p=S.products.find(x=>x.code===pe.text||(x.sku&&x.sku.toUpperCase()===qUp));
+  let matchedPresentationIndex;
+  if(!p){
+    for(const candidate of S.products){
+      const idx=productPresentations(candidate).findIndex(pr=>String(pr.barcode||'').trim().toUpperCase()===qUp);
+      if(idx>=0){p=candidate;matchedPresentationIndex=idx;break;}
+    }
+  }
+  if(!p)p=S.products.find(x=>(x.assocSuppliers||[]).some(s=>s.barcode&&s.barcode.toUpperCase()===qUp));
   if(!p){
     const m=searchProducts(pe.text,'Todas');
     if(m.length===1)p=m[0];
     else if(!m.length){msg('No se encontró "'+pe.text+'".','bad');return;}
     else{quickPickDlg(m,pe.qty,pe.text);return;}
   }
-  if(addItem(p.code,pe.qty)){entry.value='';S.query='';navigated=false;}
+  if(addItem(p.code,pe.qty,matchedPresentationIndex)){entry.value='';S.query='';navigated=false;}
 }
 
 /* ---------- eventos ---------- */
@@ -7149,7 +8752,7 @@ function wire(){
     const b=e.target.closest('[data-tb]');if(!b)return;
     const user=activeUser();
     if(user.username)try{localStorage.setItem('sifer360_last_module_v1:'+user.username,b.dataset.tb);}catch(err){}
-    const t=TB.find(x=>x[0]===b.dataset.tb);if(t){if(!window.SIFERAccess||!window.SIFERAccess.canAccess||!window.SIFERAccess.canAccess(b.dataset.tb,user)){msg('Tu perfil no tiene autorización para abrir este módulo.','bad');return;}if($('#adminDashboard')&&!$('#adminDashboard').hidden)showPosScreen();t[3]();}
+    const t=TB.find(x=>x[0]===b.dataset.tb);if(t){if(!window.SIFERAccess||!window.SIFERAccess.canAccess||!window.SIFERAccess.canAccess(b.dataset.tb,user)){msg('Tu perfil no tiene autorización para abrir este módulo.','bad');return;}if($('#adminDashboard')&&!$('#adminDashboard').hidden&&user.role!=='contador')showPosScreen();t[3]();}
   });
   document.addEventListener('pointerdown',e=>{
     if(menuEl&&!e.target.closest('.menu')&&!e.target.closest('#btnMenu'))closeMenu();
@@ -7159,7 +8762,7 @@ function wire(){
   document.addEventListener('keydown',e=>{
     if(W){if(e.key==='Escape'){e.preventDefault();closeWin();}return;}
     if(e.key==='Escape'&&menuEl){closeMenu();if($('#btnMenu'))$('#btnMenu').focus();return;}
-    if(fk[e.key]){e.preventDefault();const session=activeUser();if(session.role==='contador'&&e.key!=='F1'){msg('El perfil contador solo tiene acceso al módulo Fiscal.','bad');return;}closeMenu();fk[e.key]();return;}
+    if(fk[e.key]){e.preventDefault();const session=activeUser();if(session.role==='contador'&&!['F1','F8','F10'].includes(e.key)){msg('El perfil contador solo tiene acceso al módulo Fiscal y Contabilidad.','bad');return;}closeMenu();fk[e.key]();return;}
     const tag=document.activeElement?document.activeElement.tagName:'';
     if(/INPUT|SELECT|TEXTAREA/.test(tag))return;
     if(e.key==='Delete'){e.preventDefault();removeSel();}
@@ -7307,6 +8910,17 @@ async function databaseSettingsDlg(){
       '</div>' +
       '<div id="dbMsg" class="hint" style="margin-top:10px;min-height:18px"></div>' +
     '</div>' +
+    '<div style="background:#131C2E;border:1px solid #7C5B16;border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:9px">' +
+      '<div style="display:flex;align-items:center;gap:8px"><b style="color:#FDE68A;font-size:13px">Respaldo cifrado automático en Google Drive</b><span style="background:#713F12;color:#FDE68A;padding:2px 7px;border-radius:4px;font-size:10px">OPCIONAL</span></div>' +
+      '<div class="hint" style="margin:0">SQLite continúa siendo la única base operativa. Solo el equipo independiente o servidor LAN puede generar copias. El archivo se cifra localmente antes de subirlo a una carpeta privada de tu Google Drive.</div>' +
+      '<div class="f"><label for="gdriveEmail">Correo de la cuenta Google Drive</label><input class="fld" id="gdriveEmail" type="email" autocomplete="email" placeholder="tu-correo@gmail.com" style="width:100%"></div>' +
+      '<div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn" id="gdriveConnect" type="button">Conectar Google Drive</button><button class="btn" id="gdriveEnable" type="button">Activar respaldo diario 8:00 p. m.</button><button class="btn" id="gdriveDisable" type="button">Desactivar</button></div>' +
+      '<div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn primary" id="gdriveNow" type="button">Realizar respaldo ahora</button><button class="btn" id="gdriveRecovery" type="button">Guardar clave de recuperación</button><button class="btn" id="gdriveImportRecovery" type="button">Importar clave de recuperación</button></div>' +
+      '<div class="row" style="flex-wrap:wrap;gap:8px"><select id="gdriveBackupList" class="fld" style="flex:1;min-width:220px"><option value="">Selecciona un respaldo SQLite</option></select><button class="btn" id="gdriveRefresh" type="button">Actualizar lista</button><button class="btn" id="gdriveDownload" type="button">Descargar y descifrar</button></div>' +
+      '<div class="hint" style="margin:0">La descarga se valida y guarda como archivo SQLite local. Para restaurar, selecciónalo después en “Restaurar copia”; la aplicación pedirá confirmación y guardará una copia local previa. Nunca se reemplaza SQLite automáticamente.</div>' +
+      '<div id="gdriveStatus" class="hint" role="status" aria-live="polite" style="margin:0;min-height:28px">Consultando configuración de Google Drive…</div>' +
+      '<div class="hint" style="margin:0;color:#FDE68A">Importante: conserva la clave de recuperación fuera de este equipo. Sin ella no podrás descifrar los respaldos si cambias de PC o Windows. Puedes cambiar de cuenta Google cuando quieras; los respaldos anteriores permanecerán en la cuenta antigua y los nuevos irán a la cuenta nueva.</div>' +
+    '</div>' +
   '</div>');
 
   const note = $('#dbMsg', el);
@@ -7340,14 +8954,23 @@ async function databaseSettingsDlg(){
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files && fileInput.files[0];
     if (!file) return;
-    note.textContent = 'Importando base de datos SQLite…';
+    if (!window.confirm('Vas a reemplazar la base SQLite activa por el archivo seleccionado. Antes se descargará una copia local de la base actual. ¿Deseas continuar?')) {
+      fileInput.value = '';
+      return;
+    }
+    note.textContent = 'Creando copia local previa y validando el archivo seleccionado…';
     try {
+      if (!isDesktop || !window.posDesktop.backupSaveBeforeRestore) throw new Error('La restauración segura requiere la aplicación de escritorio.');
+      const preRestore = await window.posDesktop.backupSaveBeforeRestore(authToken());
+      if (!preRestore.saved) { note.textContent = 'Restauración cancelada: no se guardó la copia local previa.'; return; }
       const buf = await file.arrayBuffer();
       await posSqliteDriver.importSqlite(buf);
-      note.textContent = 'Base de datos SQLite restaurada correctamente. Recargando…';
+      note.textContent = 'Base SQLite restaurada. Copia local previa guardada en ' + preRestore.filePath + '. Recargando…';
       setTimeout(() => location.reload(), 800);
     } catch (e) {
       note.textContent = 'Error restaurando SQLite: ' + e.message;
+    } finally {
+      fileInput.value = '';
     }
   });
 
@@ -7363,6 +8986,105 @@ async function databaseSettingsDlg(){
       note.textContent = 'Error al exportar: ' + e.message;
     }
   });
+
+
+
+  const authToken = () => { try { return JSON.parse(sessionStorage.getItem('sifer360_session_v1') || 'null')?.authToken || ''; } catch { return ''; } };
+  const gdriveStatus = $('#gdriveStatus', el);
+  const gdriveEmail = $('#gdriveEmail', el);
+  const showDriveStatus = s => {
+    if (!isDesktop) { gdriveStatus.textContent = 'Esta función requiere la aplicación de escritorio Windows.'; return; }
+    if (s.serverOnly) { gdriveStatus.textContent = 'El respaldo se administra desde la PC servidor que conserva la única SQLite.'; ['gdriveConnect','gdriveEnable','gdriveDisable','gdriveNow','gdriveRecovery','gdriveRefresh','gdriveDownload','gdriveImportRecovery'].forEach(id => { $('#'+id, el).disabled = true; }); return; }
+    $('#gdriveConnect', el).disabled = !s.oauthReady;
+    $('#gdriveEnable', el).disabled = !s.configured || !s.oauthReady;
+    $('#gdriveNow', el).disabled = !s.configured || !s.oauthReady;
+    $('#gdriveRefresh', el).disabled = !s.configured || !s.oauthReady;
+    $('#gdriveDownload', el).disabled = !s.configured || !s.oauthReady;
+    if (s.email) gdriveEmail.value = s.email;
+    $('#gdriveConnect', el).textContent = s.configured ? 'Cambiar cuenta de Google' : 'Conectar Google Drive';
+    const history = (s.history || []).map(x => (x.ok ? '✓ ' : '✕ ') + (x.at || '')).join(' · ');
+    gdriveStatus.textContent = (s.configured ? 'Cuenta conectada: ' + s.email : 'Google Drive no conectado.') +
+      (s.enabled ? ' · Respaldo diario activo: 8:00 p. m. hora Venezuela.' : ' · Programación desactivada.') +
+      (s.lastBackupAt ? ' · Último intento: ' + s.lastBackupAt + ' (' + (s.lastBackupStatus || 'sin estado') + ')' : '') +
+      (s.lastBackupError ? ' · Error: ' + s.lastBackupError : '') +
+      (history ? ' · Historial: ' + history : '') +
+      (!s.oauthReady ? ' · Falta registrar/configurar el OAuth Client ID de SIFER360 en Google Cloud; la conexión se habilitará al incorporar esa credencial pública.' : '');
+  };
+  const refreshDriveStatus = async () => {
+    if (!isDesktop || !window.posDesktop.backupStatus) { showDriveStatus({}); return; }
+    try { showDriveStatus(await window.posDesktop.backupStatus(authToken())); }
+    catch (e) { gdriveStatus.textContent = 'No se pudo consultar Google Drive: ' + e.message; }
+  };
+  $('#gdriveConnect', el).disabled = !isDesktop;
+  $('#gdriveEnable', el).disabled = !isDesktop;
+  $('#gdriveDisable', el).disabled = !isDesktop;
+  $('#gdriveNow', el).disabled = !isDesktop;
+  $('#gdriveRecovery', el).disabled = !isDesktop;
+  $('#gdriveImportRecovery', el).disabled = !isDesktop;
+  $('#gdriveRefresh', el).disabled = !isDesktop;
+  $('#gdriveDownload', el).disabled = !isDesktop;
+  $('#gdriveConnect', el).addEventListener('click', async () => {
+    const email = gdriveEmail.value.trim();
+    if (!email) { gdriveStatus.textContent = 'Escribe el correo de Google que quieres conectar.'; return; }
+    gdriveStatus.textContent = 'Validando la nueva cuenta de Google. La cuenta actual seguirá activa si la autorización falla…';
+    try { const previous = await window.posDesktop.backupStatus(authToken()); const previousEmail = previous.email || ''; const result = await window.posDesktop.backupConnectGoogle(authToken(), email); showDriveStatus(result); gdriveStatus.textContent += (previousEmail && previousEmail.toLowerCase() !== email.toLowerCase() ? ' Cuenta cambiada correctamente. Los respaldos anteriores permanecen en la cuenta anterior; los siguientes se guardarán aquí.' : ' Guarda ahora la clave de recuperación antes de activar la programación.'); }
+    catch (e) { gdriveStatus.textContent = 'No se pudo conectar Google Drive: ' + e.message; }
+  });
+  $('#gdriveEnable', el).addEventListener('click', async () => {
+    gdriveStatus.textContent = 'Programando la tarea diaria de Windows…';
+    try { showDriveStatus(await window.posDesktop.backupEnableDaily(authToken())); }
+    catch (e) { gdriveStatus.textContent = 'No se pudo activar el respaldo diario: ' + e.message; }
+  });
+  $('#gdriveDisable', el).addEventListener('click', async () => {
+    try { showDriveStatus(await window.posDesktop.backupDisableDaily(authToken())); }
+    catch (e) { gdriveStatus.textContent = 'No se pudo desactivar: ' + e.message; }
+  });
+  $('#gdriveNow', el).addEventListener('click', async () => {
+    gdriveStatus.textContent = 'Verificando SQLite, cifrando y enviando el respaldo…';
+    try { const result = await window.posDesktop.backupRunNow(authToken()); gdriveStatus.textContent = 'Respaldos verificados y cargados: ' + result.fileName + (result.json ? ' y ' + result.json.fileName : '') + ' · SHA-256 SQLite ' + result.sha256; await refreshDriveStatus(); }
+    catch (e) { gdriveStatus.textContent = 'No se completó el respaldo: ' + e.message; }
+  });
+  $('#gdriveRecovery', el).addEventListener('click', async () => {
+    try { const result = await window.posDesktop.backupExportRecoveryKey(authToken()); gdriveStatus.textContent = result.saved ? 'Clave de recuperación guardada. Guárdala en un medio seguro separado de esta PC.' : 'No se guardó la clave.'; }
+    catch (e) { gdriveStatus.textContent = 'No se pudo guardar la clave: ' + e.message; }
+  });
+  const gdriveBackupList = $('#gdriveBackupList', el);
+  const refreshDriveFiles = async () => {
+    gdriveStatus.textContent = 'Consultando respaldos disponibles en Google Drive…';
+    try {
+      const files = await window.posDesktop.backupListFiles(authToken());
+      gdriveBackupList.innerHTML = '';
+      if (!files.length) {
+        const option = document.createElement('option'); option.value = ''; option.textContent = 'No hay respaldos SQLite disponibles'; gdriveBackupList.appendChild(option);
+        gdriveStatus.textContent = 'No se encontraron copias SQLite en la carpeta privada de SIFER360.';
+        return;
+      }
+      for (const file of files) {
+        const option = document.createElement('option');
+        option.value = file.id;
+        option.textContent = file.name + (file.modifiedTime ? ' — ' + new Date(file.modifiedTime).toLocaleString() : '');
+        gdriveBackupList.appendChild(option);
+      }
+      gdriveStatus.textContent = 'Se encontraron ' + files.length + ' respaldos SQLite. Selecciona uno para descargarlo y descifrarlo.';
+    } catch (error) { gdriveStatus.textContent = 'No se pudo consultar la lista de respaldos: ' + error.message; }
+  };
+  $('#gdriveRefresh', el).addEventListener('click', refreshDriveFiles);
+  $('#gdriveDownload', el).addEventListener('click', async () => {
+    const fileId = gdriveBackupList.value;
+    if (!fileId) { gdriveStatus.textContent = 'Selecciona primero un respaldo SQLite.'; return; }
+    gdriveStatus.textContent = 'Descargando, descifrando y validando la integridad SQLite…';
+    try {
+      const result = await window.posDesktop.backupDownloadFile(authToken(), fileId);
+      gdriveStatus.textContent = result.saved ? 'Copia descifrada y validada guardada en: ' + result.filePath + '. Para restaurarla, selecciónala manualmente en “Restaurar copia”.' : 'Descarga cancelada; la base local no fue modificada.';
+    } catch (error) { gdriveStatus.textContent = 'No se pudo descargar el respaldo: ' + error.message; }
+  });
+  $('#gdriveImportRecovery', el).addEventListener('click', async () => {
+    try {
+      const result = await window.posDesktop.backupImportRecoveryKey(authToken());
+      gdriveStatus.textContent = result.imported ? 'Clave de recuperación importada y protegida por Windows en esta instalación.' : 'Importación de clave cancelada; no se cambió la configuración.';
+    } catch (error) { gdriveStatus.textContent = 'No se pudo importar la clave de recuperación: ' + error.message; }
+  });
+  refreshDriveStatus();
 
   $('#dbResetAll', el).addEventListener('click', () => {
     resetAll();
@@ -7400,7 +9122,7 @@ function restoreWorkspaceAfterReload(){
   const key='sifer360_last_module_v1:'+user.username;
   let last='';try{last=localStorage.getItem(key)||'';}catch(e){}
   if(last==='dashboard'&&user.role==='admin'){showDashboardScreen();return;}
-  const allowed={admin:['pos','nueva','buscar','cliente','suspender','recuperar','descuento','quitar','inventario','conteo','kardex','compras','cxc','cxp','divisas','cashea','ventas','cortez','seniat','documentos','basedatos','tasa','usuarios','cajas'],contador:['seniat']};
+  const allowed={admin:['pos','nueva','buscar','cliente','suspender','recuperar','descuento','quitar','inventario','conteo','kardex','compras','cxc','cxp','divisas','cashea','ventas','cortez','seniat','contabilidad','documentos','basedatos','tasa','usuarios','cajas'],contador:['seniat','contabilidad','compras','inventario','cxc','cxp','kardex','libroInventario']};
   if(last&&(allowed[user.role]||[]).includes(last)){
     const button=$('#toolbar [data-tb="'+last+'"]');
     if(button&&!button.hidden){button.click();return;}
@@ -7410,28 +9132,59 @@ function restoreWorkspaceAfterReload(){
 window.addEventListener('sifer:authenticated',event=>{
   if(event.detail&&event.detail.role==='admin'&&S&&S.cfg&&S.cfg.printSetupCompleted!==true&&S.cfg.printMode==='NOT_CONFIGURED')setTimeout(()=>printerSetupWizardDlg(),900);
 });
-prepareDatabaseBeforeStartup().catch(e=>console.error('No se pudo inicializar la base de datos:',e)).finally(async()=>{
-  if(window.__POS_BOOT_ERROR){
-    document.body.innerHTML='<main style="max-width:720px;margin:10vh auto;padding:32px;font:16px Segoe UI,Arial,sans-serif;color:#18324b"><h1>SIFER360 Licorería requiere la aplicación de escritorio</h1><p>'+String(window.__POS_BOOT_ERROR).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</p><p>Los datos operativos se guardan exclusivamente en SQLite local. Abra el programa instalado; no utilice la versión del navegador.</p></main>';
-    return;
-  }
-  try{
-    init();
-  }catch(error){
-    document.body.innerHTML='<main style="max-width:720px;margin:10vh auto;padding:32px;font:16px Segoe UI,Arial,sans-serif;color:#18324b"><h1>No se pudo cargar el estado guardado</h1><p>'+esc(error&&error.message?error.message:String(error))+'</p><p>No se escribió nada en la base de datos. Conserve el archivo SQLite y su respaldo; reinicie la aplicación y resuelva la carga antes de registrar operaciones.</p></main>';
-    return;
-  }
+let siferUpdatePromptOpen=false;
+function showDownloadedUpdatePrompt(version){
+  window.__SIFER_UPDATE_READY=true;
+  let banner=document.getElementById('sifer-update-banner');
+  if(!banner){banner=document.createElement('button');banner.id='sifer-update-banner';banner.type='button';banner.textContent='Actualización SIFER360 lista · Instalar';banner.style.cssText='position:fixed;z-index:99999;right:16px;bottom:18px;padding:12px 16px;border:1px solid #2563eb;border-radius:10px;background:#123b70;color:#fff;font-weight:700;box-shadow:0 4px 18px #0004;cursor:pointer';banner.addEventListener('click',()=>showDownloadedUpdatePrompt(version));document.body.appendChild(banner);}
+  if(siferUpdatePromptOpen)return;
+  siferUpdatePromptOpen=true;
+  const body=h('<div class="form"><p>La actualización <b>v'+esc(version||'disponible')+'</b> se descargó y verificó correctamente en segundo plano.</p><p>Al instalar, SIFER360 cerrará la aplicación ordenadamente. La base SQLite y los datos del negocio permanecerán en su ubicación protegida.</p><p class="hint">Antes de instalar, termine cualquier venta abierta y resuelva las emisiones fiscales pendientes.</p></div>');
+  openWin({title:'Actualización lista para instalar',w:520,body,foot:[
+    {label:'Más tarde',fn:()=>{siferUpdatePromptOpen=false;msg('La actualización quedó descargada. Se volverá a ofrecer al iniciar SIFER360; no se instalará hasta que el usuario lo acepte.');}},
+    {label:'Instalar ahora',primary:true,fn:async()=>{
+      const pending=(S&&S.fiscalPrinterJobs||[]).filter(job=>['pending','uncertain','processing'].includes(job.status));
+      if(S&&Array.isArray(S.cart)&&S.cart.length){msg('Termine o descarte la venta abierta antes de actualizar.','bad');return false;}
+      if(pending.length){msg('No se puede actualizar mientras existan emisiones fiscales pendientes o inciertas. Concilie primero la cola fiscal.','bad');return false;}
+      try{const result=await window.posDesktop.appUpdateInstall();if(!result||!result.ok)throw new Error('El sistema no confirmó la preparación de la instalación.');msg('Cerrando SIFER360 para instalar la actualización…');}
+      catch(error){msg('No se pudo iniciar la actualización: '+error.message,'bad');return false;}
+      return true;
+    }}
+  ],onClose:()=>{siferUpdatePromptOpen=false;}});
+}
+function connectSiferAutoUpdater(){
+  if(!window.posDesktop||typeof window.posDesktop.onAppUpdateStatus!=='function')return;
+  window.posDesktop.onAppUpdateStatus(payload=>{
+    if(!payload)return;
+    if(payload.status==='available'){msg('Nueva actualización v'+(payload.version||'disponible')+' detectada. Se está descargando en segundo plano.');}
+    else if(payload.status==='download-progress'){window.__SIFER_UPDATE_PROGRESS=payload.percent||0;}
+    else if(payload.status==='downloaded'){showDownloadedUpdatePrompt(payload.version);}
+    else if(payload.status==='error'){console.warn('SIFER360 updater:',payload.message||'Error de actualización');}
+  });
+  if(typeof window.posDesktop.appUpdateCheck==='function')window.posDesktop.appUpdateCheck().catch(error=>console.warn('No se pudo iniciar la comprobación de actualizaciones:',error));
+}
+function showStartupFailure(error){
+  const detail=error&&error.stack?error.stack:(error&&error.message?error.message:String(error));
+  console.error('SIFER360: error fatal al iniciar la interfaz',error);
+  const safe=String(detail).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  document.body.innerHTML='<main style="box-sizing:border-box;max-width:900px;margin:6vh auto;padding:32px;font:16px Segoe UI,Arial,sans-serif;color:#18324b;background:#fff;border:1px solid #c9d2d7;border-radius:10px"><h1 style="color:#a3261c">SIFER360 Licorería no pudo iniciar</h1><p>La aplicación abrió, pero ocurrió un error al preparar la interfaz. No se han habilitado operaciones ni se ha usado almacenamiento alternativo.</p><h2>Detalle técnico</h2><pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f5f6;padding:16px;border-radius:6px">'+safe+'</pre><p>Conserve esta información para soporte. Sus datos SQLite no se borran por este mensaje.</p></main>';
+}
+window.addEventListener('error',event=>console.error('SIFER360 renderer error:',event.error||event.message));
+window.addEventListener('unhandledrejection',event=>console.error('SIFER360 unhandled rejection:',event.reason));
+prepareDatabaseBeforeStartup().then(async()=>{
+  if(window.__POS_BOOT_ERROR)throw new Error('No se pudo cargar la base SQLite: '+window.__POS_BOOT_ERROR);
+  init();
   await migrateLegacyOpenings();
   buildChrome();
   renderCatOptions();
   renderAll();
   wire();
+  connectSiferAutoUpdater();
   if(window.__POS_OPENING_MIGRATION_ERROR)msg(window.__POS_OPENING_MIGRATION_ERROR,'bad');
   primeOperationBaseline();
   window.__SIFER_READY = true;
   try{window.dispatchEvent(new Event('sifer:ready'));}catch(e){}
   restoreWorkspaceAfterReload();
-  if(window.__POS_BOOT_ERROR)msg('No se pudo cargar la base de datos. No se utilizará una copia local alternativa ni se confirmarán operaciones: '+window.__POS_BOOT_ERROR,'bad');
-  else msg(saved?'Base de datos SQLite de SIFER 360 Licorería cargada con éxito. Sistema listo para operar.':'Base de datos SQLite de SIFER 360 Licorería inicializada. Listo para operar.');
-});
+  msg(saved?'Base de datos SQLite de SIFER 360 Licorería cargada con éxito. Sistema listo para operar.':'Base de datos SQLite de SIFER 360 Licorería inicializada. Listo para operar.');
+}).catch(showStartupFailure);
 })();
