@@ -7702,7 +7702,7 @@ function seniatSudebanDlg(initialTab){
               parentCode:$('#accParentCode',el).value,frameworkScope:$('#accFrameworkScope',el).value,
               acceptsPosting:$('#accAcceptsPosting',el).checked,active:$('#accAccountActive',el).checked
             });
-            msg('Cuenta '+result.code+' guardada y auditada.');await loadAccountingTab();
+            msg('Cuenta '+result.code+' guardada y auditada.');$('#accAccountCode',el).readOnly=false;$('#btnSaveAccountingAccount',el).textContent='Guardar cuenta contable';$('#accAccountCode',el).value='';$('#accAccountName',el).value='';$('#accAccountType',el).value='';$('#accNormalBalance',el).value='';$('#accParentCode',el).value='';$('#accFrameworkScope',el).value='both';$('#accAcceptsPosting',el).checked=true;$('#accAccountActive',el).checked=true;await loadAccountingTab();
           }catch(error){msg(error.message||String(error),'bad');}})();
         }
         if(ev.target.id==='btnSaveAccountingSettings'){
