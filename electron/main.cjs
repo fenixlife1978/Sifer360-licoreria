@@ -93,10 +93,18 @@ function saveNetworkConfig() {
   let fd;
   try {
     const stored = { ...networkConfig };
-    if (!safeStorage.isEncryptionAvailable()) throw new Error('El cifrado seguro del sistema operativo no está disponible; no se guardará la clave LAN en texto claro.');
     if (stored.token) {
-      stored.tokenEncrypted = safeStorage.encryptString(stored.token).toString('base64');
-      delete stored.token;
+      if (safeStorage.isEncryptionAvailable()) {
+        stored.tokenEncrypted = safeStorage.encryptString(stored.token).toString('base64');
+        delete stored.token;
+      } else if (networkConfig.role === 'server' || networkConfig.role === 'client') {
+        throw new Error('El cifrado seguro del sistema operativo no está disponible; no se guardará la clave LAN en texto claro. Configure el llavero del sistema para usar la red local en este equipo.');
+      } else {
+        // Instalación de una sola caja sin llavero del sistema: no hay secreto que
+        // persistir. La clave LAN permanece solo en memoria y se generará de nuevo
+        // al reiniciar; activar servidor o cliente en este equipo sigue bloqueado.
+        delete stored.token;
+      }
     }
     fd = fs.openSync(temporary, 'w', 0o600);
     fs.writeFileSync(fd, JSON.stringify(stored, null, 2), 'utf8');
@@ -703,7 +711,15 @@ function registerIpc() {
       [username,name,role,cashbox,passwordHash]
     ));
     for (const [sessionToken, session] of authSessions) {
-      if (session.user.username.toLowerCase() === username.toLowerCase()) authSessions.delete(sessionToken);
+      if (session.user.username.toLowerCase() !== username.toLowerCase()) continue;
+      if (sessionToken === String(token)) {
+        // La sesión que confirma el cambio sigue siendo válida y se actualiza en el
+        // acto: de lo contrario editar el propio usuario dejaría la lista de usuarios
+        // vacía y bloquearía las siguientes operaciones con una sesión ya revocada.
+        session.user = { ...session.user, name, role, cashbox };
+      } else {
+        authSessions.delete(sessionToken);
+      }
     }
     return { ok: true, user: { username,name,role,cashbox } };
   });
@@ -858,6 +874,7 @@ if (!hasSingleInstanceLock) {
     createWindow();
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   }).catch(error => {
+    console.error('No se pudo iniciar SIFER 360:', error);
     dialog.showErrorBox('No se pudo iniciar SIFER 360', error && error.message ? error.message : String(error));
     app.quit();
   });
