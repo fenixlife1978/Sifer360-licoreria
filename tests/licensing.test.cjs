@@ -169,7 +169,7 @@ test('telemetry is disabled by default and plans open the isolated SIFER360 purc
     await f.licensing.activate('SIC-ABCD1234-EF567890-12345678');
     assert.equal(f.calls.some(call => call.body && call.body.event_type === 'license_activated'), false);
     await f.licensing.openPlans();
-    assert.equal(f.calls.some(call => call.url === 'https://crm-sicoven.vercel.app/comprar?productId=prod-sifer360-licoreria'), true);
+    assert.equal(f.calls.some(call => call.url === 'https://crm-sicoven.vercel.app/comprar?productId=prod-sifer360-licoreria&renewalLicenseId=license-1'), true);
   } finally { f.cleanup(); }
 });
 
