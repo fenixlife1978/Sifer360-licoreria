@@ -17,6 +17,8 @@ test('Fiscal module exposes VEN-NIF chart editor, save and edit action',()=>{
  assert.ok(main.includes('accountingListAccounts(token)'));
  assert.ok(main.includes("$('#accAccountCode',el).readOnly=true"));
  assert.ok(main.includes("textContent='Actualizar cuenta'"));
+ assert.ok(main.includes('btnCancelAccountingEdit'));
+ assert.ok(main.includes("ev.target.id==='btnCancelAccountingEdit'"));
 });
 test('responsive polish targets actual accounting modal selectors',()=>{
  for(const selector of ['.ac-overlay','.ac-window','.ac-header','.ac-tabs','.ac-tab','.ac-content','.ac-footer','.ac-modal-card','.ac-modal-head','.ac-form-grid','.ac-entry-table']) assert.ok(accountingCss.includes(selector),selector+' must exist in base stylesheet');
