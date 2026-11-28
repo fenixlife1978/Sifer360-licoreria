@@ -165,7 +165,7 @@ function seed(){
   S={
     cfg:{
       empresa:'',rif:'',dir:'',cajero:'',caja:'01',rate:0,ticketFont:'ibm',ticketSize:'12',ticketBold:false,
-      fiscalTipo:'FORMA_LIBRE',printMode:'NOT_CONFIGURED',printSetupCompleted:false,contribEspecial:false,retencionHabilitadaConfirmada:false,retIvaPct:75,provEspecial:'',
+      fiscalTipo:'FORMA_LIBRE',printMode:'NOT_CONFIGURED',printSetupCompleted:false,contribEspecial:false,igtfContribuyenteEspecial:false,retencionHabilitadaConfirmada:false,retIvaPct:75,provEspecial:'',
       ctrlPrefix:'00-',ctrlNext:1,ctrlRangoDesde:'',ctrlRangoHasta:'',
       imprentaRif:'',imprentaAut:'',serialFiscal:'',fiscalPrinters:{}
     },
@@ -184,7 +184,7 @@ function stateSnapshot(){
     v:1,cfg:S.cfg,products:S.products,clients:S.clients,suppliers:S.suppliers,
     sales:S.sales,held:S.held,purchases:S.purchases,cxc:S.cxc,cxp:S.cxp,cortesZ:S.cortesZ||[],openings:S.openings||[],movimientosCaja:S.movimientosCaja||[],
     kardex:S.kardex,counts:S.counts,lotesSudeban:S.lotesSudeban,retencionesIva:S.retencionesIva,cambiosDivisas:S.cambiosDivisas,rateAudit:S.rateAudit||[],
-    casheaMovimientos:S.casheaMovimientos||[],casheaLiquidaciones:S.casheaLiquidaciones||[],documents:S.documents||[],fiscalPrinterJobs:S.fiscalPrinterJobs||[],
+    casheaMovimientos:S.casheaMovimientos||[],casheaLiquidaciones:S.casheaLiquidaciones||[],documents:S.documents||[],fiscalPrinterJobs:S.fiscalPrinterJobs||[],returns:S.returns||[],
     invoice:S.invoice,purchaseSeq:S.purchaseSeq,countSeq:S.countSeq
   };
 }
@@ -756,21 +756,17 @@ function load(){
     if(!S.cfg.retIvaPct)S.cfg.retIvaPct=75;
     if(!S.cfg.provEspecial)S.cfg.provEspecial='';
     if(!S.cfg.ctrlPrefix)S.cfg.ctrlPrefix='00-';
-    if(!S.cfg.ctrlNext)S.cfg.ctrlNext=1043;
-    if(!S.cfg.ctrlRangoDesde)S.cfg.ctrlRangoDesde='00-00000001';
-    if(!S.cfg.ctrlRangoHasta)S.cfg.ctrlRangoHasta='00-00050000';
-    if(!S.cfg.imprentaRif)S.cfg.imprentaRif='J-31009988-4';
-    if(!S.cfg.imprentaAut)S.cfg.imprentaAut='SENIAT/DAF/2022/981';
-    if(!S.cfg.serialFiscal)S.cfg.serialFiscal='Z4A7719204';
+    if(!S.cfg.ctrlNext)S.cfg.ctrlNext=1;
+    /* El rango autorizado y los datos de imprenta no se rellenan con valores ficticios: deben configurarse. */
+    if(S.cfg.igtfContribuyenteEspecial===undefined)S.cfg.igtfContribuyenteEspecial=false;
+    if(!Array.isArray(S.returns))S.returns=[];
     (S.sales||[]).forEach(s=>{
       if(!s.ctrlNo)s.ctrlNo=(S.cfg.ctrlPrefix||'00-')+pad(s.no,8);
       if(!s.docType)s.docType='01-FACTURA';
       if(!s.transType)s.transType=s.void?'03-ANUL':'01-REG';
       if(s.baseG16===undefined)s.baseG16=s.base||0;
     });
-    (S.purchases||[]).forEach(p=>{
-      if(!p.ctrlProv)p.ctrlProv='00-'+pad(p.no+4400,8);
-    });
+    /* No se fabrica el número de control del proveedor: si la factura no lo trae, queda vacío y se reporta. */
     S.invoice=d.invoice||S.invoice;
     S.purchaseSeq=d.purchaseSeq||S.purchaseSeq;
     S.countSeq=d.countSeq||S.countSeq;
@@ -839,11 +835,14 @@ function calcPay(tot,rate,amts){
   });
   const bsUsd=bsT/rate;
   const nonIgtfUsd=bsUsd+casheaT;
-  const usdApplied=Math.min(usdIgtfT/(1+IGTF),Math.max(0,tot-nonIgtfUsd));
-  const igtf=r2(usdApplied*IGTF);
+  /* El IGTF del 3 % solo lo perciben los sujetos pasivos especiales notificados por el SENIAT. */
+  const igtfAplica=!!(S.cfg&&S.cfg.igtfContribuyenteEspecial===true);
+  const disponible=r2(Math.max(0,tot-nonIgtfUsd));
+  const usdApplied=igtfAplica?Math.min(usdIgtfT/(1+IGTF),disponible):Math.min(usdIgtfT,disponible);
+  const igtf=igtfAplica?r2(usdApplied*IGTF):0;
   const paid=nonIgtfUsd+usdApplied;
   const pending=Math.max(0,tot-paid);
-  const change=Math.max(0,usdIgtfT-usdApplied*(1+IGTF))+Math.max(0,nonIgtfUsd-tot);
+  const change=Math.max(0,igtfAplica?usdIgtfT-usdApplied*(1+IGTF):usdIgtfT-usdApplied)+Math.max(0,nonIgtfUsd-tot);
   return{usdT:usdIgtfT+casheaT,usdIgtfT,casheaT,bsT,igtf,pending,change,due:r2(tot+igtf)};
 }
 function searchProducts(text,cat,dept,subcat){
@@ -4451,7 +4450,7 @@ function payDlg(draft){
       '<label class="chk"><input type="checkbox" id="payCreditChk"> Enviar saldo pendiente a <b>Cuentas por Cobrar (CxC)</b></label>'+
       '<span id="payCreditDaysWrap" class="row" style="margin-left:auto" hidden><label for="payCreditDays">Plazo crédito (días):</label><input class="fld r" id="payCreditDays" value="15" style="width:64px" inputmode="numeric"></span>'+
     '</div>'+
-    '<div class="gridwrap paywrap"><table class="grid"><thead><tr><th>Forma de pago</th><th class="c">Moneda</th><th class="r">Monto recibido</th><th></th><th>Aprobación CASHEA</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div><p class="hint">Solo CASHEA exige un token o aprobación real verificable. Los demás medios de pago no requieren referencia para confirmar la venta. Los pagos en divisas (efectivo US$ y Zelle) generan IGTF de 3 %; valide la aplicación fiscal según la operación real.</p></div>');
+    '<div class="gridwrap paywrap"><table class="grid"><thead><tr><th>Forma de pago</th><th class="c">Moneda</th><th class="r">Monto recibido</th><th></th><th>Aprobación CASHEA</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div><p class="hint">Solo CASHEA exige un token o aprobación real verificable. Los demás medios de pago no requieren referencia para confirmar la venta. '+(S.cfg.igtfContribuyenteEspecial===true?'Los pagos en divisas (efectivo US$ y Zelle) generan IGTF de 3 % porque este negocio está configurado como sujeto pasivo especial notificado.':'Este negocio no está configurado como sujeto pasivo especial notificado por el SENIAT: no se percibe IGTF en los cobros en divisas.')+'</p></div>');
   const amts=()=>{const o={};METHODS.forEach(m=>{o[m.id]=pn($('#pm-'+m.id,el).value);});return o;};
   const refs=()=>{const o={};METHODS.forEach(m=>{const inp=$('#pref-'+m.id,el);o[m.id]=inp?inp.value.trim():'';});return o;};
   let last=null;
@@ -4498,7 +4497,8 @@ function payDlg(draft){
     const st=calcPay(t.total,rate,amts());
     if(st.pending>=0.005){
       const isDivisa=m.id==='efUSD'||m.id==='zelle';
-      inp.value=nf(m.cur==='USD'?(isDivisa?r2(st.pending*(1+IGTF)):r2(st.pending)):r2(st.pending*rate));
+      const conIgtf=isDivisa&&S.cfg.igtfContribuyenteEspecial===true;
+      inp.value=nf(m.cur==='USD'?(conIgtf?r2(st.pending*(1+IGTF)):r2(st.pending)):r2(st.pending*rate));
     }
     upd();inp.focus();inp.select();
   });
@@ -4597,6 +4597,7 @@ async function finalize(st,amts,isCred,cDays,refs,payEl){
   const ctrlPrefix=S.cfg.ctrlPrefix||'00-';
   const seqs=cajaSeqs(),boxSeq=seqs[currentCaja()]||(seqs[currentCaja()]={invoice:1,void:1,refund:1,cxc:1,movement:1,z:1});
   const ctrlNext=internalTicketMode?null:await nextCajaSequence('control',currentCaja());
+  if(ctrlNext!==null&&!controlDentroDeRango(ctrlNext)){msg('El próximo número de control ('+pad(ctrlNext,8)+') está fuera del rango autorizado ('+(S.cfg.ctrlRangoDesde||'no configurado')+' a '+(S.cfg.ctrlRangoHasta||'no configurado')+'). No se emitió la factura; configure el talonario real en Configuración fiscal.','bad');return;}
   if(ctrlNext!==null){boxSeq.ctrl=ctrlNext+1;localStorage.setItem('sifer360_box_sequences',JSON.stringify(seqs));}
   const ctrlNo=internalTicketMode?'':ctrlPrefix+String(currentCaja()).replace(/\W/g,'').slice(-4)+'-'+pad(ctrlNext,8);
   const sale={
@@ -4683,7 +4684,7 @@ async function finalize(st,amts,isCred,cDays,refs,payEl){
       fiscalJob.fiscalSerial=issued.fiscalSerial;
       fiscalJob.issuedAt=Date.now();
       fiscalProfile.serial=issued.fiscalSerial;
-      sale.fiscal={provider:fiscalProfile.provider,model:fiscalProfile.model,documentNumber:issued.fiscalDocumentNumber,serial:issued.fiscalSerial,authorization:issued.authorization||'',status:'issued'};
+      sale.fiscal={provider:fiscalProfile.provider,model:fiscalProfile.model,documentNumber:issued.fiscalDocumentNumber,serial:issued.fiscalSerial,controlNumber:issued.fiscalControlNumber||issued.controlNumber||'',authorization:issued.authorization||'',status:'issued'};
     }catch(error){
       fiscalJob.status='uncertain';
       fiscalJob.lastError=String(error.message||error).slice(0,1000);
@@ -4784,7 +4785,7 @@ function ticketText(s){
     L.push(row('Base imponible US$',nf(s.base)));
   }
   L.push(row('Total I.V.A. US$',nf(s.iva)));
-  if(s.igtf)L.push(row('IGTF (3 % Divisas) US$',nf(s.igtf)));
+  if(Number(s.igtf)>0)L.push(row('IGTF (3 % Divisas) US$',nf(s.igtf)));
   const due=r2(s.total+s.igtf);
   L.push(row('TOTAL US$',nf(due)),row('TOTAL Bs.',nf(due*(s.rate||S.cfg.rate))));
   s.pays.forEach(p=>{
@@ -4866,7 +4867,6 @@ function salesDlg(){
     const sum=(f)=>r2(ok.reduce((a,s)=>a+f(s),0));
     const metRows=Object.keys(by).map(k=>'<tr><td>'+esc(by[k].name.split(' (')[0])+'</td><td>'+by[k].n+'</td><td>'+(by[k].cur==='USD'?'US$ ':'Bs. ')+nf(by[k].amt)+'</td></tr>').join('')||'<tr><td colspan="3" class="dim">Sin cobros.</td></tr>';
     $('#saCierre',el).innerHTML='<table class="sumt"><thead><tr><th>Cierre por forma de pago</th><th>Ops.</th><th>Recibido</th></tr></thead><tbody>'+metRows+'</tbody></table><table class="sumt"><thead><tr><th>Totales del día</th><th>US$</th></tr></thead><tbody><tr><td>Ventas válidas</td><td>'+ok.length+'</td></tr><tr><td>Base imponible</td><td>'+nf(sum(s=>s.base))+'</td></tr><tr><td>IVA 16 %</td><td>'+nf(sum(s=>s.iva))+'</td></tr><tr><td>IGTF 3 %</td><td>'+nf(sum(s=>s.igtf))+'</td></tr><tr class="tot"><td>Total facturado</td><td>'+nf(sum(s=>s.total+s.igtf))+'</td></tr><tr><td>Total en Bs. (a la tasa de cada venta)</td><td>'+nf(sum(s=>(s.total+s.igtf)*s.rate))+'</td></tr></tbody></table>';
-    $('#saNote',el).textContent=list.some(s=>s.no<1043)&&!saved?'Las facturas 1038 a 1042 son ejemplos para mostrar el cierre.':'';
     $('#saView',el).disabled=!selNo;$('#saVoid',el).disabled=!selNo||!!(S.sales.find(s=>s.no===selNo&&s.cashbox===currentCaja())||{}).void;
     $('#saVoid',el).textContent='Anular venta';
   };
@@ -4879,12 +4879,16 @@ function salesDlg(){
     if(e.target.id==='saVoid'&&s&&!s.void){
       if(window.SIFERAccess&&typeof window.SIFERAccess.requestPin==='function'&&!window.SIFERAccess.requestPin((s.docType==='TICKET-INTERNO'?'Anular ticket ':'Anular factura ')+pad(s.no)))return;
       if(!armed||Date.now()-armed>5000){armed=Date.now();e.target.textContent='Confirmar anulación';return;}
-      let voidNo;try{voidNo=await nextCajaSequence('void',currentCaja());}catch(error){msg('No se pudo reservar el número de anulación: '+error.message,'bad');return;}
+      let voidNo,ncNo;try{voidNo=await nextCajaSequence('void',currentCaja());ncNo=await nextCajaSequence('refund',currentCaja());}catch(error){msg('No se pudo reservar el número de la anulación o de la nota de crédito: '+error.message,'bad');return;}
       const rollbackState=JSON.parse(JSON.stringify(S));
       s.void=true;
       s.transType='03-ANUL';
       s.voidNo=voidNo;s.voidDoc='ANU-'+String(currentCaja()).replace(/\W/g,'')+'-'+pad(voidNo,6);
+      s.creditNoteNo=ncNo;s.creditNoteDoc='NC-'+String(currentCaja()).replace(/\W/g,'')+'-'+pad(ncNo,6);
       s.voidTs=Date.now();
+      /* Nota de crédito con consecutivo propio: no se inventa un número de documento fiscal. */
+      if(!Array.isArray(S.returns))S.returns=[];
+      S.returns.push({id:s.creditNoteDoc,returnNo:ncNo,sequence:ncNo,type:'NOTA_CREDITO',cashbox:currentCaja(),saleNo:s.no,doc:(s.docType==='TICKET-INTERNO'?'TKT-':'FAC-')+pad(s.no),ts:s.voidTs,total:s.total,iva:s.iva,rate:s.rate,reason:'Anulación de venta',user:currentCajero()});
       s.lines.forEach(l=>{
         const p=prod(l.code);
         if(p){
@@ -4899,7 +4903,7 @@ function salesDlg(){
       S.cxc=(S.cxc||[]).filter(x=>!(x.saleNo===s.no&&x.cashbox===currentCaja()));
       const persisted=await save();
       if(!persisted||!persisted.ok){restoreStateSnapshotIfNeeded(persisted,rollbackState);armed=0;renderCatalog();draw();msg('SQLite/servidor no confirmó la anulación; se mostró el último estado durable disponible.','bad');return;}
-      armed=0;renderCatalog();draw();msg((s.docType==='TICKET-INTERNO'?'Ticket de Venta ':'Factura ')+pad(s.no)+' anulado. Se devolvió la mercancía al inventario y Kardex.');
+      armed=0;renderCatalog();draw();msg((s.docType==='TICKET-INTERNO'?'Ticket de Venta ':'Factura ')+pad(s.no)+' anulado con la nota de crédito '+s.creditNoteDoc+'. Se devolvió la mercancía al inventario y Kardex.');
     }
   });
   openWin({title:'Ventas del día y cierre de caja',w:900,body:el,foot:[
@@ -4968,7 +4972,8 @@ function exportLibroVentasCsv(sales){
     'IVA_Retenido_Bs','Tasa_BCV'
   ];
   const rows=sales.map((s,idx)=>{
-    const due=r2(s.total+(s.igtf||0));
+    /* El IGTF no forma parte del total facturado: va en su propia columna. */
+    const due=r2(Number(s.total)||0);
     const rate=s.rate||S.cfg.rate;
     const bG=s.baseG16!==undefined?s.baseG16:s.base;
     const bR=s.baseR8||0;
@@ -4983,9 +4988,9 @@ function exportLibroVentasCsv(sales){
       fmtD(new Date(s.ts)),
       `"${s.client.rif}"`,
       `"${s.client.name.replace(/"/g,'""')}"`,
-      pad(s.no),
-      s.ctrlNo||('00-'+pad(s.no,8)),
-      s.void?(s.voidDoc||('NC-'+pad(s.no,8))):'',
+      s.fiscal&&s.fiscal.documentNumber?s.fiscal.documentNumber:pad(s.no),
+      s.fiscal&&s.fiscal.controlNumber?s.fiscal.controlNumber:(s.ctrlNo||''),
+      s.void?(s.creditNoteDoc||s.voidDoc||''):'',
       s.void?pad(s.no):'',
       s.transType||(s.void?'03-ANUL':'01-REG'),
       due.toFixed(2),
@@ -5010,20 +5015,26 @@ function exportLibroVentasCsv(sales){
 
 function exportLibroComprasCsv(purchases){
   const BOM='\uFEFF';
-  const headers=['Nro_Operacion','Fecha_Emision','RIF_Proveedor','Nombre_Proveedor','Numero_Factura_Proveedor','Numero_Control_Proveedor','Tipo_Transaccion','Total_Compras_USD','Total_Compras_Bs','Base_Exenta_Bs','Base_Imponible_8_Bs','Credito_Fiscal_8_Bs','Base_Imponible_16_Bs','Credito_Fiscal_16_Bs','Base_Imponible_31_Bs','Credito_Fiscal_31_Bs','IVA_Retenido_Bs','Comprobante_Retencion','Tasa_BCV','Estado'];
+  const headers=['Nro_Operacion','Fecha_Emision','RIF_Proveedor','Nombre_Proveedor','Numero_Factura_Proveedor','Numero_Control_Proveedor','Tipo_Transaccion','Total_Compras_USD','Total_Compras_Bs','Base_Exenta_Bs','Base_Imponible_8_Bs','Credito_Fiscal_8_Bs','Base_Imponible_16_Bs','Credito_Fiscal_16_Bs','Base_Imponible_31_Bs','Credito_Fiscal_31_Bs','Adicional_15_No_Acreditable_Bs','IVA_Retenido_Bs','Comprobante_Retencion','Tasa_BCV','Estado'];
   const cell=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
   const rows=purchases.map((p,idx)=>{
     const rate=Number(p.rate)||Number(S.cfg.rate)||0, lines=Array.isArray(p.lines)?p.lines:[];
     const baseAt=pct=>{if(lines.length)return r2(lines.reduce((sum,l)=>{const tr=l.taxRate===undefined?(Number(p.iva)>0?16:0):Number(l.taxRate);const sub=Number(l.sub)||r2((Number(l.qty)||0)*(Number(l.cost)||0));return sum+(tr===pct?sub:0);},0));if(pct===16&&Number(p.iva)>0)return r2(Number(p.base)||0);if(pct===0&&!(Number(p.iva)>0))return r2(Number(p.base)||0);return 0;};
-    const ivaAt=pct=>r2(lines.length?lines.reduce((sum,l)=>{const tr=l.taxRate===undefined?(Number(p.iva)>0?16:0):Number(l.taxRate);return sum+(tr===pct?(Number(l.iva)||r2((Number(l.sub)||r2((Number(l.qty)||0)*(Number(l.cost)||0)))*tr/100)):0);},0):(pct===16?(Number(p.iva)||0):0));
-    return [idx+1,fmtD(new Date(p.docDateTs||p.ts)),p.supplier?.rif||'',p.supplier?.name||'',p.docProv||'',p.ctrlProv||'',p.void?'03-ANUL':'01-REG',(Number(p.total)||0).toFixed(2),r2((Number(p.total)||0)*rate).toFixed(2),r2(baseAt(0)*rate).toFixed(2),r2(baseAt(8)*rate).toFixed(2),r2(ivaAt(8)*rate).toFixed(2),r2(baseAt(16)*rate).toFixed(2),r2(ivaAt(16)*rate).toFixed(2),r2(baseAt(31)*rate).toFixed(2),r2(ivaAt(31)*rate).toFixed(2),r2((Number(p.retIva)||0)*rate).toFixed(2),p.retIvaDoc||'',rate.toFixed(2),p.void?'ANULADA':(p.retIva>0?'RETENCIÓN REGISTRADA':'REGISTRADA')].map(cell).join(';');
+    const ivaAt=pct=>{
+      /* En la alícuota suntuaria solo el 16 % general genera crédito fiscal; el 15 % adicional no es acreditable. */
+      if(pct===31)return r2(baseAt(31)*0.16);
+      return r2(lines.length?lines.reduce((sum,l)=>{const tr=l.taxRate===undefined?(Number(p.iva)>0?16:0):Number(l.taxRate);return sum+(tr===pct?(Number(l.iva)||r2((Number(l.sub)||r2((Number(l.qty)||0)*(Number(l.cost)||0)))*tr/100)):0);},0):(pct===16?(Number(p.iva)||0):0));
+    };
+    const adicional15=r2(baseAt(31)*0.15);
+    return [idx+1,fmtD(new Date(p.docDateTs||p.ts)),p.supplier?.rif||'',p.supplier?.name||'',p.docProv||'',p.ctrlProv||'',p.void?'03-ANUL':'01-REG',(Number(p.total)||0).toFixed(2),r2((Number(p.total)||0)*rate).toFixed(2),r2(baseAt(0)*rate).toFixed(2),r2(baseAt(8)*rate).toFixed(2),r2(ivaAt(8)*rate).toFixed(2),r2(baseAt(16)*rate).toFixed(2),r2(ivaAt(16)*rate).toFixed(2),r2(baseAt(31)*rate).toFixed(2),r2(ivaAt(31)*rate).toFixed(2),r2(adicional15*rate).toFixed(2),r2((Number(p.retIva)||0)*rate).toFixed(2),p.retIvaDoc||'',rate.toFixed(2),p.void?'ANULADA':(!p.ctrlProv?'SIN Nº CONTROL DEL PROVEEDOR':(p.retIva>0?'RETENCIÓN REGISTRADA':'REGISTRADA'))].map(cell).join(';');
   });
   const csv=BOM+[headers.map(cell).join(';')].concat(rows).join('\r\n');
   downloadBlob('Libro_Compras_SENIAT_'+(S.cfg.rif||'SIN_RIF')+'_'+new Date().toISOString().slice(0,10)+'.csv',csv,'text/csv;charset=utf-8;');
-  msg('Libro de Compras exportado con los datos documentales registrados. Verifique el formato oficial vigente con su contador antes de declarar.');
+  msg('Libro de Compras exportado. El 15 % adicional suntuario se informa aparte porque no genera crédito fiscal; verifique el formato oficial vigente con su contador antes de declarar.');
 }
 
 function exportIgtfCsv(sales){
+  if(S.cfg.igtfContribuyenteEspecial!==true){msg('Este negocio no está configurado como sujeto pasivo especial notificado: no hay IGTF que percibir ni enterar.','bad');return;}
   const BOM='\uFEFF';
   const headers=[
     'Factura','Fecha','RIF_Cliente','Cliente','Forma_Pago_Divisa',
@@ -5032,11 +5043,12 @@ function exportIgtfCsv(sales){
   ];
   const rows=[];
   sales.forEach(s=>{
+    if(!(Number(s.igtf)>0))return;
     const usdPays=(s.pays||[]).filter(p=>p.cur==='USD');
-    if(!usdPays.length&&!(s.igtf>0))return;
     const rate=s.rate||S.cfg.rate;
-    const baseUsd=usdPays.reduce((a,p)=>a+(p.id==='efUSD'?r2(p.amount/1.03):p.amount),0);
-    const igtfUsd=s.igtf||r2(baseUsd*0.03);
+    /* Todos los pagos en divisa se registraron con el IGTF incluido: misma base que el cobro. */
+    const baseUsd=r2(usdPays.reduce((a,p)=>a+r2(Number(p.amount||0)/(1+IGTF)),0));
+    const igtfUsd=r2(Number(s.igtf)||0);
     const igtfBs=r2(igtfUsd*rate);
     rows.push([
       pad(s.no),
@@ -5596,8 +5608,8 @@ function seniatSudebanDlg(initialTab){
     const purchases=getFilteredPurchases().filter(p=>!p.void);
     const rate=S.cfg.rate;
 
-    const totSalesUsd=r2(okSales.reduce((a,s)=>a+s.total+(s.igtf||0),0));
-    const totSalesBs=r2(okSales.reduce((a,s)=>a+(s.total+(s.igtf||0))*(s.rate||rate),0));
+    const totSalesUsd=r2(okSales.reduce((a,s)=>a+Number(s.total||0),0));
+    const totSalesBs=r2(okSales.reduce((a,s)=>a+Number(s.total||0)*(s.rate||rate),0));
     const totDebitoBs=r2(okSales.reduce((a,s)=>a+s.iva*(s.rate||rate),0));
     const totCreditoBs=r2(purchases.reduce((a,p)=>a+p.iva*(p.rate||rate),0));
     const balIvaBs=r2(totDebitoBs-totCreditoBs);
@@ -5620,7 +5632,7 @@ function seniatSudebanDlg(initialTab){
     '<div class="cierre" style="margin-top:6px">'+
       '<table class="sumt"><thead><tr><th>Verificaciones del Sistema (Semáforo SENIAT / SUDEBAN)</th><th class="c" style="width:110px">Estado</th></tr></thead><tbody>'+
         '<tr><td><b>Tasa Oficial Cambiaria BCV</b>: Aplicada rigurosamente en todas las ventas ('+nf(rate)+' Bs./US$). Sin sobreprecios.</td><td class="c"><span class="fiscal-tag ok">100% CONFORME</span></td></tr>'+
-        '<tr><td><b>Formas Libres / Correlativo de Control Fiscal</b>: '+esc(S.cfg.ctrlPrefix)+pad(S.cfg.ctrlNext||1043,8)+' (Rango aut. hasta '+esc(S.cfg.ctrlRangoHasta)+').</td><td class="c"><span class="fiscal-tag ok">48.958 RESTANTES</span></td></tr>'+
+        '<tr><td><b>Correlativo de Control Fiscal</b>: '+esc(S.cfg.ctrlPrefix)+pad(S.cfg.ctrlNext||1,8)+' (Rango autorizado: '+esc(S.cfg.ctrlRangoDesde||'no configurado')+' a '+esc(S.cfg.ctrlRangoHasta||'no configurado')+').</td><td class="c">'+(controlRestantes()===null?'<span class="fiscal-tag warn">RANGO NO CONFIGURADO</span>':'<span class="fiscal-tag '+(controlRestantes()>0?'ok':'bad')+'">'+nf(controlRestantes())+' RESTANTES</span>')+'</td></tr>'+
         '<tr><td><b>Ley IGTF 3% Divisas</b>: Aplicado únicamente a efectivo en divisas y zelle. Cobros en Bs. 100% exentos.</td><td class="c"><span class="fiscal-tag ok">CONFORME</span></td></tr>'+
         '<tr><td><b>Alícuotas de IVA por Producto</b>: Clasificación fiscal 16% (G), 8% (R), 31% (A) y Exento (E) activas.</td><td class="c"><span class="fiscal-tag ok">DISCRIMINADAS</span></td></tr>'+
         '<tr><td><b>Conciliación de Puntos de Venta y Biopago BDV</b>: Lotes cerrados y conciliados sin diferencias.</td><td class="c"><span class="fiscal-tag ok">CUADRADOS</span></td></tr>'+
@@ -5753,16 +5765,16 @@ function seniatSudebanDlg(initialTab){
   };
 
   const drawIgtf=()=>{
-    const sales=getFilteredSales().filter(s=>!s.void);
-    const igtfSales=sales.filter(s=>(s.igtf>0)||(s.pays||[]).some(p=>p.cur==='USD'));
+    const sales=getFilteredSales().filter(s=>!s.void&&Number(s.igtf)>0);
+    const igtfSales=sales;
     let sumBaseUsd=0, sumBaseBs=0, sumIgtfUsd=0, sumIgtfBs=0;
 
     const rowsHtml=igtfSales.length?igtfSales.map(s=>{
       const rate=s.rate||S.cfg.rate;
       const usdPays=(s.pays||[]).filter(p=>p.cur==='USD');
-      const baseUsd=usdPays.reduce((a,p)=>a+(p.id==='efUSD'?r2(p.amount/1.03):p.amount),0);
+      const baseUsd=r2(usdPays.reduce((a,p)=>a+r2(Number(p.amount||0)/(1+IGTF)),0));
       const baseBs=r2(baseUsd*rate);
-      const igtfUsd=s.igtf||r2(baseUsd*0.03);
+      const igtfUsd=r2(Number(s.igtf)||0);
       const igtfBs=r2(igtfUsd*rate);
 
       sumBaseUsd+=baseUsd;sumBaseBs+=baseBs;sumIgtfUsd+=igtfUsd;sumIgtfBs+=igtfBs;
@@ -5784,7 +5796,7 @@ function seniatSudebanDlg(initialTab){
 
     return '<div class="semaforo-bar" style="background:#FFF6E5;border-color:#F5DEB0">'+
       '<div class="semaforo-dot" style="background:#945D08;box-shadow:0 0 0 3px rgba(148,93,8,.2)"></div>'+
-      '<div class="semaforo-text" style="color:#945D08"><b>RÉGIMEN IGTF (Ley Impuesto Grandes Transacciones Financieras &middot; Gaceta Oficial Nº 6.687)</b>: Se percibe el 3% exclusivamente sobre pagos en efectivo en divisas y medios extranjeros. Los pagos en moneda nacional (Biopago, Pago Móvil, Punto de Venta) están exentos (0%).</div>'+
+      '<div class="semaforo-text" style="color:#945D08"><b>RÉGIMEN IGTF (Ley de Grandes Transacciones Financieras)</b>: '+(S.cfg.igtfContribuyenteEspecial===true?'Este negocio está configurado como sujeto pasivo especial notificado y percibe el 3% solo sobre pagos en divisas.':'Este negocio NO está configurado como sujeto pasivo especial notificado: no debe percibir IGTF. Confirme su condición real en Configuración fiscal.')+' Los pagos en moneda nacional no causan IGTF.</div>'+
     '</div>'+
     '<div class="gridwrap fiscal-wrap"><table class="grid" style="min-width:980px">'+
       '<thead><tr>'+
@@ -5993,8 +6005,9 @@ function seniatSudebanDlg(initialTab){
       '<div class="f"><label for="fProvEsp">Nº Providencia Notificación</label><input class="fld" id="fProvEsp" value="'+esc(c.provEspecial||'SNAT/2023/000412')+'"></div>'+
       '<div class="f"><label for="fCtrlPref">Prefijo Nº Control Fiscal</label><input class="fld mono" id="fCtrlPref" value="'+esc(c.ctrlPrefix||'00-')+'"></div>'+
       '<div class="f"><label for="fCtrlNext">Próximo Nº de Control</label><input class="fld mono r" id="fCtrlNext" value="'+(c.ctrlNext||1043)+'"></div>'+
-      '<div class="f"><label for="fRangoD">Rango Autorizado (Desde)</label><input class="fld mono" id="fRangoD" value="'+esc(c.ctrlRangoDesde||'00-00000001')+'"></div>'+
-      '<div class="f"><label for="fRangoH">Rango Autorizado (Hasta)</label><input class="fld mono" id="fRangoH" value="'+esc(c.ctrlRangoHasta||'00-00050000')+'"></div>'+
+      '<div class="f"><label for="fRangoD">Rango Autorizado (Desde)</label><input class="fld mono" id="fRangoD" value="'+esc(c.ctrlRangoDesde||'')+'" placeholder="00-00000001"></div>'+
+      '<div class="f"><label for="fRangoH">Rango Autorizado (Hasta)</label><input class="fld mono" id="fRangoH" value="'+esc(c.ctrlRangoHasta||'')+'" placeholder="00-00050000"></div>'+
+      '<div class="f wide"><label class="chk"><input type="checkbox" id="fIgtfSpe" '+(c.igtfContribuyenteEspecial===true?'checked':'')+'> Sujeto pasivo especial notificado por el SENIAT para percibir IGTF (3 % en divisas)</label></div>'+
       '<div class="f"><label for="fImpRif">RIF Imprenta Digital Autorizada</label><input class="fld" id="fImpRif" value="'+esc(c.imprentaRif||'J-31009988-4')+'"></div>'+
       '<div class="f"><label for="fImpAut">Nº Providencia Imprenta</label><input class="fld" id="fImpAut" value="'+esc(c.imprentaAut||'SENIAT/DAF/2022/981')+'"></div>'+
       '<div class="f"><label for="fSerial">Serial Máquina / Memoria Fiscal</label><input class="fld mono" id="fSerial" value="'+esc(c.serialFiscal||'Z4A7719204')+'"></div>'+
@@ -6193,6 +6206,7 @@ function seniatSudebanDlg(initialTab){
           S.cfg.ctrlNext=parseInt($('#fCtrlNext',el).value)||1043;
           S.cfg.ctrlRangoDesde=$('#fRangoD',el).value.trim();
           S.cfg.ctrlRangoHasta=$('#fRangoH',el).value.trim();
+          S.cfg.igtfContribuyenteEspecial=$('#fIgtfSpe',el).checked;
           S.cfg.imprentaRif=$('#fImpRif',el).value.trim();
           S.cfg.imprentaAut=$('#fImpAut',el).value.trim();
           S.cfg.serialFiscal=$('#fSerial',el).value.trim();
@@ -6513,6 +6527,18 @@ function cajaSeqs(){
   try{return JSON.parse(localStorage.getItem('sifer360_box_sequences')||'{}')||{};}catch(e){return {};}
 }
 function currentCajaInvoice(){const box=currentCaja(),seqs=cajaSeqs();if(!seqs[box])seqs[box]={invoice:1,void:1,refund:1,cxc:1,movement:1,z:1};return Number(seqs[box].invoice)||1;}
+function controlSuffix(value){const n=Number(String(value||'').trim().split('-').pop());return Number.isSafeInteger(n)?n:null;}
+function controlDentroDeRango(next){
+  const desde=controlSuffix(S.cfg.ctrlRangoDesde),hasta=controlSuffix(S.cfg.ctrlRangoHasta);
+  if(desde===null||hasta===null)return true; /* Sin rango configurado no se puede validar; se advierte en el módulo fiscal. */
+  return Number(next)>=desde&&Number(next)<=hasta;
+}
+function controlRestantes(){
+  const desde=controlSuffix(S.cfg.ctrlRangoDesde),hasta=controlSuffix(S.cfg.ctrlRangoHasta);
+  if(desde===null||hasta===null)return null;
+  const usado=Math.max(0,...(S.sales||[]).map(s=>controlSuffix(s.ctrlNo)||0));
+  return Math.max(0,hasta-Math.max(desde-1,usado));
+}
 async function nextCajaSequence(operation,box=currentCaja()){
   if(stateLoadFailed)throw new Error('No se pueden reservar consecutivos hasta resolver la carga del estado guardado. '+(loadFailure||''));
   if(!box||String(box)==='SIN-ASIGNAR')throw new Error('Asigne una caja antes de generar una operación numerada.');
