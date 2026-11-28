@@ -7190,7 +7190,7 @@ function seniatSudebanDlg(initialTab){
       '<div class="f"><label for="accFrameworkScope">Aplicabilidad</label><select class="fld" id="accFrameworkScope"><option value="both">Ambos marcos</option><option value="VEN_NIF_PYME">Solo PYME</option><option value="VEN_NIF_GE">Solo GE</option></select></div>'+
       '<div class="f"><label><input type="checkbox" id="accAcceptsPosting" checked> Acepta contabilizaciones</label></div>'+
       '<div class="f"><label><input type="checkbox" id="accAccountActive" checked> Cuenta activa</label></div>'+
-      '</div><button class="btn primary" id="btnSaveAccountingAccount" '+(!canEdit||!window.posDesktop?'disabled':'')+'>Guardar cuenta contable</button><div id="accAccountsList" class="hint">Cargando plan de cuentas...</div></section>'+
+      '</div><button class="btn primary" id="btnSaveAccountingAccount" '+(!canEdit||!window.posDesktop?'disabled':'')+'>Guardar cuenta contable</button><button type="button" class="btn mini" id="btnCancelAccountingEdit" hidden>Cancelar edición</button><div id="accAccountsList" class="hint">Cargando plan de cuentas...</div></section>'+
       '<section class="cierre"><h3>5. Reglas de contabilización supervisada</h3><p class="hint">Define por tipo de operación qué importe del documento POS se contabiliza y qué cuentas imputables intervienen. La ruta del importe debe coincidir exactamente con un campo real del documento; no se adivinan campos ni monedas. Solo se admiten altas nuevas. Las modificaciones y eliminaciones quedan para ajuste manual.</p><div class="newgrid">'+
       '<div class="f"><label for="accRuleSource">Operación POS</label><select class="fld" id="accRuleSource"><option value="sale">Venta</option><option value="purchase">Compra</option><option value="receivable">Cuenta por cobrar</option><option value="payable">Cuenta por pagar</option><option value="cash_close">Corte Z</option><option value="cash_opening">Apertura de caja</option><option value="cash_movement">Movimiento de caja</option><option value="inventory_movement">Kardex / inventario</option><option value="inventory_count">Conteo de inventario</option><option value="return">Devolución</option><option value="void">Anulación</option><option value="cashea_operation">Operación CASHEA</option><option value="cashea_settlement">Liquidación CASHEA</option><option value="currency_movement">Movimiento de divisas</option><option value="iva_retention">Retención IVA</option><option value="islr_retention">Retención ISLR</option><option value="bank_operation">Operación bancaria</option><option value="bank_settlement_batch">Lote bancario</option><option value="exchange_rate_update">Actualización de tasa</option><option value="fiscal_inventory_movement">Movimiento inventario fiscal</option><option value="retention">Retención</option></select></div>'+
       '<div class="f"><label for="accRuleAmountPath">Ruta exacta del importe</label><input class="fld" id="accRuleAmountPath" placeholder="Ej. total o totals.grandTotal"></div>'+
@@ -7688,11 +7688,12 @@ function seniatSudebanDlg(initialTab){
             $('#accFrameworkScope',el).value=account.frameworkScope||'both';
             $('#accAcceptsPosting',el).checked=Number(account.acceptsPosting)===1||account.acceptsPosting===true;
             $('#accAccountActive',el).checked=Number(account.active)===1||account.active===true;
-            $('#btnSaveAccountingAccount',el).textContent='Actualizar cuenta';
+            $('#btnSaveAccountingAccount',el).textContent='Actualizar cuenta';$('#btnCancelAccountingEdit',el).hidden=false;
             msg('Cuenta '+account.code+' cargada para edición. El código queda protegido.');
           }catch(error){msg(error.message||String(error),'bad');}})();
           return;
         }
+        if(ev.target.id==='btnCancelAccountingEdit'){$('#accAccountCode',el).readOnly=false;$('#btnSaveAccountingAccount',el).textContent='Guardar cuenta contable';ev.target.hidden=true;$('#accAccountCode',el).value='';$('#accAccountName',el).value='';$('#accAccountType',el).value='';$('#accNormalBalance',el).value='';$('#accParentCode',el).value='';$('#accFrameworkScope',el).value='both';$('#accAcceptsPosting',el).checked=true;$('#accAccountActive',el).checked=true;return;}
         if(ev.target.id==='btnSaveAccountingAccount'){
           (async()=>{try{
             const actor=accountingActorInput();
@@ -7702,7 +7703,7 @@ function seniatSudebanDlg(initialTab){
               parentCode:$('#accParentCode',el).value,frameworkScope:$('#accFrameworkScope',el).value,
               acceptsPosting:$('#accAcceptsPosting',el).checked,active:$('#accAccountActive',el).checked
             });
-            msg('Cuenta '+result.code+' guardada y auditada.');$('#accAccountCode',el).readOnly=false;$('#btnSaveAccountingAccount',el).textContent='Guardar cuenta contable';$('#accAccountCode',el).value='';$('#accAccountName',el).value='';$('#accAccountType',el).value='';$('#accNormalBalance',el).value='';$('#accParentCode',el).value='';$('#accFrameworkScope',el).value='both';$('#accAcceptsPosting',el).checked=true;$('#accAccountActive',el).checked=true;await loadAccountingTab();
+            msg('Cuenta '+result.code+' guardada y auditada.');$('#accAccountCode',el).readOnly=false;$('#btnSaveAccountingAccount',el).textContent='Guardar cuenta contable';$('#btnCancelAccountingEdit',el).hidden=true;$('#accAccountCode',el).value='';$('#accAccountName',el).value='';$('#accAccountType',el).value='';$('#accNormalBalance',el).value='';$('#accParentCode',el).value='';$('#accFrameworkScope',el).value='both';$('#accAcceptsPosting',el).checked=true;$('#accAccountActive',el).checked=true;await loadAccountingTab();
           }catch(error){msg(error.message||String(error),'bad');}})();
         }
         if(ev.target.id==='btnSaveAccountingSettings'){
