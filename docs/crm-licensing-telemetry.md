@@ -10,7 +10,7 @@
 El CRM mantiene productos, planes, pagos y licencias separados. El endpoint de activación exige el código de producto exacto, por lo que una clave emitida para SICOVEN u otro producto no sirve para SIFER360.
 
 ## Prueba y activación
-1. Al primer inicio se crea una prueba local de 24 horas.
+1. Al primer inicio se crea una prueba local de 120 horas (5 días), conforme al plazo definido por el cliente.
 2. El usuario puede abrir planes y pagos en CRM-SICOVEN o introducir una clave recibida después de la aprobación del pago.
 3. La activación requiere Internet y usa `POST /api/activations` con `licenseKey`, `productCode`, `installationId` y `deviceLabel`.
 4. La clave y el resultado se guardan cifrados con Electron safeStorage/DPAPI en el perfil local del usuario, nunca en SQLite.
