@@ -1,4 +1,4 @@
-name: Compilar Ejecutable Windows (.exe)
+name: Compilar instalador Windows (.exe)
 
 concurrency:
   group: sifer360-licoreria-windows-release-${{ github.ref }}
@@ -16,19 +16,19 @@ permissions:
 
 jobs:
   build-windows:
-    name: Build Windows .exe
+    name: Build Windows installer
     runs-on: windows-latest
     steps:
       - name: Clonar repositorio
         uses: actions/checkout@v4
 
-      - name: Configurar Node.js 20
+      - name: Configurar Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Instalar dependencias
-        run: npm install --legacy-peer-deps
+        run: npm ci
 
       - name: Ejecutar pruebas de regresión
         run: npm test
@@ -36,15 +36,22 @@ jobs:
       - name: Compilar aplicación web (Vite)
         run: npm run build
 
-      - name: Construir ejecutable portátil de Windows (.exe)
-        run: npx --yes electron-builder --win portable --config electron-builder.json --publish never
+      - name: Obtener versión del paquete
+        id: version
+        shell: bash
+        run: echo "value=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Construir instalador NSIS y versión portátil
+        run: npx --yes electron-builder --win nsis portable --config electron-builder.json --publish never
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Guardar ejecutable como artefacto privado de CI
+      - name: Guardar instalador y portátil como artefacto de CI
         uses: actions/upload-artifact@v4
         with:
-          name: sifer360-windows-portable-validation
-          path: dist-exe/*.exe
+          name: sifer360-windows-v${{ steps.version.outputs.value }}
+          path: |
+            dist-exe/*setup*.exe
+            dist-exe/*portable*.exe
           if-no-files-found: error
           retention-days: 14

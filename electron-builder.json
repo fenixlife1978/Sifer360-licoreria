@@ -12,12 +12,25 @@
   "win": {
     "target": [
       {
+        "target": "nsis",
+        "arch": ["x64"]
+      },
+      {
         "target": "portable",
         "arch": ["x64"]
       }
     ]
   },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "SIFER 360 Licorería",
+    "artifactName": "sifer360-licoreria-setup-${version}.exe"
+  },
   "portable": {
-    "artifactName": "sifer360-licoreria-portable.exe"
+    "artifactName": "sifer360-licoreria-${version}-portable.exe"
   }
 }

@@ -5,6 +5,9 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    // Rutas relativas: el instalador carga dist/index.html con file:// y las
+    // referencias absolutas (/main.js) apuntarían a la raíz del disco.
+    base: './',
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {
