@@ -5,6 +5,7 @@ on:
     branches:
       - auto-depreciacion-mensual
       - integration/sqlite-lan-stage-1
+      - integration/licensing-120h-crm
   workflow_dispatch:
 
 permissions:
@@ -20,7 +21,7 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm test
-      - run: node --check electron/main.cjs && node --check electron/preload.cjs && node --check public/main.js && node --check public/access.js
+      - run: node --check electron/main.cjs && node --check electron/preload.cjs && node --check public/main.js && node --check public/access.js && node --check public/licensing-ui.js && node --check electron/licensing.cjs
       - run: npm run build
 
   windows-desktop-package:
