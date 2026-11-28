@@ -71,7 +71,7 @@ test('starts a local 120-hour trial automatically and records a stable installat
     const status = f.licensing.status();
     assert.equal(status.state, 'trial');
     assert.ok(status.trialStartedAt);
-    assert.equal(f.calls.some(call => call.body && call.body.event_type === 'trial_started'), true);
+    assert.equal(f.calls.some(call => call.body && call.body.event_type === 'trial_started'), false);
   } finally { f.cleanup(); }
 });
 
@@ -180,5 +180,19 @@ test('detects a backwards system clock instead of extending the trial', async ()
     const status = f.licensing.status();
     assert.equal(status.state, 'clock_error');
     assert.equal(status.blocked, true);
+  } finally { f.cleanup(); }
+});
+
+
+test('telemetry is opt-in and sends events only after explicit enablement', async () => {
+  const f = fixture();
+  try {
+    await f.licensing.initialize();
+    assert.equal(f.calls.some(call => call.body && call.body.event_type === 'app_launch'), false);
+    await f.licensing.setTelemetryEnabled(true);
+    await f.licensing.activate('SIC-ABCD1234-EF567890-12345678');
+    assert.equal(f.calls.some(call => call.body && call.body.event_type === 'license_activated'), true);
+    await f.licensing.setTelemetryEnabled(false);
+    assert.equal(f.licensing.status().telemetryEnabled, false);
   } finally { f.cleanup(); }
 });
