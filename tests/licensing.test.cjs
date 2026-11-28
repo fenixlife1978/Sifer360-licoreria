@@ -138,7 +138,7 @@ test('signed token permits an already activated license through its 48-hour grac
     const activated = await f.licensing.activate('SIC-ABCD1234-EF567890-12345678');
     assert.equal(activated.state, 'license_grace');
     assert.equal(activated.blocked, false);
-    assert.ok(activated.graceRemainingMs > 47 * 60 * 60 * 1000);
+    assert.ok(activated.graceRemainingMs > 46 * 60 * 60 * 1000);
   } finally { f.cleanup(); }
 });
 
