@@ -8,8 +8,8 @@ const PRODUCT_CODE = 'SIFER360_LICORERIA';
 const PLANS_URL = CRM_BASE_URL + '/comprar?productId=prod-sifer360-licoreria';
 const ACTIVATION_URL = CRM_BASE_URL + '/api/activations';
 const TELEMETRY_URL = CRM_BASE_URL + '/api/analytics/events';
-const TRIAL_MS = 24 * 60 * 60 * 1000;
-const APP_VERSION = '1.0.7';
+const TRIAL_MS = 120 * 60 * 60 * 1000;
+const APP_VERSION = '1.1.4';
 const LICENSE_PUBLIC_KEY_PEM = '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAMK05zLaqyrSkJ/eti0YVq/NLGFmjTJc+T66yKYskEi8=\n-----END PUBLIC KEY-----\n';
 
 function createLicensing(options = {}) {
@@ -87,7 +87,7 @@ function createLicensing(options = {}) {
       lastVerifiedAt: null,
       offlineDays: 7,
       licenseStatus: null,
-      telemetryEnabled: true,
+      telemetryEnabled: false,
       trialExpiredEventSent: false
     };
     persist();
@@ -155,7 +155,7 @@ function createLicensing(options = {}) {
         persist();
         telemetry('trial_expired');
       }
-      return { state: 'trial_expired', blocked: true, trialStartedAt: state.trialStartedAt, telemetryEnabled: state.telemetryEnabled, message: 'La prueba gratuita de 24 horas terminó. Activa una licencia para continuar.' };
+      return { state: 'trial_expired', blocked: true, trialStartedAt: state.trialStartedAt, telemetryEnabled: state.telemetryEnabled, message: 'La prueba gratuita de 120 horas (5 días) terminó. Activa una licencia para continuar.' };
     }
     return { state: 'trial', blocked: false, trialStartedAt: state.trialStartedAt, trialExpiresAt: new Date(started + TRIAL_MS).toISOString(), remainingMs, telemetryEnabled: state.telemetryEnabled };
   }
@@ -274,7 +274,7 @@ function createLicensing(options = {}) {
     activate,
     setTelemetryEnabled,
     openPlans,
-    constants: { productCode: PRODUCT_CODE, trialHours: 24, crmBaseUrl: CRM_BASE_URL, plansUrl: PLANS_URL }
+    constants: { productCode: PRODUCT_CODE, trialHours: 120, crmBaseUrl: CRM_BASE_URL, plansUrl: PLANS_URL }
   };
 }
 

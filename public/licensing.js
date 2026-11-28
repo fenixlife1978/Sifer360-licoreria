@@ -17,7 +17,7 @@
 
   function statusCopy(status) {
     if (!status) return "Consultando estado de licencia…";
-    if (status.state === "trial") return "Prueba gratuita de 24 horas · quedan " + remaining(status.remainingMs);
+    if (status.state === "trial") return "Prueba gratuita de 120 horas · quedan " + remaining(status.remainingMs);
     if (status.state === "licensed") return "Licencia activa · validada con CRM-SICOVEN";
     if (status.state === "licensed_offline") return "Licencia activa en modo sin conexión · margen restante " + remaining(status.offlineRemainingMs);
     if (status.state === "trial_expired") return "La prueba gratuita terminó. Activa una licencia para continuar.";
@@ -80,7 +80,7 @@
     dialog.appendChild(state);
     const description = document.createElement("p");
     if (current && current.state === "trial") {
-      description.textContent = "La prueba comienza automáticamente al abrir SIFER360 por primera vez y dura 24 horas. Puedes continuar trabajando o activar un plan desde ahora, sin esperar a que termine.";
+      description.textContent = "La prueba comienza automáticamente al abrir SIFER360 por primera vez y dura 120 horas. Puedes continuar trabajando o activar un plan desde ahora, sin esperar a que termine.";
     } else if (current && current.state === "licensed_offline") {
       description.textContent = "No hay conexión con CRM-SICOVEN. La licencia permanece habilitada dentro del período offline autorizado por el administrador.";
     } else if (current && current.state === "licensed") {
@@ -112,7 +112,7 @@
     telemetry.className = "telemetry";
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
-    checkbox.checked = current ? current.telemetryEnabled !== false : true;
+    checkbox.checked = current ? current.telemetryEnabled === true : false;
     checkbox.addEventListener("change", async () => {
       try { await api().licenseSetTelemetry(checkbox.checked); }
       catch (e) { showError(e && e.message ? e.message : "No se pudo guardar la preferencia de telemetría."); }
@@ -211,7 +211,7 @@
     }
   }
 
-  function open() { renderPanel(current || { state: "trial", blocked: false, telemetryEnabled: true }); }
+  function open() { renderPanel(current || { state: "trial", blocked: false, telemetryEnabled: false }); }
 
   document.addEventListener("keydown", event => {
     if (!blocking) return;
