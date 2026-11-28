@@ -17,11 +17,11 @@ test('v1.1.4 package, instalador y artefactos Windows usan una versión coherent
   assert.equal(pkg.version, '1.1.4');
   assert.equal(builder.portable.artifactName, 'SIFER360-1.1.4-Portable.exe');
   assert.equal(builder.nsis.artifactName, 'SIFER360-1.1.4-Instalador.exe');
-  assert.match(buildExe, /SIFER360-1\.1\.3-Windows-Installer-and-Portable/);
-  assert.match(desktop, /SIFER360-1\.1\.3-Windows-Desktop/);
-  assert.match(validation, /SIFER360-1\.1\.3-Desktop-SQLite-Windows/);
+  assert.match(buildExe, /SIFER360-1\.1\.4-Windows-Installer-and-Portable/);
+  assert.match(desktop, /SIFER360-1\.1\.4-Windows-Desktop/);
+  assert.match(validation, /SIFER360-1\.1\.4-Desktop-SQLite-Windows/);
   for (const workflow of [buildExe, desktop, validation]) assert.match(workflow, /SIFER360_GOOGLE_OAUTH_CLIENT_ID/);
-  assert.match(releaseNotes, /1\.1\.3/);
+  assert.match(releaseNotes, /1\.1\.4/);
 });
 
 test('v1.1.4 conserva SQLite como autoridad y permite solo respaldos cifrados opcionales', async () => {
