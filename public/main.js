@@ -496,7 +496,7 @@ const posSqliteDriver = {
 };
 
 let networkSyncTimer=null,networkSyncBusy=false,networkLastStatus='local';
-let saveQueue=Promise.resolve(),saveSequence=0,persistenceBlocked=false;
+let saveQueue=Promise.resolve(),saveSequence=0,persistenceBlocked=false,stateLoadFailed=false,loadFailure='';
 let operationBaseline = null;
 let operationCaptureBusy = false;
 let openingMigrationBlocked=false;
@@ -559,7 +559,8 @@ async function captureNewOperations(snapshotOverride){
   }finally{operationCaptureBusy=false}
 }
 async function networkSyncAttempt(){
-  if(networkSyncBusy||!window.posDesktop||typeof window.posDesktop.networkSyncNow!=='function')return;
+  /* Nunca se envía el estado en memoria si la carga falló: sobrescribiría la base central con datos vacíos. */
+  if(stateLoadFailed||networkSyncBusy||!window.posDesktop||typeof window.posDesktop.networkSyncNow!=='function')return;
   networkSyncBusy=true;
   try{
     let pendingSave,captureTask;
@@ -595,6 +596,11 @@ function scheduleNetworkSync(){
   networkSyncTimer=setTimeout(()=>{networkSyncAttempt();},1800);
 }
 function save(){
+  if(stateLoadFailed){
+    const error=new Error('Se bloqueó el guardado porque el estado guardado no se pudo cargar. '+(loadFailure||'')+' No se escribió nada en la base de datos.');
+    persistenceError(error);
+    return Promise.resolve({ok:false,durable:'none',error});
+  }
   if(persistenceBlocked){
     const error=new Error('Las escrituras están bloqueadas porque la última operación no pudo confirmarse ni recargarse desde la base autoritativa. Reconecte o reinicie para recuperar el estado.');
     persistenceError(error);
@@ -649,11 +655,23 @@ function restoreStateSnapshotIfNeeded(result,snapshot){
 setInterval(()=>{if(window.posDesktop&&typeof window.posDesktop.networkSyncNow==='function')networkSyncAttempt()},20000);
 
 function load(){
+  let raw;
   try{
-    const raw=window.__POS_BOOT_STATE!==undefined?(window.__POS_BOOT_STATE?JSON.stringify(window.__POS_BOOT_STATE):null):localStorage.getItem(KEY);if(!raw)return false;
-    const d=JSON.parse(raw);
-    if(!d||d.v!==1||!Array.isArray(d.products)||!d.cfg)return false;
-    const seedMap={};SEED.forEach(sp=>{seedMap[sp.code]=sp;});
+    raw=window.__POS_BOOT_STATE!==undefined?(window.__POS_BOOT_STATE?JSON.stringify(window.__POS_BOOT_STATE):null):localStorage.getItem(KEY);
+  }catch(error){
+    throw new Error('No se pudo leer el estado guardado: '+(error&&error.message||error)+'. No se escribirá nada en la base para no sobrescribir los datos existentes.');
+  }
+  /* Sin estado guardado es una instalación nueva, no un fallo. */
+  if(raw===null||raw===undefined||raw==='')return false;
+  let d;
+  try{
+    d=JSON.parse(raw);
+  }catch(error){
+    throw new Error('El estado guardado está dañado y no se pudo interpretar: '+(error&&error.message||error)+'. No se escribirá nada en la base para no sobrescribir los datos existentes.');
+  }
+  if(!d||d.v!==1||!Array.isArray(d.products)||!d.cfg)throw new Error('El estado guardado no tiene el formato esperado (versión o catálogo inválidos). No se escribirá nada en la base para no sobrescribir los datos existentes.');
+  /* Los productos guardados se normalizan con sus propios valores; no hay datos de ejemplo que mezclar. */
+  const seedMap={};
     S.cfg=Object.assign(S.cfg,d.cfg);
     S.rateAudit=Array.isArray(d.rateAudit)?d.rateAudit:[];
     S.cortesZ=Array.isArray(d.cortesZ)?d.cortesZ:[];
@@ -756,13 +774,20 @@ function load(){
     S.invoice=d.invoice||S.invoice;
     S.purchaseSeq=d.purchaseSeq||S.purchaseSeq;
     S.countSeq=d.countSeq||S.countSeq;
-    S.cart=[];S.sel=-1;S.client=S.clients[0];
-    return true;
-  }catch(e){return false;}
+  S.cart=[];S.sel=-1;S.client=S.clients[0];
+  return true;
 }
 function init(){
   seed();
-  saved=load();
+  try{
+    saved=load();
+  }catch(error){
+    /* El fallo se reporta y bloquea toda escritura: nunca se opera con un estado vacío sobre datos existentes. */
+    stateLoadFailed=true;
+    persistenceBlocked=true;
+    loadFailure=error&&error.message?error.message:String(error);
+    throw error;
+  }
   if(saved&&S.cfg.printMode==='NOT_CONFIGURED')S.cfg.printMode=S.cfg.fiscalTipo==='MAQUINA_FISCAL'?'FISCAL_PRINTER':'LEGACY';
   if(!Array.isArray(S.documents))S.documents=[];
   if(!Array.isArray(S.casheaMovimientos))S.casheaMovimientos=[];
@@ -6489,6 +6514,7 @@ function cajaSeqs(){
 }
 function currentCajaInvoice(){const box=currentCaja(),seqs=cajaSeqs();if(!seqs[box])seqs[box]={invoice:1,void:1,refund:1,cxc:1,movement:1,z:1};return Number(seqs[box].invoice)||1;}
 async function nextCajaSequence(operation,box=currentCaja()){
+  if(stateLoadFailed)throw new Error('No se pueden reservar consecutivos hasta resolver la carga del estado guardado. '+(loadFailure||''));
   if(!box||String(box)==='SIN-ASIGNAR')throw new Error('Asigne una caja antes de generar una operación numerada.');
   if(!window.posDesktop||typeof window.posDesktop.networkNextSequence!=='function')throw new Error('La numeración correlativa requiere el motor SQLite de escritorio.');
   const sales=(S.sales||[]).filter(x=>String(x.cashbox||'01')===String(box));
@@ -7314,7 +7340,12 @@ prepareDatabaseBeforeStartup().catch(e=>console.error('No se pudo inicializar la
     document.body.innerHTML='<main style="max-width:720px;margin:10vh auto;padding:32px;font:16px Segoe UI,Arial,sans-serif;color:#18324b"><h1>SIFER360 Licorería requiere la aplicación de escritorio</h1><p>'+String(window.__POS_BOOT_ERROR).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</p><p>Los datos operativos se guardan exclusivamente en SQLite local. Abra el programa instalado; no utilice la versión del navegador.</p></main>';
     return;
   }
-  init();
+  try{
+    init();
+  }catch(error){
+    document.body.innerHTML='<main style="max-width:720px;margin:10vh auto;padding:32px;font:16px Segoe UI,Arial,sans-serif;color:#18324b"><h1>No se pudo cargar el estado guardado</h1><p>'+esc(error&&error.message?error.message:String(error))+'</p><p>No se escribió nada en la base de datos. Conserve el archivo SQLite y su respaldo; reinicie la aplicación y resuelva la carga antes de registrar operaciones.</p></main>';
+    return;
+  }
   await migrateLegacyOpenings();
   buildChrome();
   renderCatOptions();
