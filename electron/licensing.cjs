@@ -269,7 +269,11 @@ function createLicensing(options = {}) {
 
   async function openPlans() {
     if (!shell || typeof shell.openExternal !== 'function') throw new Error('No se pudo abrir el catálogo comercial.');
-    await shell.openExternal(PLANS_URL);
+    const plansUrl = new URL(PLANS_URL);
+    if (state && typeof state.licenseId === 'string' && state.licenseId.trim()) {
+      plansUrl.searchParams.set('renewalLicenseId', state.licenseId);
+    }
+    await shell.openExternal(plansUrl.toString());
     return { ok: true };
   }
 
