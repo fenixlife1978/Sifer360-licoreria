@@ -869,6 +869,20 @@ if (!hasSingleInstanceLock) {
     }
   });
   app.whenReady().then(async () => {
+    try {
+      licensing = createLicensing({ app, safeStorage, shell });
+      licensingStatus = await licensing.initialize();
+      licensingStatus = await licensing.refresh(false);
+    } catch (licenseError) {
+      licensingStatus = { state: 'licensing_error', blocked: true, message: licenseError && licenseError.message ? licenseError.message : 'Error al iniciar licencias.' };
+      console.error('[Licensing]', licenseError);
+    }
+    ipcMain.handle('license:status', () => licensing ? licensing.status() : licensingStatus);
+    ipcMain.handle('license:refresh', async () => { if (!licensing) return licensingStatus; licensingStatus = await licensing.refresh(true); return licensingStatus; });
+    ipcMain.handle('license:activate', async (_e, key) => { if (!licensing) throw new Error(licensingStatus.message || 'Licencias no disponibles.'); licensingStatus = await licensing.activate(key); return licensingStatus; });
+    ipcMain.handle('license:telemetry', (_e, enabled) => licensing ? licensing.setTelemetryEnabled(enabled) : licensingStatus);
+    ipcMain.handle('license:plans', () => licensing ? licensing.openPlans() : Promise.reject(new Error('Licencias no disponibles.')));
+    if (licensing) { const timer = setInterval(() => { licensing.refresh(false).then(s => licensingStatus = s).catch(() => {}); }, 6 * 60 * 60 * 1000); timer.unref(); }
     readNetworkConfig();
     if (networkConfig.role !== 'client') await initializeDatabase();
     registerIpc();
