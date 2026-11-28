@@ -644,6 +644,22 @@ function registerNetworkIpc() {
   });
 }
 function registerIpc() {
+  if (!ipcMain.__siferLicensingGateInstalled) {
+    const originalHandle = ipcMain.handle.bind(ipcMain);
+    const licenseExemptChannels = new Set(['auth:has-users', 'auth:bootstrap', 'auth:login', 'auth:verify-session', 'auth:logout']);
+    ipcMain.handle = (channel, handler) => {
+      if (licenseExemptChannels.has(channel) || String(channel).startsWith('license:')) return originalHandle(channel, handler);
+      return originalHandle(channel, async (event, ...args) => {
+        const current = licensing ? licensing.status() : licensingStatus;
+        if (!current || current.blocked === true) {
+          const message = current && current.message ? current.message : 'La licencia está bloqueada. Activa o revalida SIFER360 para continuar.';
+          throw new Error(message);
+        }
+        return handler(event, ...args);
+      });
+    };
+    ipcMain.__siferLicensingGateInstalled = true;
+  }
 
   function requireAuthSession(token, adminOnly = false) {
     const session = authSessions.get(String(token || ''));
