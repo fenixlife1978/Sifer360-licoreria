@@ -1,0 +1,28 @@
+/* Fiscal / Contabilidad VEN-NIF — layout responsive y compacto, sin cambiar lógica de negocio. */
+#snTabs{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:8px 10px;max-height:none;overflow:visible}
+#snTabs .tab{font-size:12px;line-height:1.25;padding:7px 10px;white-space:normal;max-width:100%;flex:0 1 auto}
+#snTabs .tab.active{box-shadow:inset 0 -2px 0 var(--accent,#2563eb)}
+#snFilterBar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0}
+#snFilterBar label{font-size:12px;white-space:nowrap}
+#snFilterBar .fld{max-width:100%;box-sizing:border-box}
+#snContent{min-width:0;max-width:100%;overflow:auto;overscroll-behavior:contain;padding:2px 1px 10px}
+#snContent .cierre,#snContent .card,#snContent .panel,#snContent .fiscal-wrap{min-width:0;max-width:100%;box-sizing:border-box}
+#snContent .cierre{padding:12px;gap:10px;margin:0 0 10px;border-radius:9px}
+#snContent h2,#snContent h3,#snContent h4{margin:0 0 8px;line-height:1.3;overflow-wrap:anywhere}
+#snContent p,#snContent .hint{line-height:1.45;overflow-wrap:anywhere}
+#snContent .newgrid{display:grid;grid-template-columns:repeat( auto-fit,minmax(min(100%,220px),1fr));gap:9px;align-items:start;min-width:0}
+#snContent .newgrid .f,#snContent .f{min-width:0;max-width:100%}
+#snContent .newgrid .wide{grid-column:span 2}
+#snContent .fld,#snContent input,#snContent select,#snContent textarea{min-width:0;max-width:100%;box-sizing:border-box}
+#snContent .btn{font-size:12px;line-height:1.25;padding:7px 11px;min-height:32px;max-width:100%;white-space:normal}
+#snContent .btn.mini,#snContent .btn.mini2{font-size:11px;padding:4px 7px;min-height:26px}
+#snContent .gridwrap{width:100%;max-width:100%;min-width:0;overflow:auto}
+#snContent table.grid{min-width:0;width:max-content;max-width:100%;white-space:normal}
+#snContent table.grid th,#snContent table.grid td{padding:7px 8px;line-height:1.35;vertical-align:top}
+#snContent .fiscal-wrap{max-height:none;height:auto;overflow:auto}
+#snContent .fiscal-tag{font-size:10px;padding:2px 6px}
+#snContent .semaforo-bar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:9px 11px;border-radius:8px}
+#snContent .semaforo-text{flex:1 1 300px;min-width:0;line-height:1.4}
+#snContent .fiscal-seal{font-size:10px;max-width:100%;white-space:normal}
+@media(max-width:900px){#snTabs .tab{flex:1 1 145px;text-align:center}#snContent .newgrid{grid-template-columns:repeat(2,minmax(0,1fr))}#snContent .newgrid .wide{grid-column:span 2}}
+@media(max-width:600px){#snTabs .tab{flex:1 1 calc(50% - 5px);padding:6px 8px;font-size:11px}#snFilterBar>*{flex:1 1 auto}#snFilterBar select,#snFilterBar input{width:100%!important}#snContent .newgrid{grid-template-columns:minmax(0,1fr)}#snContent .newgrid .wide{grid-column:span 1}#snContent .cierre{padding:9px}#snContent table.grid{width:100%}}
