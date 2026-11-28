@@ -87,7 +87,7 @@ function createLicensing(options = {}) {
       lastVerifiedAt: null,
       offlineDays: 7,
       licenseStatus: null,
-      telemetryEnabled: true,
+      telemetryEnabled: false,
       trialExpiredEventSent: false
     };
     persist();
