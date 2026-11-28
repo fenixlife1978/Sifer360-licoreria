@@ -35,6 +35,8 @@ test('el dashboard calcula IVA, retenciones, IGTF, CxC y CxP desde el estado ope
  assert.match(dashboard,/SIFERAccountantDashboard/);
  assert.match(dashboard,/estimación informativa/);
  assert.match(dashboard,/docDateTs\|\|x\?\.ts/);
+ assert.match(dashboard,/kpi\('Débito fiscal IVA',[^\n]*,'amber','amber'\)/);
+ assert.match(dashboard,/kpi\('Crédito fiscal IVA',[^\n]*,'green','green'\)/);
  assert.match(dashboard,/Soportes fiscales adjuntos/i);
 });
 test('dashboard y toolbar del contador se adaptan a pantallas pequeñas',()=>{
