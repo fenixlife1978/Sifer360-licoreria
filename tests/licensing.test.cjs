@@ -79,6 +79,7 @@ test('blocks access after the 120-hour trial expires', async () => {
   const f = fixture();
   try {
     await f.licensing.initialize();
+    await f.licensing.setTelemetryEnabled(true);
     f.advance(TRIAL_MS + 1);
     const status = f.licensing.status();
     assert.equal(status.state, 'trial_expired');
