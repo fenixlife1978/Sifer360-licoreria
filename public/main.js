@@ -7147,7 +7147,7 @@ function seniatSudebanDlg(initialTab){
     const user=activeUser()||{};
     const canEdit=['admin','contador'].includes(String(user.role||''));
     return '<div class="form" style="gap:14px">'+
-      '<div class="hint"><b>Configuración contable en SQLite local o servidor LAN.</b> No se selecciona automáticamente la moneda funcional ni el marco contable. La elección debe documentarla y aprobarla el contador. Esta pantalla no activa todavía asientos automáticos del POS.</div>'+
+      '<div class="hint"><b>Configuración contable en SQLite local o servidor LAN.</b> Esta sección no duplica los libros ni declaraciones del módulo Fiscal: configura marco VEN-NIF, plan de cuentas y asientos. No se selecciona automáticamente la moneda funcional ni el marco contable; debe documentarlo y aprobarlo el contador. Los asientos automáticos del POS aún no están activados.</div>'+
       (!window.posDesktop?'<div class="hint bad">Esta configuración solo está disponible en la aplicación de escritorio SQLite.</div>':'')+
       (!canEdit?'<div class="hint bad">Acceso de solo lectura: requiere perfil Administrador o Contador.</div>':'')+
       '<section class="cierre"><h3>1. Política contable</h3><div class="newgrid">'+
