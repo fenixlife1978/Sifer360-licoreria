@@ -64,7 +64,9 @@ function fixture(fetchImpl) {
 test('starts a local 120-hour trial automatically and records a stable installation id', async () => {
   const f = fixture();
   try {
+    assert.equal(TRIAL_MS, 120 * 60 * 60 * 1000);
     const initial = await f.licensing.initialize();
+    assert.equal(f.licensing.constants.trialHours, 120);
     assert.equal(initial.state, 'trial');
     assert.equal(initial.blocked, false);
     assert.equal(initial.remainingMs, TRIAL_MS);
