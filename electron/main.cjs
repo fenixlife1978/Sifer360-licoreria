@@ -34,6 +34,7 @@ let fiscalNetworkQueueRecovered = false;
 let licensing = null;
 let updateDownloaded = false;
 let updateCheckTimer = null;
+let licenseSyncTimer = null;
 let googleDriveBackup = null;
 let scheduledBackupRunning = false;
 let pendingScheduledBackup = false;
@@ -2374,6 +2375,8 @@ if (!hasSingleInstanceLock) {
     if (pendingScheduledBackup) { pendingScheduledBackup = false; runScheduledGoogleDriveBackup().catch(error => console.error('SIFER360 respaldo programado:', error.message)); }
     licensing = createLicensing({ app, safeStorage, shell });
     await licensing.initialize();
+    // Keep approved CRM renewals synchronized while the desktop client is running.
+    licenseSyncTimer = setInterval(() => licensing.refresh(true).catch(error => console.warn('SIFER360 license sync:', error && error.message ? error.message : error)), 60 * 60 * 1000);
     registerIpc();
     registerAccountingIpc();
     registerNetworkIpc();
@@ -2392,6 +2395,8 @@ if (!hasSingleInstanceLock) {
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('before-quit', () => {
   clearTimeout(saveTimer);
+  if (licenseSyncTimer) clearInterval(licenseSyncTimer);
+  if (updateCheckTimer) clearInterval(updateCheckTimer);
   if (networkServer) networkServer.close();
   stopDiscoveryServer();
   try { persistDb(); }
