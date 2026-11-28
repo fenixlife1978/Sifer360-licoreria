@@ -34,5 +34,10 @@ contextBridge.exposeInMainWorld('posDesktop', {
   fiscalPrinterTestPort: profile => ipcRenderer.invoke('fiscal-printer:test-port', profile),
   fiscalPrinterTestPnp: profile => ipcRenderer.invoke('fiscal-printer:test-pnp', profile),
   fiscalPrinterTestBridge: profile => ipcRenderer.invoke('fiscal-printer:test-bridge', profile),
-  fiscalPrinterEmitInvoice: (profile, invoice) => ipcRenderer.invoke('fiscal-printer:emit-invoice', profile, invoice)
+  fiscalPrinterEmitInvoice: (profile, invoice) => ipcRenderer.invoke('fiscal-printer:emit-invoice', profile, invoice),
+  licenseStatus: () => ipcRenderer.invoke('license:status'),
+  licenseRefresh: () => ipcRenderer.invoke('license:refresh'),
+  licenseActivate: key => ipcRenderer.invoke('license:activate', key),
+  licenseTelemetry: enabled => ipcRenderer.invoke('license:telemetry', enabled),
+  licenseOpenPlans: () => ipcRenderer.invoke('license:plans')
 });
