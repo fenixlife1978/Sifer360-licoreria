@@ -838,11 +838,12 @@ function calcPay(tot,rate,amts){
   /* El IGTF del 3 % solo lo perciben los sujetos pasivos especiales notificados por el SENIAT. */
   const igtfAplica=!!(S.cfg&&S.cfg.igtfContribuyenteEspecial===true);
   const disponible=r2(Math.max(0,tot-nonIgtfUsd));
-  const usdApplied=igtfAplica?Math.min(usdIgtfT/(1+IGTF),disponible):Math.min(usdIgtfT,disponible);
+  const usdApplied=igtfAplica?r2(Math.min(usdIgtfT/(1+IGTF),disponible)):Math.min(usdIgtfT,disponible);
+  /* El IGTF se calcula sobre la porción realmente pagada en divisa; el saldo a crédito no lo causa. */
   const igtf=igtfAplica?r2(usdApplied*IGTF):0;
   const paid=nonIgtfUsd+usdApplied;
-  const pending=Math.max(0,tot-paid);
-  const change=Math.max(0,igtfAplica?usdIgtfT-usdApplied*(1+IGTF):usdIgtfT-usdApplied)+Math.max(0,nonIgtfUsd-tot);
+  const pending=r2(Math.max(0,tot-paid));
+  const change=r2(Math.max(0,igtfAplica?usdIgtfT-usdApplied-igtf:usdIgtfT-usdApplied)+Math.max(0,nonIgtfUsd-tot));
   return{usdT:usdIgtfT+casheaT,usdIgtfT,casheaT,bsT,igtf,pending,change,due:r2(tot+igtf)};
 }
 function searchProducts(text,cat,dept,subcat){
