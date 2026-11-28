@@ -9,4 +9,8 @@ test('fiscal/accounting visual polish stylesheet is linked and responsive',()=>{
  assert.ok(css.includes('#snContent .newgrid'));
  assert.ok(css.includes('@media(max-width:600px)'));
  assert.ok(css.includes('flex-wrap:wrap'));
+ assert.ok(css.includes('#siferAccountingDialog .ac-tabs'));
+ assert.ok(css.includes('#siferAccountingDialog .ac-form-grid'));
+ assert.ok(css.includes('@media(max-width:650px)'));
+ assert.ok(css.includes('min-width:0'));
 });
