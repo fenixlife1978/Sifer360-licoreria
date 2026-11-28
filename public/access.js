@@ -1,17 +1,51 @@
 (()=>{'use strict';
 const $=(s,r=document)=>r.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const KEY='sifer360_access_v1', SESSION='sifer360_session_v1';
+const SESSION='sifer360_session_v1';
+const backend=()=>window.posDesktop||null;
 const roles={
  admin:{label:'Administrador',modules:[['▦','Dashboard','Resumen del negocio'],['🧾','Ventas','Facturación y anulaciones'],['▤','Compras','Proveedores y cuentas por pagar'],['▣','Inventario','Productos y Kardex'],['◷','Cajas','Aperturas, cierres y arqueos'],['⌘','Reportes','Indicadores y auditoría'],['⚙','Configuración','Usuarios, roles y parámetros'],['⌁','Red y sincronización','Servidor LAN, clientes y conexión']]},
  cajero:{label:'Cajero',modules:[['▦','Dashboard','Tu jornada de caja'],['🧾','Punto de venta','Facturar y cobrar'],['↔','Consultar precios','Productos y existencias'],['◷','Mi caja','Movimientos y cierre']]},
  contador:{label:'Fiscal',modules:[['▧','Retenciones IVA','Trazabilidad para revisión'],['▥','Libros fiscales','Ventas, compras e IGTF'],['⌁','Conciliación','Cajas y medios de pago'],['⇩','Exportar reportes','Información para declaraciones']]}
 };
-function getUsers(){try{return JSON.parse(localStorage.getItem(KEY))||null}catch{return null}}
-function initUsers(){let u=getUsers();if(!u){u=[
- {username:'admin',code:'Admin360!',name:'Administrador SIFER',role:'admin',cashbox:'—'},
- {username:'cajero01',code:'Caja360!',name:'Cajero 01',role:'cajero',cashbox:'01'},
- {username:'contador',code:'Conta360!',name:'Contador',role:'contador',cashbox:'—'}
-  ];localStorage.setItem(KEY,JSON.stringify(u))}let changed=false;u.forEach(x=>{if(x.role==='admin'&&x.cashbox==='Todas'){x.cashbox='—';changed=true;}});if(changed)localStorage.setItem(KEY,JSON.stringify(u));return u}
+/* Autenticación contra la tabla app_users de SQLite (scrypt). No se guardan contraseñas en el navegador. */
+let usersCache=[];
+function session(){try{return JSON.parse(sessionStorage.getItem(SESSION)||'null')||null}catch{return null}}
+function saveSession(data){try{sessionStorage.setItem(SESSION,JSON.stringify(data))}catch(e){}}
+function clearSession(){try{sessionStorage.removeItem(SESSION)}catch(e){}}
+function requireBackend(){
+  const b=backend();
+  if(!b||typeof b.authLogin!=='function')throw new Error('El inicio de sesión requiere la aplicación de escritorio con la base SQLite local.');
+  return b;
+}
+async function listUsersWith(token){try{const b=backend();if(!b||typeof b.authListUsers!=='function')return [];return (await b.authListUsers(token))||[];}catch(e){return [];}}
+async function login(username,password){
+  const b=requireBackend();
+  const res=await b.authLogin({username:String(username||'').trim(),password:String(password||'')});
+  if(!res||!res.token||!res.user)throw new Error('Usuario o contraseña incorrectos.');
+  saveSession({username:res.user.username,name:res.user.name,role:res.user.role,cashbox:res.user.cashbox,token:res.token,expiresAt:res.expiresAt});
+  usersCache=await listUsersWith(res.token);
+  return res.user;
+}
+async function refreshUsers(){
+  const s=session();
+  if(!s||!s.token)return [];
+  usersCache=await listUsersWith(s.token);
+  return usersCache;
+}
+async function requestPin(reason){
+  const b=backend();
+  if(!b||typeof b.authLogin!=='function'){alert('No se puede autorizar: falta la aplicación de escritorio.');return false;}
+  const username=prompt('Autorización de administrador\n'+reason+'\n\nUsuario administrador:');
+  if(!username)return false;
+  const password=prompt('Contraseña del administrador:');
+  if(!password)return false;
+  try{
+    const res=await b.authLogin({username:String(username).trim(),password:String(password)});
+    try{await b.authLogout(res.token);}catch(e){}
+    if(!res.user||res.user.role!=='admin'){alert('El usuario indicado no tiene perfil de administrador.');return false;}
+    return true;
+  }catch(error){alert('Autorización rechazada: '+(error&&error.message?error.message:error));return false;}
+}
 function logo(){return '<svg class="sa-logo" viewBox="0 0 500 310" role="img" aria-label="SIFER360 Licorería"><g transform="translate(250 95)" fill="#f58220"><path d="M-17-95H17L20-62 35-59 51-88 80-71 63-41 75-29 105-45 122-16 92 1 96 17 130 20 130 53 96 56 92 72 122 89 105 118 75 102 63 114 80 144 51 161 35 132 20 135 17 168H-17L-20 135-35 132-51 161-80 144-63 114-75 102-105 118-122 89-92 72-96 56-130 53-130 20-96 17-92 1-122-16-105-45-75-29-63-41-80-71-51-88-35-59-20-62Z" transform="scale(.78)"/><circle r="39" fill="#edf3f9"/></g><text x="250" y="218" text-anchor="middle" fill="#173f68" font-family="Segoe UI,Arial,sans-serif" font-size="67" font-weight="800" letter-spacing="-2">SIFER<tspan fill="#f58220">360</tspan></text><text x="250" y="264" text-anchor="middle" fill="#173f68" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" letter-spacing="9">LICORERÍA</text></svg>'}
 
 function shell(){
@@ -49,7 +83,7 @@ function shell(){
     '</div>' +
     '<footer class="sa-statusbar">' +
       '<div class="sa-sb-left">' +
-        '<span class="sa-sb-indicator"><i class="sa-sb-dot"></i> Servidor Local: 192.168.1.100:8080</span>' +
+        '<span class="sa-sb-indicator"><i class="sa-sb-dot"></i> Base de datos local SQLite · sin conexión externa</span>' +
         '<span class="sa-sb-divider">|</span>' +
         '<span class="sa-sb-net">' +
           '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#34d399" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
@@ -58,7 +92,7 @@ function shell(){
             '<path d="M8 10h8m-3-3 3 3-3 3"/>' +
             '<path d="M16 14H8m3 3-3-3 3-3"/>' +
           '</svg>' +
-          'Conectado' +
+          'Listo' +
         '</span>' +
       '</div>' +
       '<div class="sa-sb-right">' +
@@ -182,10 +216,14 @@ function renderLogin(error=''){
   $('#sa-login').onsubmit=async e=>{
     e.preventDefault();
     const username=$('#sa-user').value.trim(),code=$('#sa-code').value;let cashbox=$('#sa-cashbox').value;
-    const users=initUsers();
-    const u=users.find(x=>x.username===username&&x.code===code);
-    if(!u){
-      $('#sa-error').textContent='Usuario o contraseña incorrectos.';
+    const submit=$('#sa-login button[type="submit"]');
+    if(submit)submit.disabled=true;
+    $('#sa-error').textContent='';
+    let u;
+    try{u=await login(username,code);}
+    catch(err){
+      if(submit)submit.disabled=false;
+      $('#sa-error').textContent=(err&&err.message)||'No se pudo iniciar sesión.';
       $('#sa-code').focus();
       return;
     }
@@ -193,20 +231,19 @@ function renderLogin(error=''){
     else localStorage.removeItem('sifer360_remember_user');
     if(u.role==='cajero'){
       if(!u.cashbox||['—','Todas','SIN-ASIGNAR'].includes(String(u.cashbox))){
+        clearSession();
+        if(submit)submit.disabled=false;
         $('#sa-error').textContent='Este usuario no tiene una caja asignada. Solicita al administrador que te asigne una antes de iniciar sesión.';
         return;
       }
       cashbox=String(u.cashbox);
     }
-    u.cashbox=cashbox;
     const active={username:u.username,name:u.name,role:u.role,cashbox,loginAt:Date.now()};
-    sessionStorage.setItem(SESSION,JSON.stringify(active));
+    saveSession(Object.assign({},session()||{},active));
     if(u.role!=='cajero'){
       sessionStorage.setItem('sifer360_active_box',JSON.stringify(active));
       localStorage.setItem('sifer360_active_box',JSON.stringify(active));
     }
-    const submit=$('#sa-login button[type="submit"]');
-    if(submit)submit.disabled=true;
     $('#sa-error').textContent='Preparando el POS y verificando la base de datos…';
     try{await waitForPosReady();}
     catch(err){
@@ -215,9 +252,9 @@ function renderLogin(error=''){
       return;
     }
     if(u.role==='cajero'){
-      if(window.SIFERCashier&&typeof window.SIFERCashier.start==='function')window.SIFERCashier.start(u);
+      if(window.SIFERCashier&&typeof window.SIFERCashier.start==='function')window.SIFERCashier.start(active);
       else {if(submit)submit.disabled=false;$('#sa-error').textContent='No se pudo iniciar la apertura obligatoria del POS. Recargue la aplicación e intente nuevamente.';}
-    }else renderDashboard(u);
+    }else renderDashboard(active);
   };
 }
 
@@ -258,24 +295,75 @@ function waitForPosReady(timeoutMs=30000){
   timer=setTimeout(()=>{cleanup();reject(new Error('El POS no terminó de inicializarse en 30 segundos.'))},timeoutMs);
  });
 }
-function renderDashboard(u){if(u.role==='admin'){document.body.classList.remove('sa-locked');const access=$('#sifer-access');if(access)access.remove();applyPermissions(u);if(window.SIFERDashboard)window.SIFERDashboard.show();window.dispatchEvent(new CustomEvent('sifer:authenticated',{detail:{role:u.role}}));return;}const r=roles[u.role];const c=$('#sa-content');c.innerHTML='<div class="sa-top"><div class="sa-user"><div class="sa-avatar">'+esc(u.name.slice(0,1).toUpperCase())+'</div><div><div class="sa-role">'+esc(r.label)+'</div><b>'+esc(u.name)+'</b><div class="sa-muted">Sesión iniciada · '+esc(u.cashbox)+'</div></div></div><button class="sa-btn secondary" id="sa-logout" style="width:auto;margin:0">Salir</button></div><div class="sa-eyebrow">ESPACIO DE TRABAJO</div><h2 style="margin:10px 0 8px">¿Qué necesitas hacer?</h2><p class="sa-muted" style="margin-bottom:22px">Módulos disponibles según tu perfil de acceso.</p><div class="sa-dashgrid">'+r.modules.map((m,i)=>'<button class="sa-module" data-module="'+esc(m[1])+'"><div class="sa-icon">'+m[0]+'</div><b>'+esc(m[1])+'</b><span>'+esc(m[2])+'</span></button>').join('')+'</div><div class="sa-small">Las operaciones críticas deben solicitar autorización PIN. La autorización debe validarse en el servidor para producción.</div>';$('#sa-logout').onclick=logout;applyPermissions(u);c.querySelectorAll('[data-module]').forEach(b=>b.onclick=()=>{const m=b.dataset.module;if(m==='Dashboard')return;if(m==='Red y sincronización'){renderNetwork(u);return;}document.body.classList.remove('sa-locked');$('#sifer-access').remove();const map={'Punto de venta':'nueva','Ventas':'ventas','Compras':'compras','Compras y proveedores':'compras','Inventario':'inventario','Cajas':'cortez','Mi caja':'cortez','Reportes':'ventas','Libros fiscales':'seniat','Retenciones IVA':'seniat','Conciliación':'seniat','Exportar reportes':'seniat','Configuración':'basedatos','Consultar precios':'buscar','Dashboard':null};const id=map[m];if(id){document.body.classList.remove('sa-locked');$('#sifer-access').remove();const target=$('#toolbar [data-tb="'+id+'"]');if(target)target.click();else alert('El módulo aún no está conectado en esta pantalla: '+m)}else{applyPermissions(u);document.body.classList.remove('sa-locked');$('#sifer-access').remove();if(m==='Punto de venta'){const entry=$('#entry');if(entry)entry.focus()}}})}
-function logout(){const current=(()=>{try{return JSON.parse(sessionStorage.getItem(SESSION)||'null')}catch{return null}})();sessionStorage.removeItem(SESSION);sessionStorage.removeItem('sifer360_active_box');sessionStorage.removeItem('sifer360_active_opening');if(current&&current.username){const box=(()=>{try{return JSON.parse(localStorage.getItem('sifer360_active_box')||'null')}catch{return null}})();if(box&&box.username===current.username)localStorage.removeItem('sifer360_active_box');}const old=$('#sifer-access');if(old)old.remove();shell()}
+function renderDashboard(u){if(u.role==='admin'){document.body.classList.remove('sa-locked');const access=$('#sifer-access');if(access)access.remove();applyPermissions(u);if(window.SIFERDashboard)window.SIFERDashboard.show();window.dispatchEvent(new CustomEvent('sifer:authenticated',{detail:{role:u.role}}));return;}const r=roles[u.role];const c=$('#sa-content');c.innerHTML='<div class="sa-top"><div class="sa-user"><div class="sa-avatar">'+esc(u.name.slice(0,1).toUpperCase())+'</div><div><div class="sa-role">'+esc(r.label)+'</div><b>'+esc(u.name)+'</b><div class="sa-muted">Sesión iniciada · '+esc(u.cashbox)+'</div></div></div><button class="sa-btn secondary" id="sa-logout" style="width:auto;margin:0">Salir</button></div><div class="sa-eyebrow">ESPACIO DE TRABAJO</div><h2 style="margin:10px 0 8px">¿Qué necesitas hacer?</h2><p class="sa-muted" style="margin-bottom:22px">Módulos disponibles según tu perfil de acceso.</p><div class="sa-dashgrid">'+r.modules.map((m,i)=>'<button class="sa-module" data-module="'+esc(m[1])+'"><div class="sa-icon">'+m[0]+'</div><b>'+esc(m[1])+'</b><span>'+esc(m[2])+'</span></button>').join('')+'</div><div class="sa-small">Las operaciones críticas solicitan autorización de un administrador y se validan contra la base de usuarios del servidor.</div>';$('#sa-logout').onclick=logout;applyPermissions(u);c.querySelectorAll('[data-module]').forEach(b=>b.onclick=()=>{const m=b.dataset.module;if(m==='Dashboard')return;if(m==='Red y sincronización'){renderNetwork(u);return;}document.body.classList.remove('sa-locked');$('#sifer-access').remove();const map={'Punto de venta':'nueva','Ventas':'ventas','Compras':'compras','Compras y proveedores':'compras','Inventario':'inventario','Cajas':'cortez','Mi caja':'cortez','Reportes':'ventas','Libros fiscales':'seniat','Retenciones IVA':'seniat','Conciliación':'seniat','Exportar reportes':'seniat','Configuración':'basedatos','Consultar precios':'buscar','Dashboard':null};const id=map[m];if(id){document.body.classList.remove('sa-locked');$('#sifer-access').remove();const target=$('#toolbar [data-tb="'+id+'"]');if(target)target.click();else alert('El módulo aún no está conectado en esta pantalla: '+m)}else{applyPermissions(u);document.body.classList.remove('sa-locked');$('#sifer-access').remove();if(m==='Punto de venta'){const entry=$('#entry');if(entry)entry.focus()}}})}
+async function logout(){
+  const current=session();
+  if(current&&current.token&&backend()&&typeof backend().authLogout==='function'){try{await backend().authLogout(current.token);}catch(e){}}
+  clearSession();
+  sessionStorage.removeItem('sifer360_active_box');
+  sessionStorage.removeItem('sifer360_active_opening');
+  if(current&&current.username){
+    const box=(()=>{try{return JSON.parse(localStorage.getItem('sifer360_active_box')||'null')}catch{return null}})();
+    if(box&&box.username===current.username)localStorage.removeItem('sifer360_active_box');
+  }
+  usersCache=[];
+  const old=$('#sifer-access');if(old)old.remove();
+  shell();
+}
+function renderBootstrap(){
+  const c=$('#sa-content');
+  if(!c)return;
+  c.innerHTML='<div class="sa-card sa-login-card"><div class="sa-login-title"><span>Crear administrador inicial</span></div><p class="sa-muted">La base no tiene usuarios. Cree el primer administrador; la contraseña se guarda cifrada con scrypt y no es recuperable desde el sistema.</p><form id="sa-bootstrap" novalidate><div class="sa-field"><label for="bs-user">Usuario</label><input id="bs-user" required minlength="3" maxlength="64" autocomplete="username"></div><div class="sa-field"><label for="bs-name">Nombre completo</label><input id="bs-name" required maxlength="120"></div><div class="sa-field"><label for="bs-pass">Contraseña (mínimo 8 caracteres)</label><input id="bs-pass" type="password" required minlength="8" autocomplete="new-password"></div><div class="sa-field"><label for="bs-pass2">Repetir contraseña</label><input id="bs-pass2" type="password" required minlength="8" autocomplete="new-password"></div><div class="sa-error" id="bs-error" role="alert"></div><button class="sa-btn" type="submit"><span>Crear administrador</span></button></form></div>';
+  $('#sa-bootstrap').onsubmit=async e=>{
+    e.preventDefault();
+    const username=$('#bs-user').value.trim(),name=$('#bs-name').value.trim(),pass=$('#bs-pass').value,pass2=$('#bs-pass2').value;
+    if(pass!==pass2){$('#bs-error').textContent='Las contraseñas no coinciden.';return;}
+    try{
+      await backend().authBootstrap({username,name,password:pass});
+      renderLogin('Administrador creado. Inicie sesión con esas credenciales.');
+    }catch(error){$('#bs-error').textContent=(error&&error.message)||'No se pudo crear el administrador.';}
+  };
+}
 document.addEventListener('DOMContentLoaded',async()=>{
-  const users=initUsers();
-  const saved=(()=>{try{return JSON.parse(sessionStorage.getItem(SESSION)||'null')}catch{return null}})();
-  const user=saved&&users.find(x=>x.username===saved.username&&x.role===saved.role);
-  if(user){
-    const restored=Object.assign({},saved,{name:user.name,role:user.role,cashbox:user.role==='cajero'?user.cashbox:(saved.cashbox||user.cashbox||'—')});
-    sessionStorage.setItem(SESSION,JSON.stringify(restored));
-    shell();
+  shell();
+  const b=backend();
+  if(!b||typeof b.authHasUsers!=='function'){
+    const content=$('#sa-content');
+    if(content)content.innerHTML='<div class="sa-card"><h2>SIFER360 requiere la aplicación de escritorio</h2><p class="sa-muted">El acceso y los datos se administran en la base SQLite local. Abra el programa instalado; el navegador no permite iniciar sesión.</p></div>';
+    return;
+  }
+  let count=0;
+  try{count=Number((await b.authHasUsers()).count)||0;}
+  catch(error){
+    const content=$('#sa-content');
+    if(content)content.innerHTML='<div class="sa-card"><h2>No se pudo leer la base de usuarios</h2><p class="sa-error">'+esc(error&&error.message||error)+'</p></div>';
+    return;
+  }
+  if(!count){renderBootstrap();return;}
+  const saved=session();
+  if(!saved||!saved.token){renderLogin();return;}
+  try{
+    const check=await b.authVerifySession(saved.token);
+    if(!check||!check.valid)throw new Error('La sesión expiró.');
+    const user=Object.assign({},saved,{name:check.user.name,role:check.user.role,cashbox:check.user.cashbox});
+    saveSession(user);
+    usersCache=await listUsersWith(saved.token);
     const content=$('#sa-content');
     if(content)content.innerHTML='<div class="sa-card"><h2>Preparando SIFER360…</h2><p class="sa-muted">Inicializando el POS y comprobando la base de datos local. Espera un momento.</p></div>';
-    try{await waitForPosReady();renderDashboard(restored);}
-    catch(err){if(content)content.innerHTML='<div class="sa-card"><h2>No se pudo iniciar el POS</h2><p class="sa-error">'+esc(err.message)+'</p><p class="sa-muted">No se ha registrado ninguna operación. Recarga la aplicación para reintentar.</p></div>';}
-  }else{
-    sessionStorage.removeItem(SESSION);
-    shell();
+    await waitForPosReady();
+    renderDashboard(user);
+  }catch(error){
+    clearSession();
+    renderLogin('La sesión anterior expiró. Inicie sesión nuevamente.');
   }
 });
-window.SIFERAccess={logout,roles,applyPermissions,canAccess,getUsers:()=>initUsers(),setUsers:users=>{if(!Array.isArray(users))return false;localStorage.setItem(KEY,JSON.stringify(users));return true;},requestPin:(reason,callback)=>{const pin=prompt('Autorización requerida: '+reason+'\nIngrese PIN de administrador:');if(!pin)return false;const users=initUsers(),admin=users.find(u=>u.role==='admin'&&u.code===pin);if(!admin){alert('PIN no válido. Operación cancelada.');return false}if(typeof callback==='function')callback();return true}};
+window.SIFERAccess={
+  logout,roles,applyPermissions,canAccess,requestPin,
+  currentUser:()=>{const s=session();return s?{username:s.username,name:s.name,role:s.role,cashbox:s.cashbox}:null},
+  patchSession:patch=>{const s=session();if(!s)return null;const next=Object.assign({},s,patch);saveSession(next);return next},
+  getUsers:()=>usersCache.slice(),
+  refreshUsers,
+  saveUser:async user=>{const s=session();if(!s||!s.token)throw new Error('Sesión no válida.');await backend().authSaveUser(s.token,user);await refreshUsers();return true;},
+  deleteUser:async username=>{const s=session();if(!s||!s.token)throw new Error('Sesión no válida.');await backend().authDeleteUser(s.token,username);await refreshUsers();return true;}
+};
 })();

@@ -17,6 +17,7 @@ const { migrateCashboxSequenceCategories } = require('./cashbox-sequence-migrati
 const { createPasswordHash, verifyPassword, normalizeLegacyUser, publicUser } = require('./auth-credentials.cjs');
 const FiscalPrinterManager = require('./fiscal-printer-manager.cjs');
 const authSessions = new Map();
+const loginAttempts = new Map();
 const initSqlJs = require('sql.js');
 
 let db;
@@ -642,42 +643,38 @@ function registerIpc() {
     if (adminOnly && session.user.role !== 'admin') throw new Error('Solo el administrador puede gestionar usuarios.');
     return session.user;
   }
-  ipcMain.handle('auth:initialize-legacy', async (_event, legacyUsers) => {
-    if (networkConfig.role === 'client') throw new Error('La gestión de usuarios debe realizarse en el servidor LAN.');
-    const count = one('SELECT COUNT(*) AS total FROM app_users');
-    if (Number(count && count.total) > 0) return { migrated: false, count: Number(count.total), users: all('SELECT username,name,role,cashbox FROM app_users WHERE active=1 ORDER BY username') };
-    if (!Array.isArray(legacyUsers) || legacyUsers.length < 1 || legacyUsers.length > 500) throw new Error('No se recibió una lista válida de usuarios para la migración inicial.');
-    const normalized = legacyUsers.map(normalizeLegacyUser);
-    const seen = new Set();
-    for (const user of normalized) {
-      const key = user.username.toLowerCase();
-      if (seen.has(key)) throw new Error('Hay nombres de usuario duplicados en los datos heredados: ' + user.username);
-      seen.add(key);
-    }
-    const prepared = [];
-    for (const user of normalized) prepared.push({ ...user, password_hash: await createPasswordHash(user.password) });
-    persistMutation(() => {
-      db.run('BEGIN IMMEDIATE');
-      try {
-        for (const user of prepared) run('INSERT INTO app_users(username,name,role,cashbox,password_hash,active) VALUES(?,?,?,?,?,1)', [user.username,user.name,user.role,user.cashbox,user.password_hash]);
-        run("INSERT OR REPLACE INTO schema_migrations(migration_key) VALUES('auth-users-scrypt-v1')");
-        db.run('COMMIT');
-      } catch (error) { try { db.run('ROLLBACK'); } catch {} throw error; }
-    });
-    const migrated = all('SELECT username,name,role,cashbox FROM app_users WHERE active=1 ORDER BY username');
-    if (migrated.length !== prepared.length) throw new Error('La verificación posterior a la migración de usuarios no coincide; conserve los datos heredados.');
-    return { migrated: true, count: migrated.length, users: migrated };
+  ipcMain.handle('auth:has-users', () => ({ count: Number(one('SELECT COUNT(*) AS total FROM app_users WHERE active=1').total) }));
+  ipcMain.handle('auth:bootstrap', async (_event, input = {}) => {
+    if (Number(one('SELECT COUNT(*) AS total FROM app_users').total) > 0) throw new Error('La base ya tiene usuarios; la creación inicial solo se permite en una instalación nueva.');
+    const username = String(input.username || '').trim();
+    const name = String(input.name || '').trim() || username;
+    const password = typeof input.password === 'string' ? input.password : '';
+    if (!/^[a-zA-Z0-9._-]{3,64}$/.test(username)) throw new Error('El usuario debe tener de 3 a 64 caracteres: letras, números, punto, guion o guion bajo.');
+    if (password.length < 8 || password.length > 1024) throw new Error('La contraseña del administrador debe tener al menos 8 caracteres.');
+    if (!name || name.length > 120) throw new Error('Indique el nombre del administrador.');
+    const password_hash = await createPasswordHash(password);
+    persistMutation(() => run('INSERT INTO app_users(username,name,role,cashbox,password_hash,active) VALUES(?,?,?,?,?,1)', [username, name, 'admin', '—', password_hash]));
+    return { ok: true, count: 1 };
   });
   ipcMain.handle('auth:login', async (_event, credentials = {}) => {
     const username = String(credentials.username || '').trim();
     const password = typeof credentials.password === 'string' ? credentials.password : '';
     if (!username || !password || username.length > 64 || password.length > 1024) throw new Error('Usuario o contraseña incorrectos.');
+    const attemptKey = username.toLowerCase();
+    const attempt = loginAttempts.get(attemptKey);
+    if (attempt && attempt.blockedUntil > Date.now()) throw new Error('Demasiados intentos fallidos. Espere 30 segundos antes de reintentar.');
     const user = one('SELECT username,name,role,cashbox,password_hash FROM app_users WHERE username=? COLLATE NOCASE AND active=1', [username]);
-    if (!user || !(await verifyPassword(password, user.password_hash))) throw new Error('Usuario o contraseña incorrectos.');
+    if (!user || !(await verifyPassword(password, user.password_hash))) {
+      const count = ((attempt && attempt.count) || 0) + 1;
+      loginAttempts.set(attemptKey, { count: count >= 5 ? 0 : count, blockedUntil: count >= 5 ? Date.now() + 30000 : 0 });
+      throw new Error('Usuario o contraseña incorrectos.');
+    }
+    loginAttempts.delete(attemptKey);
     const token = crypto.randomBytes(32).toString('hex');
     const safeUser = publicUser(user);
-    authSessions.set(token, { user: safeUser, expiresAt: Date.now() + 12 * 60 * 60 * 1000 });
-    return { token, user: safeUser, expiresAt: Date.now() + 12 * 60 * 60 * 1000 };
+    const expiresAt = Date.now() + 12 * 60 * 60 * 1000;
+    authSessions.set(token, { user: safeUser, expiresAt });
+    return { token, user: safeUser, expiresAt };
   });
   ipcMain.handle('auth:verify-session', (_event, token) => {
     try { return { user: requireAuthSession(token), valid: true }; }
@@ -866,4 +863,10 @@ if (!hasSingleInstanceLock) {
   });
 }
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('before-quit', () => { clearTimeout(saveTimer); if (networkServer) networkServer.close(); stopDiscoveryServer(); persistDb(); });
+app.on('before-quit', () => {
+  clearTimeout(saveTimer);
+  if (networkServer) networkServer.close();
+  stopDiscoveryServer();
+  try { persistDb(); }
+  catch (error) { console.error('No se pudo persistir la base durante el cierre:', error); }
+});

@@ -9,7 +9,7 @@ const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
 const r2=n=>Math.round((n+Number.EPSILON)*100)/100;
 const r4=n=>Math.round((n+Number.EPSILON)*10000)/10000;
 const r8=n=>Math.round((n+Number.EPSILON)*1e8)/1e8;
-const nf8=n=>{const neg=n<0;const p=Math.abs(r8(n)).toFixed(8).split('.');return (neg?'-':'')+p[0].replace(/\\B(?=(\\d{3})+(?!\\d))/g,'.')+','+p[1];};
+const nf8=n=>{const neg=n<0;const p=Math.abs(r8(n)).toFixed(8).split(".");return (neg?"-":"")+p[0].replace(/\B(?=(\d{3})+(?!\d))/g,".")+","+p[1];};
 const nf=n=>{const neg=n<0;const p=Math.abs(r2(n)).toFixed(2).split('.');return (neg?'-':'')+p[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.')+','+p[1];};
 const nf4=n=>{const neg=n<0;const p=Math.abs(r4(n)).toFixed(4).split('.');return (neg?'-':'')+p[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.')+','+p[1];};
 const usd=n=>'US$ '+nf(n);
@@ -69,11 +69,11 @@ const MOTIVOS=[
   'Error de despacho / facturación',
   'Error de recepción de compra',
   'Sobrante encontrado en almacén',
-  'Muestra / consumo interno taller',
+  'Muestra / consumo interno del negocio',
   'Hurto / extravío'
 ];
 
-/* ---------- datos de ejemplo con Departamento, Categoría, Subcategoría, SKU, U.M., Costo e I.V.A. ---------- */
+/* ---------- catálogo de unidades de medida y alícuotas de I.V.A. ---------- */
 const UM_OPTIONS=[
   {id:'und',name:'Unidad (und)'},
   {id:'botella',name:'Botella'},
@@ -92,7 +92,6 @@ const UM_OPTIONS=[
 const TAX_OPTIONS=[
   {type:'G',rate:16,name:'Gravado 16 % (G)',tag:'16%',cls:''},
   {type:'R',rate:8,name:'Reducido 8 % (R)',tag:'8% Red.',cls:'red'},
-  {type:'A',rate:31,name:'Adicional / Suntuario 31 % (A)',tag:'31% Adic.',cls:'adic'},
   {type:'E',rate:0,name:'Exento 0 % (E)',tag:'Exento (0%)',cls:'ex'},
   {type:'NS',rate:0,name:'No Sujeto 0 % (NS)',tag:'No Suj. (0%)',cls:'ex'}
 ];
@@ -657,7 +656,8 @@ setInterval(()=>{if(window.posDesktop&&typeof window.posDesktop.networkSyncNow==
 function load(){
   let raw;
   try{
-    raw=window.__POS_BOOT_STATE!==undefined?(window.__POS_BOOT_STATE?JSON.stringify(window.__POS_BOOT_STATE):null):localStorage.getItem(KEY);
+    if(window.__POS_BOOT_STATE===undefined)throw new Error('El estado no se recibió desde SQLite');
+    raw=window.__POS_BOOT_STATE?JSON.stringify(window.__POS_BOOT_STATE):null;
   }catch(error){
     throw new Error('No se pudo leer el estado guardado: '+(error&&error.message||error)+'. No se escribirá nada en la base para no sobrescribir los datos existentes.');
   }
@@ -688,7 +688,7 @@ function load(){
     S.products=d.products.map((p,idx)=>{
       const sp=seedMap[p.code]||{};
       const dept=p.dept||sp.dept||'Bebidas alcohólicas';
-      const cat=p.cat||sp.cat||'Correas y accesorios';
+      const cat=p.cat||sp.cat||'General';
       const subcat=p.subcat||sp.subcat||'General';
       const cost=p.cost||sp.cost||r2((p.price||1)*0.64);
       const price=p.price||sp.price||1;
@@ -2029,7 +2029,7 @@ function productFormDlg(editCode,initialTab){
           '<select class="fld" id="txType">'+
             '<option value="G"'+(t.type==='G'?' selected':'')+'>Gravado — Alícuota General (16 %)</option>'+
             '<option value="R"'+(t.type==='R'?' selected':'')+'>Gravado — Alícuota Reducida (8 %)</option>'+
-            '<option value="A"'+(t.type==='A'?' selected':'')+'>Gravado — Alícuota Adicional / Suntuario (31 %)</option>'+
+            (t.type==='A'?'<option value="A" selected>Alícuota suntuaria 31 % (histórico; no permitida en nuevas ventas)</option>':'')+
             '<option value="E"'+(t.type==='E'?' selected':'')+'>Exento de IVA (0 %)</option>'+
             '<option value="NS"'+(t.type==='NS'?' selected':'')+'>No Sujeto (0 %)</option>'+
           '</select>'+
@@ -2478,7 +2478,7 @@ function comprasDlg(initialTab){
           '<td class="r"><input class="fld cell r" data-cpf="cost" value="'+nf8(l.cost)+'" inputmode="decimal"></td>'+
           '<td class="r"><input class="fld cell r" data-cpf="price" value="'+nf8(l.price)+'" inputmode="decimal"></td>'+
           '<td class="r"><b>'+nf8(sub)+'</b></td>'+
-          '<td><select class="fld cell" data-cpf="taxRate" aria-label="Alícuota IVA del renglón"><option value="0" '+(Number(l.taxRate||0)===0?'selected':'')+'>0%</option><option value="8" '+(Number(l.taxRate)===8?'selected':'')+'>8%</option><option value="16" '+(Number(l.taxRate===undefined?16:l.taxRate)===16?'selected':'')+'>16%</option><option value="31" '+(Number(l.taxRate)===31?'selected':'')+'>31%</option></select></td>'+
+          '<td><select class="fld cell" data-cpf="taxRate" aria-label="Alícuota IVA del renglón"><option value="0" '+(Number(l.taxRate||0)===0?'selected':'')+'>0%</option><option value="8" '+(Number(l.taxRate)===8?'selected':'')+'>8%</option><option value="16" '+(Number(l.taxRate===undefined?16:l.taxRate)===16?'selected':'')+'>16%</option>'+(Number(l.taxRate)===31?'<option value="31" selected>31 % (histórico)</option>':'')+'</select></td>'+
           '<td class="c"><button class="mini" data-cpdel="'+i+'" title="Quitar">&times;</button></td>'+
         '</tr>';
       }).join(''):'<tr class="empty"><td colspan="8">Agregue productos a la orden de compra.</td></tr>';
@@ -4237,7 +4237,7 @@ async function reverseCasheaSettlement(movementId,onDone){
   const lot=(S.casheaLiquidaciones||[]).find(item=>item.id===movement.loteLiquidacion&&item.tipo!=='REVERSIÓN');
   if(!lot||lot.estado==='Revertido'){msg('El lote ya fue revertido o no existe en el historial.','bad');return false;}
   if(!window.SIFERAccess||typeof window.SIFERAccess.requestPin!=='function'){msg('No se puede revertir: el servicio de autorización no está disponible.','bad');return false;}
-  if(!window.SIFERAccess.requestPin('Revertir liquidación CASHEA '+lot.id))return false;
+  if(!(await window.SIFERAccess.requestPin('Revertir liquidación CASHEA '+lot.id)))return false;
   const motivo=window.prompt('Indique el motivo de la reversión del lote '+lot.id+':','');
   if(!motivo||!motivo.trim()){msg('La reversión requiere un motivo para auditoría.','bad');return false;}
   if(!confirm('¿Revertir el lote '+lot.id+'? Las operaciones volverán a pendientes y el motivo quedará registrado.'))return false;
@@ -4540,6 +4540,8 @@ function showSaleCompletion(sale){
 
 async function finalize(st,amts,isCred,cDays,refs,payEl){
   const ctx=cajaContext();if(ctx.role==='cajero'&&ctx.status!=='abierta'){msg('La caja no está abierta. Solicite al administrador una nueva apertura antes de facturar.','bad');return;}
+  const tasasValidas=[0,8,16,31];
+  if(S.cart.some(l=>!tasasValidas.includes(lineInfo(l).rate))){msg('Hay un producto con una alícuota de IVA no válida. Corrija su condición fiscal antes de facturar.','bad');return;}
   const printMode=S.cfg.printMode||'LEGACY';
   if(printMode==='NOT_CONFIGURED'){msg('Complete el asistente de impresoras antes de registrar ventas. Puede elegir impresora fiscal, ticket interno o trabajar sin impresora.','bad');return;}
   const internalTicketMode=printMode==='INTERNAL_THERMAL'||printMode==='NO_PRINTER';
@@ -4877,7 +4879,7 @@ function salesDlg(){
     if(e.target.id==='saView'&&s){showTicket(s);}
     if(e.target.id==='saVoid'&&s&&!s.void&&s.fiscal){msg('Esta factura ya fue emitida por una máquina fiscal. No se permite anularla solo en el POS. Debe integrarse y ejecutarse la anulación/nota de crédito en la propia máquina.','bad');return;}
     if(e.target.id==='saVoid'&&s&&!s.void){
-      if(window.SIFERAccess&&typeof window.SIFERAccess.requestPin==='function'&&!window.SIFERAccess.requestPin((s.docType==='TICKET-INTERNO'?'Anular ticket ':'Anular factura ')+pad(s.no)))return;
+      if(window.SIFERAccess&&typeof window.SIFERAccess.requestPin==='function'&&!(await window.SIFERAccess.requestPin((s.docType==='TICKET-INTERNO'?'Anular ticket ':'Anular factura ')+pad(s.no))))return;
       if(!armed||Date.now()-armed>5000){armed=Date.now();e.target.textContent='Confirmar anulación';return;}
       let voidNo,ncNo;try{voidNo=await nextCajaSequence('void',currentCaja());ncNo=await nextCajaSequence('refund',currentCaja());}catch(error){msg('No se pudo reservar el número de la anulación o de la nota de crédito: '+error.message,'bad');return;}
       const rollbackState=JSON.parse(JSON.stringify(S));
@@ -6269,9 +6271,21 @@ function aboutDlg(){
   openWin({title:'Acerca de SIFER 360 Licorería',w:480,body:h('<div class="form"><p style="margin:0"><b>SIFER 360 Licorería — Sistema Integral Administrativo y Punto de Venta</b></p><p class="hint">Punto de venta especializado en licorerías: bebidas alcohólicas y no alcohólicas, inventario por presentación, compras, ventas, caja y control fiscal. Incluye facturación multimoneda (US$ / Bs.), IVA 16 %, IGTF 3 %, Módulo de Control SENIAT/SUDEBAN (Libros de Ventas y Compras oficiales, Liquidación Forma 30 IVA, Percepción IGTF, Auditoría cambiaria BCV, Conciliación bancaria POS/Biopago y Generador de TXT de Retenciones), Compras a proveedores, Cuentas por Cobrar (CxC), Cuentas por Pagar (CxP), Ficha Kardex Profesional (CPP) y Conteo Físico de Inventario.</p><p class="hint">Los datos se guardan localmente en este navegador.</p></div>'),foot:[{label:'Cerrar',primary:true}]});
 }
 function resetAll(){
-  ask('Vaciar datos operativos','Se borrarán ventas, compras, CxC, CxP, Kardex, inventario y configuración guardados en este dispositivo. La base quedará vacía para configurar la licorería.','Restablecer',()=>{
-    try{localStorage.removeItem(KEY);}catch(e){}
-    draftConteo={};seed();saved=false;renderAll();renderCatOptions();msg('Base operativa vacía. Configure los datos de la licorería y registre el inventario real.');
+  ask('Vaciar datos operativos','Se borrarán ventas, compras, CxC, CxP, Kardex, inventario y configuración. Antes se descarga un respaldo completo y el vaciado solo se confirma si SQLite lo guarda.','Restablecer',async()=>{
+    if(!window.posDesktop||typeof window.posDesktop.loadState!=='function'){msg('El vaciado requiere la aplicación de escritorio.','bad');return;}
+    try{
+      const full=await window.posDesktop.loadState();
+      const blob=new Blob([JSON.stringify(full&&full.state?full.state:{},null,2)],{type:'application/json'});
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(blob);
+      a.download='respaldo-antes-de-vaciar-'+new Date().toISOString().slice(0,10)+'.json';
+      a.click();
+    }catch(error){msg('No se pudo generar el respaldo previo; no se vació la base. '+(error.message||error),'bad');return;}
+    const rollbackState=JSON.parse(JSON.stringify(S));
+    draftConteo={};seed();saved=false;
+    const persisted=await save();
+    if(!persisted||!persisted.ok){restoreStateSnapshotIfNeeded(persisted,rollbackState);renderAll();renderCatOptions();msg('SQLite no confirmó el vaciado; se conservó la base anterior.','bad');return;}
+    renderAll();renderCatOptions();msg('Base operativa vacía y confirmada en SQLite. Configure los datos de la licorería y registre el inventario real.');
   });
 }
 
@@ -6366,18 +6380,52 @@ function showDashboardScreen(){
   '<section class="dash-panel dash-chart-panel"><div class="dash-panel-head"><div><h2>Resumen financiero</h2><p>Saldos pendientes y actividad</p></div><span class="dash-live-dot">ACTUAL</span></div><div class="dash-status-row"><span>Operaciones del día</span><b>'+todaySales.length+'</b></div><div class="dash-status-row"><span>Ticket promedio</span><b>'+fmtMoney(todaySales.length?todayTotal/todaySales.length:0)+'</b></div><div class="dash-status-row"><span>Ventas de ayer</span><b>'+fmtMoney(yesterdayTotal)+'</b></div><div class="dash-status-row"><span>Saldo total por cobrar</span><b>'+fmtMoney(totalCxc)+'</b></div><div class="dash-status-row"><span>Saldo total por pagar</span><b>'+fmtMoney(totalCxp)+'</b></div></section></div>';
 }
 function usersManagementDlg(editUsername){
-  if(!window.SIFERAccess||!window.SIFERAccess.getUsers){msg('El servicio de usuarios no está disponible.','bad');return;}
-  let users=window.SIFERAccess.getUsers(),boxes=cashboxList(),editing=editUsername||'';
+  if(!window.SIFERAccess||typeof window.SIFERAccess.refreshUsers!=='function'){msg('El servicio de usuarios no está disponible.','bad');return;}
+  let users=[],boxes=cashboxList(),editing=editUsername||'';
   const roleOptions=[['admin','Administrador'],['cajero','Cajero'],['contador','Fiscal']];
-  const el=h('<div class="form user-admin-form"><div class="hint">Cada usuario tiene un perfil y una caja asignada. El administrador puede quedarse sin caja asignada para operar solo desde el dashboard; para vender debe tener una caja creada y asignada.</div><input id="uaOriginal" type="hidden"><div class="newgrid"><div class="f"><label for="uaName">Nombre completo</label><input class="fld" id="uaName" required></div><div class="f"><label for="uaUsername">Usuario</label><input class="fld" id="uaUsername" required autocomplete="off"></div><div class="f"><label for="uaCode">Contraseña / código</label><input class="fld" id="uaCode" type="password" autocomplete="new-password" placeholder="Obligatorio para usuario nuevo"></div><div class="f"><label for="uaRole">Rol</label><select class="fld" id="uaRole">'+roleOptions.map(r=>'<option value="'+r[0]+'">'+r[1]+'</option>').join('')+'</select></div><div class="f"><label for="uaBox">Caja asignada</label><select class="fld" id="uaBox"><option value="">Sin caja asignada</option>'+boxes.filter(b=>b.active!==false).map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+' ('+esc(b.id)+')</option>').join('')+'</select></div></div><div class="row" style="flex-wrap:wrap"><button class="btn primary" id="uaSave">Guardar usuario</button><button class="btn" id="uaClear" type="button">Limpiar</button><span class="hint" id="uaMsg"></span></div><div class="gridwrap" style="max-height:360px;flex:none"><table class="grid"><thead><tr><th>Nombre / usuario</th><th>Rol</th><th>Caja asignada</th><th>Acciones</th></tr></thead><tbody id="uaRows"></tbody></table></div></div>');
+  const el=h('<div class="form user-admin-form"><div class="hint">Cada usuario tiene un perfil y una caja asignada. Los usuarios y sus contraseñas se guardan cifrados en SQLite; el servidor valida el perfil al guardar.</div><input id="uaOriginal" type="hidden"><div class="newgrid"><div class="f"><label for="uaName">Nombre completo</label><input class="fld" id="uaName" required></div><div class="f"><label for="uaUsername">Usuario</label><input class="fld" id="uaUsername" required autocomplete="off"></div><div class="f"><label for="uaCode">Contraseña</label><input class="fld" id="uaCode" type="password" autocomplete="new-password" placeholder="Obligatorio para usuario nuevo"></div><div class="f"><label for="uaRole">Rol</label><select class="fld" id="uaRole">'+roleOptions.map(r=>'<option value="'+r[0]+'">'+r[1]+'</option>').join('')+'</select></div><div class="f"><label for="uaBox">Caja asignada</label><select class="fld" id="uaBox"><option value="">Sin caja asignada</option>'+boxes.filter(b=>b.active!==false).map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+' ('+esc(b.id)+')</option>').join('')+'</select></div></div><div class="row" style="flex-wrap:wrap"><button class="btn primary" id="uaSave">Guardar usuario</button><button class="btn" id="uaClear" type="button">Limpiar</button><span class="hint" id="uaMsg"></span></div><div class="gridwrap" style="max-height:360px;flex:none"><table class="grid"><thead><tr><th>Nombre / usuario</th><th>Rol</th><th>Caja asignada</th><th>Acciones</th></tr></thead><tbody id="uaRows"></tbody></table></div></div>');
   const clear=()=>{editing='';$('#uaOriginal',el).value='';$('#uaName',el).value='';$('#uaUsername',el).value='';$('#uaUsername',el).disabled=false;$('#uaCode',el).value='';$('#uaCode',el).placeholder='Obligatorio para usuario nuevo';$('#uaRole',el).value='cajero';$('#uaBox',el).value=boxes.find(b=>b.active!==false)?.id||'';$('#uaMsg',el).textContent='';};
-  const draw=()=>{users=window.SIFERAccess.getUsers();$('#uaRows',el).innerHTML=users.map(u=>'<tr><td><b>'+esc(u.name)+'</b><div class="sub">'+esc(u.username)+'</div></td><td>'+esc((roleOptions.find(r=>r[0]===u.role)||[u.role,u.role])[1])+'</td><td>'+esc(u.cashbox||'—')+'</td><td><button class="btn mini2" data-ua-edit="'+esc(u.username)+'">Editar</button> <button class="btn mini2" data-ua-delete="'+esc(u.username)+'" '+(u.username===activeUser().username||users.filter(x=>x.role==='admin').length<=1&&u.role==='admin'?'disabled':'')+'>Desactivar/eliminar</button></td></tr>').join('');};
+  const draw=()=>{users=window.SIFERAccess.getUsers();$('#uaRows',el).innerHTML=users.map(u=>'<tr><td><b>'+esc(u.name)+'</b><div class="sub">'+esc(u.username)+'</div></td><td>'+esc((roleOptions.find(r=>r[0]===u.role)||[u.role,u.role])[1])+'</td><td>'+esc(u.cashbox||'—')+'</td><td><button class="btn mini2" data-ua-edit="'+esc(u.username)+'">Editar</button> <button class="btn mini2" data-ua-delete="'+esc(u.username)+'" '+(u.username===activeUser().username||users.filter(x=>x.role==='admin').length<=1&&u.role==='admin'?'disabled':'')+'>Desactivar</button></td></tr>').join('');};
   const edit=u=>{editing=u.username;$('#uaOriginal',el).value=u.username;$('#uaName',el).value=u.name||'';$('#uaUsername',el).value=u.username;$('#uaUsername',el).disabled=true;$('#uaCode',el).value='';$('#uaCode',el).placeholder='Vacío = conservar contraseña actual';$('#uaRole',el).value=u.role;$('#uaBox',el).value=u.cashbox&&u.cashbox!=='Todas'?u.cashbox:'';$('#uaMsg',el).textContent='Editando '+u.username;};
-  $('#uaSave',el).addEventListener('click',()=>{const name=$('#uaName',el).value.trim(),username=$('#uaUsername',el).value.trim(),code=$('#uaCode',el).value,role=$('#uaRole',el).value,cashbox=$('#uaBox',el).value||'—';if(!name||!username){$('#uaMsg',el).textContent='Nombre y usuario son obligatorios.';return;}users=window.SIFERAccess.getUsers();const idx=users.findIndex(u=>u.username===editing);if(idx<0&&!code){$('#uaMsg',el).textContent='La contraseña/código es obligatorio para crear el usuario.';return;}if(idx<0&&users.some(u=>u.username.toLowerCase()===username.toLowerCase())){$('#uaMsg',el).textContent='Ese nombre de usuario ya existe.';return;}if(role==='cajero'&&cashbox==='—'){$('#uaMsg',el).textContent='Asigne una caja a todo cajero.';return;}if(cashbox!=='—'&&users.some(u=>u.username!==editing&&String(u.cashbox)===String(cashbox))){$('#uaMsg',el).textContent='La caja '+cashbox+' ya está asignada a otro usuario. Cree otra caja o reasigne la existente.';return;}if(idx>=0){users[idx]=Object.assign({},users[idx],{name,role,cashbox});if(code)users[idx].code=code;}else users.push({username,code,name,role,cashbox});if(!window.SIFERAccess.setUsers(users)){$('#uaMsg',el).textContent='No se pudo guardar la lista de usuarios.';return;}if(activeUser().username===username){const sess=Object.assign({},activeUser(),{name,role,cashbox});sessionStorage.setItem('sifer360_session_v1',JSON.stringify(sess));if(role==='admin'&&!cashbox||cashbox==='—'){sessionStorage.removeItem('sifer360_active_box');localStorage.removeItem('sifer360_active_box');}else{const ctx=Object.assign({},JSON.parse(localStorage.getItem('sifer360_active_box')||'{}'),{username,name,role,cashbox});sessionStorage.setItem('sifer360_active_box',JSON.stringify(ctx));localStorage.setItem('sifer360_active_box',JSON.stringify(ctx));}}$('#uaMsg',el).textContent='Usuario guardado correctamente.';clear();draw();showDashboardScreen();});
+  const refresh=async()=>{
+    try{await window.SIFERAccess.refreshUsers();}
+    catch(error){$('#uaMsg',el).textContent='No se pudo leer la lista de usuarios: '+(error&&error.message?error.message:error);return;}
+    users=window.SIFERAccess.getUsers();draw();
+  };
+  $('#uaSave',el).addEventListener('click',async()=>{
+    const name=$('#uaName',el).value.trim(),username=$('#uaUsername',el).value.trim(),code=$('#uaCode',el).value,role=$('#uaRole',el).value,cashbox=$('#uaBox',el).value||'—';
+    if(!name||!username){$('#uaMsg',el).textContent='Nombre y usuario son obligatorios.';return;}
+    if(!editing&&!code){$('#uaMsg',el).textContent='La contraseña es obligatoria para crear el usuario.';return;}
+    if(role==='cajero'&&cashbox==='—'){$('#uaMsg',el).textContent='Asigne una caja a todo cajero.';return;}
+    if(cashbox!=='—'&&users.some(u=>u.username!==editing&&String(u.cashbox)===String(cashbox))){$('#uaMsg',el).textContent='La caja '+cashbox+' ya está asignada a otro usuario. Cree otra caja o reasigne la existente.';return;}
+    $('#uaSave',el).disabled=true;
+    try{await window.SIFERAccess.saveUser({username,name,role,cashbox,password:code||''});}
+    catch(error){$('#uaSave',el).disabled=false;$('#uaMsg',el).textContent='No se pudo guardar el usuario: '+(error&&error.message?error.message:error);return;}
+    $('#uaSave',el).disabled=false;
+    if(activeUser().username===username){
+      if(window.SIFERAccess&&typeof window.SIFERAccess.patchSession==='function')window.SIFERAccess.patchSession({name,role,cashbox});
+      if(role==='admin'&&(!cashbox||cashbox==='—')){sessionStorage.removeItem('sifer360_active_box');localStorage.removeItem('sifer360_active_box');}
+      else{const ctx=Object.assign({},JSON.parse(localStorage.getItem('sifer360_active_box')||'{}'),{username,name,role,cashbox});sessionStorage.setItem('sifer360_active_box',JSON.stringify(ctx));localStorage.setItem('sifer360_active_box',JSON.stringify(ctx));}
+    }
+    $('#uaMsg',el).textContent='Usuario guardado y confirmado en SQLite.';
+    clear();await refresh();showDashboardScreen();
+  });
   $('#uaClear',el).addEventListener('click',clear);
-  el.addEventListener('click',e=>{const eb=e.target.closest('[data-ua-edit]'),db=e.target.closest('[data-ua-delete]');if(eb){const u=window.SIFERAccess.getUsers().find(x=>x.username===eb.dataset.uaEdit);if(u)edit(u);}if(db){const u=db.dataset.uaDelete;if(u===activeUser().username){$('#uaMsg',el).textContent='No puedes eliminar el usuario de la sesión actual.';return;}if(!confirm('¿Eliminar el usuario '+u+'?'))return;users=window.SIFERAccess.getUsers();if(users.filter(x=>x.role==='admin').length===1&&users.find(x=>x.username===u)?.role==='admin'){msg('Debe conservarse al menos un administrador.','bad');return;}window.SIFERAccess.setUsers(users.filter(x=>x.username!==u));draw();}});
+  el.addEventListener('click',async e=>{
+    const eb=e.target.closest('[data-ua-edit]'),db=e.target.closest('[data-ua-delete]');
+    if(eb){const u=users.find(x=>x.username===eb.dataset.uaEdit);if(u)edit(u);}
+    if(db){
+      const u=db.dataset.uaDelete;
+      if(u===activeUser().username){$('#uaMsg',el).textContent='No puedes eliminar el usuario de la sesión actual.';return;}
+      if(!confirm('¿Desactivar el usuario '+u+'?'))return;
+      try{await window.SIFERAccess.deleteUser(u);}
+      catch(error){$('#uaMsg',el).textContent='No se pudo desactivar: '+(error&&error.message?error.message:error);return;}
+      $('#uaMsg',el).textContent='Usuario desactivado en SQLite.';
+      await refresh();
+    }
+  });
   clear();draw();
-  openWin({title:'Gestión de Usuarios',w:820,body:el,foot:[{label:'Cerrar',primary:true}],onOpen:()=>{if(editing){const u=users.find(x=>x.username===editing);if(u)edit(u);}}});
+  openWin({title:'Gestión de Usuarios',w:820,body:el,foot:[{label:'Cerrar',primary:true}],onOpen:async()=>{await refresh();if(editing){const u=users.find(x=>x.username===editing);if(u)edit(u);}}});
 }
 function cashboxesManagementDlg(){
   let boxes=cashboxList();
@@ -6902,7 +6950,7 @@ function corteZDlg(){
       if(!boxOpen()){msg('Abra el turno y registre el fondo inicial antes del cierre Z.','bad');draw();return;}
       const result=calculate();
       if(!result.total.complete){msg('Complete el importe real de todos los métodos de pago; use 0,00 si no hubo movimientos.','bad');return;}
-      if(window.SIFERAccess&&typeof window.SIFERAccess.requestPin==='function'&&!window.SIFERAccess.requestPin('Cerrar caja y generar Corte Z '+box))return;
+      if(window.SIFERAccess&&typeof window.SIFERAccess.requestPin==='function'&&!(await window.SIFERAccess.requestPin('Cerrar caja y generar Corte Z '+box)))return;
       const status=result.total.status;
       if(!confirm('¿Confirmar el cierre definitivo de la caja '+box+'?\\nResultado: '+status+'\\nFaltante: '+usd(result.total.shortageUsd)+' / '+bsf(result.total.shortageBs)+'\\nSobrante: '+usd(result.total.surplusUsd)+' / '+bsf(result.total.surplusBs)+'\\nEl corte quedará guardado en el historial.'))return;
       const all=getPeriodSales(),sales=all.filter(s=>!s.void),voids=all.filter(s=>s.void);

@@ -1,7 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('posDesktop', {
-  authInitializeLegacyUsers: users => ipcRenderer.invoke('auth:initialize-legacy', users),
+  authHasUsers: () => ipcRenderer.invoke('auth:has-users'),
+  authBootstrap: input => ipcRenderer.invoke('auth:bootstrap', input),
   authLogin: credentials => ipcRenderer.invoke('auth:login', credentials),
   authVerifySession: token => ipcRenderer.invoke('auth:verify-session', token),
   authLogout: token => ipcRenderer.invoke('auth:logout', token),
