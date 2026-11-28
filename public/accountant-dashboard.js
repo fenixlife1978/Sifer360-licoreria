@@ -42,8 +42,8 @@ function show(){
  d.innerHTML='<header class="acct-dash-head"><div><div class="acct-eyebrow">SIFER360 · ÁREA PROFESIONAL</div><h1>Dashboard del contador</h1><p>Resumen fiscal y contable · '+fmtPeriod+'</p></div><div class="acct-company"><b>'+String(cfg.empresa||'Empresa sin configurar').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</b><span>RIF: '+String(cfg.rif||'No configurado')+'</span><span>Tasa registrada: '+(rate?rate.toLocaleString('es-VE')+' Bs./US$':'Sin tasa registrada')+'</span></div></header>'+
  '<section class="acct-kpi-grid">'+
  kpi('Ventas facturadas del mes',fmtUsd(sum(sales,x=>x.total)),fmtBs(sum(sales,x=>Number(x.total||0)*Number(x.rate||rate)))+' · '+sales.length+' documentos')+
- kpi('Débito fiscal IVA',fmtBs(ivaDebitBs),fmtUsd(ivaDebitUsd)+' · ventas del período','amber')+
- kpi('Crédito fiscal IVA',fmtBs(ivaCreditBs),fmtUsd(ivaCreditUsd)+' · compras del período','green')+
+ kpi('Débito fiscal IVA',fmtBs(ivaDebitBs),fmtUsd(ivaDebitUsd)+' · ventas del período','amber','amber')+
+ kpi('Crédito fiscal IVA',fmtBs(ivaCreditBs),fmtUsd(ivaCreditUsd)+' · compras del período','green','green')+
  kpi(ivaBalanceBs>=0?'IVA neto estimado por enterar':'Crédito fiscal a favor',fmtBs(Math.abs(ivaBalanceBs)),ivaBalanceBs>=0?'Débito menos crédito fiscal':'Crédito mayor que débito',ivaBalanceBs>=0?'amber':'green')+
  kpi('Retenciones IVA pendientes',fmtBs(retentionBs),fmtUsd(retentionUsd)+' · '+pendingRetentions.length+' comprobantes','amber')+
  kpi('IGTF percibido',fmtBs(igtfBs),fmtUsd(igtfUsd)+' · ventas del período','blue')+
