@@ -167,13 +167,13 @@
 
   function showBanner(status) {
     removeBanner();
-    if (!status || status.blocked || !["trial", "licensed_offline"].includes(status.state)) return;
+    if (!status || status.blocked || !["trial", "licensed_offline", "license_grace"].includes(status.state)) return;
     try { if (sessionStorage.getItem("sifer-license-banner-dismissed") === "1") return; } catch {}
     banner = document.createElement("aside");
     banner.className = "sifer-license-banner";
     const copy = document.createElement("div");
     const strong = document.createElement("strong");
-    strong.textContent = status.state === "trial" ? "Prueba gratuita SIFER360" : "Licencia en modo sin conexión";
+    strong.textContent = status.state === "trial" ? "Prueba gratuita SIFER360" : status.state === "license_grace" ? "Licencia en período de gracia" : "Licencia en modo sin conexión";
     const small = document.createElement("small");
     small.textContent = statusCopy(status);
     copy.append(strong, small);
