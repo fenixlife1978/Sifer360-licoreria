@@ -7673,6 +7673,26 @@ function seniatSudebanDlg(initialTab){
             await loadAccountingTab();
           }catch(error){msg(error.message||String(error),'bad');}})();
         }
+        if(ev.target.dataset.editAccount){
+          (async()=>{try{
+            const token=accountingSessionToken();
+            const rows=await window.posDesktop.accountingListAccounts(token);
+            const account=(Array.isArray(rows)?rows:[]).find(row=>String(row.code)===String(ev.target.dataset.editAccount));
+            if(!account)throw new Error('No se encontró la cuenta seleccionada.');
+            $('#accAccountCode',el).value=account.code;
+            $('#accAccountCode',el).readOnly=true;
+            $('#accAccountName',el).value=account.name||'';
+            $('#accAccountType',el).value=account.accountType||'';
+            $('#accNormalBalance',el).value=account.normalBalance||'';
+            $('#accParentCode',el).value=account.parentCode||'';
+            $('#accFrameworkScope',el).value=account.frameworkScope||'both';
+            $('#accAcceptsPosting',el).checked=Number(account.acceptsPosting)===1||account.acceptsPosting===true;
+            $('#accAccountActive',el).checked=Number(account.active)===1||account.active===true;
+            $('#btnSaveAccountingAccount',el).textContent='Actualizar cuenta';
+            msg('Cuenta '+account.code+' cargada para edición. El código queda protegido.');
+          }catch(error){msg(error.message||String(error),'bad');}})();
+          return;
+        }
         if(ev.target.id==='btnSaveAccountingAccount'){
           (async()=>{try{
             const actor=accountingActorInput();
