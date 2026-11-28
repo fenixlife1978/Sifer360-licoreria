@@ -29,7 +29,7 @@ jobs:
           node-version: 22
 
       - name: Instalar dependencias
-        run: npm ci
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Configurar OAuth Desktop Client ID opcional
         env:

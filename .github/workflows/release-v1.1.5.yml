@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: 22
       - name: Instalar dependencias
-        run: npm ci
+        run: npm install --legacy-peer-deps --no-audit --no-fund
       - name: Configurar Google Drive OAuth opcional
         env:
           SIFER360_GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.SIFER360_GOOGLE_OAUTH_CLIENT_ID }}
