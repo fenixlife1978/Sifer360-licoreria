@@ -2,5 +2,5 @@
   "name": "SIFER 360 Licorería",
   "description": "Sistema de punto de venta y administración para licorerías con ventas, compras, inventario por presentación, caja, pagos multimoneda y control fiscal.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

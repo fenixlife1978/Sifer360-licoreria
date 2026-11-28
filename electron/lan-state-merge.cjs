@@ -33,7 +33,9 @@ function mergeStateRecords(base, incoming) {
       const box = boxScoped.has(key) ? String(item.cashbox || 'sin-caja') + ':' : '';
       const identity = box + String(id);
       const old = map.get(identity);
-      if (!old || timestampValue(item.updatedAt || item.voidTs || item.ts || item.createdAt) >= timestampValue(old.updatedAt || old.ts || old.createdAt)) {
+      // Ante la misma marca de tiempo gana el registro ya conocido: un documento
+      // confirmado no se sobrescribe con una copia concurrente sin evidencia posterior.
+      if (!old || timestampValue(item.updatedAt || item.voidTs || item.ts || item.createdAt) > timestampValue(old.updatedAt || old.ts || old.createdAt)) {
         map.set(identity, item);
       }
     }
