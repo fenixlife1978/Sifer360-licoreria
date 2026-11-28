@@ -26,3 +26,33 @@
 #snContent .fiscal-seal{font-size:10px;max-width:100%;white-space:normal}
 @media(max-width:900px){#snTabs .tab{flex:1 1 145px;text-align:center}#snContent .newgrid{grid-template-columns:repeat(2,minmax(0,1fr))}#snContent .newgrid .wide{grid-column:span 2}}
 @media(max-width:600px){#snTabs .tab{flex:1 1 calc(50% - 5px);padding:6px 8px;font-size:11px}#snFilterBar>*{flex:1 1 auto}#snFilterBar select,#snFilterBar input{width:100%!important}#snContent .newgrid{grid-template-columns:minmax(0,1fr)}#snContent .newgrid .wide{grid-column:span 1}#snContent .cierre{padding:9px}#snContent table.grid{width:100%}}
+/* Accounting VEN-NIF refinements: compact controls, responsive modal and tables. */
+#siferAccountingDialog .ac-header{padding:10px 14px;gap:12px}
+#siferAccountingDialog .ac-header strong{font-size:16px;line-height:1.3}
+#siferAccountingDialog .ac-close{font-size:24px;line-height:1;min-width:36px;min-height:36px}
+#siferAccountingDialog .ac-tabs{flex-wrap:wrap;gap:5px;padding:7px 9px;overflow-x:hidden}
+#siferAccountingDialog .ac-tab{font-size:12px;padding:7px 10px;line-height:1.25;white-space:normal;max-width:100%}
+#siferAccountingDialog .ac-tools,#siferAccountingDialog .ac-tools>*{min-width:0;max-width:100%}
+#siferAccountingDialog .ac-input{font-size:12px;padding:7px 9px;line-height:1.3}
+#siferAccountingDialog .ac-primary,#siferAccountingDialog .ac-small{font-size:12px;line-height:1.25;padding:6px 10px;min-height:30px;white-space:normal}
+#siferAccountingDialog .ac-scroll{max-width:100%;overscroll-behavior:contain}
+#siferAccountingDialog .ac-table{font-size:12px}
+#siferAccountingDialog .ac-table th,#siferAccountingDialog .ac-table td{padding:7px 8px;line-height:1.35;overflow-wrap:anywhere}
+#siferAccountingDialog .ac-modal-card{width:min(980px,100%);max-height:calc(100dvh - 24px);overflow:auto}
+#siferAccountingDialog .ac-form-grid label{min-width:0;line-height:1.3}
+#siferAccountingDialog .ac-form-grid .ac-input{width:100%}
+@media(max-width:900px){#siferAccountingDialog .ac-window{width:100%;max-width:100%}#siferAccountingDialog .ac-tab{flex:0 1 auto}#siferAccountingDialog .ac-entry-table{min-width:650px}}
+@media(max-width:650px){
+ #siferAccountingDialog .ac-header{padding:9px 11px}
+ #siferAccountingDialog .ac-header strong{font-size:14px}
+ #siferAccountingDialog .ac-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #siferAccountingDialog .ac-tab{width:100%;min-width:0}
+ #siferAccountingDialog .ac-tools{align-items:stretch}
+ #siferAccountingDialog .ac-tools>*{flex:1 1 100%}
+ #siferAccountingDialog .ac-entry-table{min-width:580px}
+ #siferAccountingDialog .ac-modal-card{padding:9px;gap:8px}
+ #siferAccountingDialog .ac-form-grid{grid-template-columns:minmax(0,1fr)}
+ #siferAccountingDialog .ac-form-grid .wide{grid-column:span 1}
+ #siferAccountingDialog .ac-form-foot{align-items:stretch}
+ #siferAccountingDialog .ac-form-foot>*{flex:1 1 100%}
+}
