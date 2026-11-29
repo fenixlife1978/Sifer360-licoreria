@@ -7,6 +7,7 @@ test('fiscal/accounting visual polish stylesheet is linked and responsive',()=>{
  assert.ok(html.includes('./fiscal-accounting-polish.css'));
  assert.ok(css.includes('#snTabs'));
  assert.ok(css.includes('#snContent .newgrid'));
+ assert.ok(css.includes('#snContent .newgrid .wide{grid-column:1/-1}'));
  assert.ok(css.includes('@media(max-width:600px)'));
  assert.ok(css.includes('flex-wrap:wrap'));
  assert.ok(css.includes('.ac-tabs'));
