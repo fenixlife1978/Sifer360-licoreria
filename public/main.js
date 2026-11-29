@@ -7730,8 +7730,7 @@ function seniatSudebanDlg(initialTab){
         }
 
         if(ev.target.closest('#btnSaveF')){
-          const legalName=$('#fEmp',el).value.trim(),taxId=$('#fRif',el).value.trim(),address=$('#fDir',el).value.trim(),email=$('#fEmail',el).value.trim();
-          // Perfil fiscal editable por etapas: todos los campos pueden guardarse parcialmente.
+          // Perfil fiscal editable por etapas: campos opcionales, sin validaciones bloqueantes.
           S.cfg.empresa=$('#fEmp',el).value.trim()||S.cfg.empresa;
           S.cfg.rif=$('#fRif',el).value.trim()||S.cfg.rif;
           S.cfg.dir=$('#fDir',el).value.trim();
