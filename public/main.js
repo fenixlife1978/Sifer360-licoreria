@@ -137,7 +137,7 @@ const METHODS=[
 ];
 
 /* ---------- estado ---------- */
-let S=null, navigated=false, msgTimer=0, saved=false;
+let S=null, navigated=false, msgTimer=0, saved=false, appVersionLabel='';
 /* Borrador de Conteo de Inventario persistente entre filtros */
 let draftConteo={};
 const prod=code=>S.products.find(p=>p.code===code);
@@ -7731,10 +7731,7 @@ function seniatSudebanDlg(initialTab){
 
         if(ev.target.closest('#btnSaveF')){
           const legalName=$('#fEmp',el).value.trim(),taxId=$('#fRif',el).value.trim(),address=$('#fDir',el).value.trim(),email=$('#fEmail',el).value.trim();
-          if(!legalName||!taxId||!address||!email){msg('Parámetros fiscales incompletos: razón social, RIF, domicilio fiscal y correo son obligatorios para completar el perfil.','bad');return;}
-          if(!/^[VEJPG]-?\\d{8,9}-?\\d$/.test(taxId.toUpperCase())){msg('El RIF debe tener formato venezolano válido (letra, números y dígito verificador).','bad');return;}
-          if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){msg('El correo de la empresa no tiene un formato válido.','bad');return;}
-          if(($('#fRetConfirm',el).checked||$('#fRetIslr',el).checked)&&($('#fEsp',el).value!=='1'||!$('#fProvEsp',el).value.trim())){msg('Para activar retenciones debe confirmar Sujeto Pasivo Especial y completar la providencia de notificación.','bad');return;}
+          // Perfil fiscal editable por etapas: todos los campos pueden guardarse parcialmente.
           S.cfg.empresa=$('#fEmp',el).value.trim()||S.cfg.empresa;
           S.cfg.rif=$('#fRif',el).value.trim()||S.cfg.rif;
           S.cfg.dir=$('#fDir',el).value.trim();
@@ -7817,7 +7814,7 @@ function helpDlg(){
   openWin({title:'Atajos de teclado',w:540,body:h('<div class="gridwrap" style="flex:none"><table class="grid"><thead><tr><th style="width:90px">Tecla</th><th>Acción</th></tr></thead><tbody>'+rows.map(r=>'<tr><td><b>'+esc(r[0])+'</b></td><td>'+esc(r[1])+'</td></tr>').join('')+'</tbody></table></div>'),foot:[{label:'Cerrar',primary:true}]});
 }
 function aboutDlg(){
-  openWin({title:'Acerca de SIFER 360 Licorería',w:480,body:h('<div class="form"><p style="margin:0"><b>SIFER 360 Licorería — Sistema Integral Administrativo y Punto de Venta</b></p><p class="hint">Punto de venta especializado en licorerías: bebidas alcohólicas y no alcohólicas, inventario por presentación, compras, ventas, caja y control fiscal. Incluye facturación multimoneda (US$ / Bs.), IVA 16 %, IGTF 3 %, Módulo de Control SENIAT/SUDEBAN (Libros de Ventas y Compras oficiales, Liquidación Forma 30 IVA, Percepción IGTF, Auditoría cambiaria BCV, Conciliación bancaria POS/Biopago y Generador de TXT de Retenciones), Compras a proveedores, Cuentas por Cobrar (CxC), Cuentas por Pagar (CxP), Ficha Kardex Profesional (CPP) y Conteo Físico de Inventario.</p><p class="hint">Los datos operativos se guardan localmente en SQLite. La licencia se valida con CRM-SICOVEN y la telemetría opcional no contiene ventas, inventario, caja, clientes ni datos contables.</p></div>'),foot:[{label:'Cerrar',primary:true}]});
+  openWin({title:'Acerca de SIFER 360 Licorería',w:480,body:h('<div class="form"><p style="margin:0"><b>SIFER 360 Licorería — Sistema Integral Administrativo y Punto de Venta</b></p><p class="hint">Versión instalada: '+esc(appVersionLabel||'No disponible')+' · Punto de venta especializado en licorerías: bebidas alcohólicas y no alcohólicas, inventario por presentación, compras, ventas, caja y control fiscal. Incluye facturación multimoneda (US$ / Bs.), IVA 16 %, IGTF 3 %, Módulo de Control SENIAT/SUDEBAN (Libros de Ventas y Compras oficiales, Liquidación Forma 30 IVA, Percepción IGTF, Auditoría cambiaria BCV, Conciliación bancaria POS/Biopago y Generador de TXT de Retenciones), Compras a proveedores, Cuentas por Cobrar (CxC), Cuentas por Pagar (CxP), Ficha Kardex Profesional (CPP) y Conteo Físico de Inventario.</p><p class="hint">Los datos operativos se guardan localmente en SQLite. La licencia se valida con CRM-SICOVEN y la telemetría opcional no contiene ventas, inventario, caja, clientes ni datos contables.</p></div>'),foot:[{label:'Cerrar',primary:true}]});
 }
 function resetAll(){
   ask('Vaciar datos operativos','Se borrarán ventas, compras, CxC, CxP, Kardex, inventario y configuración guardados en este dispositivo. La base quedará vacía para configurar la licorería.','Restablecer',()=>{
@@ -8594,7 +8591,7 @@ function renderHeader(){
   const session=activeUser();
   const dashboardButton=$('#btnDashboard');if(dashboardButton)dashboardButton.hidden=session.role!=='admin';
   $('#winTitle').textContent=c.empresa;
-  if($('#winSub'))$('#winSub').textContent=currentCaja()==='SIN-ASIGNAR'?'Dashboard administrativo · Sin caja asignada':'Punto de venta · Caja '+currentCaja();
+  if($('#winSub'))$('#winSub').textContent=(currentCaja()==='SIN-ASIGNAR'?'Dashboard administrativo · Sin caja asignada':'Punto de venta · Caja '+currentCaja())+(appVersionLabel?' · '+appVersionLabel:'');
   document.title='POS '+c.empresa;
   $('#fNo').value=pad(currentCajaInvoice());
   $('#fDate').value=fmtDT(Date.now());
@@ -9183,6 +9180,7 @@ window.addEventListener('error',event=>console.error('SIFER360 renderer error:',
 window.addEventListener('unhandledrejection',event=>console.error('SIFER360 unhandled rejection:',event.reason));
 prepareDatabaseBeforeStartup().then(async()=>{
   if(window.__POS_BOOT_ERROR)throw new Error('No se pudo cargar la base SQLite: '+window.__POS_BOOT_ERROR);
+  try{appVersionLabel='v'+await window.posDesktop.appVersion();}catch(error){appVersionLabel='versión desconocida';}
   init();
   await migrateLegacyOpenings();
   buildChrome();
