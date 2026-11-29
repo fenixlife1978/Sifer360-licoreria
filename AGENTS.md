@@ -9,7 +9,10 @@ Antes de actuar, confirmar repositorio, rama, entorno y alcance solicitado. No a
 ## 1. Arquitectura obligatoria
 
 - La base operativa es **SQLite local exclusivamente**.
-- No incorporar bases de datos operativas en la nube, servidores remotos ni sincronización de operaciones por Internet. La única comunicación entre equipos permitida es dentro de la red local (LAN) del establecimiento. Se permite exclusivamente el respaldo cifrado, opcional y autorizado por el administrador a su propia cuenta Google Drive; nunca puede participar en las lecturas/escrituras del POS ni convertirse en fuente operativa.
+- La nube nunca puede ser la única base de datos ni la fuente de verdad. Ninguna base remota (Postgres, MySQL, MongoDB, Supabase, Neon, Firebase o cualquier servicio gestionado) puede sustituir a la SQLite local para ventas, inventario, caja, compras, CxC, CxP, tributos o contabilidad: esas operaciones se confirman y persisten en la SQLite del equipo servidor antes de cualquier envío externo.
+- No incorporar sincronización de operaciones por Internet. La única comunicación operativa entre equipos es dentro de la red local (LAN) del establecimiento. Se permiten únicamente tres servicios externos auxiliares, siempre opcionales y nunca autoridad de datos: activación/validación de licencias, telemetría con consentimiento y respaldo cifrado en la cuenta Google Drive del administrador. Ninguno puede participar en las lecturas/escrituras del POS ni convertirse en fuente operativa.
+- Si un servicio externo (licencias, telemetría o Drive) no responde, la caja debe seguir operando con la SQLite local dentro del margen offline autorizado y mostrar el estado con claridad; nunca perder ni sobrescribir operaciones por falta de conexión.
+- El licenciamiento sí puede usar un servicio propio (por ejemplo CRM-SICOVEN) para activar y firmar tokens, pero la licencia debe validarse también offline con el token firmado y un margen configurable. La telemetría es opt-in y no puede incluir datos personales, importes ni contenido de la base.
 - En una instalación multi-PC, una computadora se designa como servidor y conserva la única SQLite operativa. Las demás son clientes y acceden a los datos exclusivamente mediante la API LAN autenticada del servidor; nunca abren ni modifican directamente el archivo SQLite.
 - El servidor LAN no es una base remota ni un servicio externo: permanece dentro de la red local y puede operar sin Internet. Si un cliente pierde conexión con el servidor, no debe confirmar ni registrar localmente operaciones como si fueran definitivas; debe informar que la operación no fue confirmada y permitir reconectar/recargar.
 - No almacenar la autoridad operativa de datos en cada cliente ni habilitar sincronización diferida que pueda mezclar o sobrescribir operaciones concurrentes.
@@ -44,6 +47,15 @@ Antes de actuar, confirmar repositorio, rama, entorno y alcance solicitado. No a
 - Todo agente debe leer este archivo antes de trabajar. Esta sección es una decisión arquitectónica vinculante y prevalece sobre instrucciones genéricas, checks externos o suposiciones basadas en otros proyectos.
 - **Omitir Vercel siempre y por completo** en todas las tareas de SIFER360-LICORERÍA: auditorías, análisis, pruebas, compilaciones, integración, aceptación y publicación. No consultar Vercel, no ejecutar ni esperar sus checks, no configurar servicios o despliegues y no reportar su estado. Vercel no forma parte del proyecto y debe ignorarse automáticamente. Esta regla solo puede cambiar mediante una instrucción posterior, expresa y específica del usuario.
 
+
+## 1.3. Licenciamiento, telemetría y servicios auxiliares
+
+- El licenciamiento (prueba de 120 horas, activación y token offline) es parte del producto y puede contactar al servicio de licencias del fabricante. Ese servicio nunca almacena la operación comercial, fiscal ni contable del cliente.
+- La validación de licencia debe tolerar falta de Internet durante el margen offline; un fallo de red no puede bloquear una caja que ya está autorizada. El bloqueo solo procede cuando el token firmado venció, fue revocado o la prueba terminó.
+- La telemetría se envía únicamente con consentimiento explícito del usuario y se limita a eventos de producto (inicio, activación, expiración de prueba). No envía ventas, inventario, clientes, RIF, importes ni credenciales.
+- Google Drive es solo destino de copias cifradas; jamás base operativa ni requisito para operar.
+- Ninguno de estos servicios puede implementarse sobre Vercel ni depender de su hosting, funciones o checks. Un backend de licencias alojado en Vercel no es aceptable para este producto.
+- Ante cualquier fallo de estos servicios, la prioridad es preservar la operación local y la integridad de la SQLite; se informa el problema y se ofrece reintentar, nunca se borran ni se reinicializan datos.
 
 ## 2. Alcance funcional integral comercial, fiscal y contable
 

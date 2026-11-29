@@ -13,34 +13,31 @@
   "win": {
     "target": [
       {
-        "target": "portable",
-        "arch": [
-          "x64"
-        ]
+        "target": "nsis",
+        "arch": ["x64"]
       },
       {
-        "target": "nsis",
-        "arch": [
-          "x64"
-        ]
+        "target": "portable",
+        "arch": ["x64"]
       }
     ],
     "icon": "public/favicon.ico"
   },
-  "portable": {
-    "artifactName": "SIFER360-1.1.4-Portable.exe"
-  },
   "nsis": {
     "oneClick": false,
+    "perMachine": false,
     "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
-    "shortcutName": "SIFER360 Licorería",
+    "shortcutName": "SIFER 360 Licorería",
     "installerIcon": "public/favicon.ico",
     "uninstallerIcon": "public/favicon.ico",
     "installerHeaderIcon": "public/favicon.ico",
-    "artifactName": "SIFER360-1.1.4-Instalador.exe",
+    "artifactName": "SIFER360-${version}-Instalador.exe",
     "deleteAppDataOnUninstall": false
+  },
+  "portable": {
+    "artifactName": "SIFER360-${version}-Portable.exe"
   },
   "publish": [
     {

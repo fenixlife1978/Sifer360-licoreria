@@ -108,8 +108,11 @@ function createLicensing(options = {}) {
       const issuedAt = Date.parse(payload.issuedAt || '');
       const offlineUntil = Date.parse(payload.offlineUntil || '');
       const expiresAt = payload.expiresAt ? Date.parse(payload.expiresAt) : Infinity;
-      if (!Number.isFinite(issuedAt) || !Number.isFinite(offlineUntil) || !Number.isFinite(expiresAt) && expiresAt !== Infinity) return null;
-      if (issuedAt > now() + 5 * 60 * 1000 || now() > offlineUntil || now() > expiresAt) return null;
+      const graceUntil = payload.graceUntil ? Date.parse(payload.graceUntil) : Number.isFinite(expiresAt) ? expiresAt + 48 * 60 * 60 * 1000 : Infinity;
+      if (!Number.isFinite(issuedAt) || !Number.isFinite(offlineUntil) || !Number.isFinite(expiresAt) && expiresAt !== Infinity || !Number.isFinite(graceUntil) && graceUntil !== Infinity) return null;
+      const inSignedOfflineWindow = now() <= offlineUntil;
+      const inLicenseGrace = Number.isFinite(expiresAt) && now() > expiresAt && now() <= graceUntil;
+      if (issuedAt > now() + 5 * 60 * 1000 || (!inSignedOfflineWindow && !inLicenseGrace) || now() > graceUntil) return null;
       return payload;
     } catch {
       return null;
@@ -123,7 +126,9 @@ function createLicensing(options = {}) {
     if (Number.isFinite(lastSeen) && current + 5 * 60 * 1000 < lastSeen) {
       return { state: 'clock_error', blocked: true, message: 'La fecha del equipo retrocedió. Corrige la fecha y hora para comprobar la licencia.', telemetryEnabled: state.telemetryEnabled };
     }
-    state.lastSeenAt = new Date(current).toISOString();
+    // Keep a monotonic high-water mark: small tolerated clock corrections must not
+    // lower the persisted timestamp and allow repeated rollbacks to extend the trial.
+    state.lastSeenAt = new Date(Math.max(current, Number.isFinite(lastSeen) ? lastSeen : current)).toISOString();
     persist();
 
     if (state.licenseKey) {
@@ -131,14 +136,19 @@ function createLicensing(options = {}) {
       const offlineDays = Math.max(1, Math.min(30, Number(state.offlineDays) || 7));
       if (claims && state.licenseStatus !== 'revoked') {
         const offlineUntil = Date.parse(claims.offlineUntil);
+        const licenseExpiry = claims.expiresAt ? Date.parse(claims.expiresAt) : Infinity;
+        const graceUntil = claims.graceUntil ? Date.parse(claims.graceUntil) : Number.isFinite(licenseExpiry) ? licenseExpiry + 48 * 60 * 60 * 1000 : Infinity;
+        const inGrace = current > licenseExpiry && current <= graceUntil;
         const offline = !lastRefreshAt || current - lastRefreshAt > 5 * 60 * 1000;
         return {
-          state: offline ? 'licensed_offline' : 'licensed',
+          state: inGrace ? 'license_grace' : offline ? 'licensed_offline' : 'licensed',
           blocked: false,
           licenseId: state.licenseId,
           offlineDays,
           lastVerifiedAt: state.lastVerifiedAt,
           offlineUntil: claims.offlineUntil,
+          graceUntil: claims.graceUntil || null,
+          graceRemainingMs: inGrace ? Math.max(0, graceUntil - current) : 0,
           offlineRemainingMs: Math.max(0, offlineUntil - current),
           telemetryEnabled: state.telemetryEnabled
         };
@@ -263,7 +273,11 @@ function createLicensing(options = {}) {
 
   async function openPlans() {
     if (!shell || typeof shell.openExternal !== 'function') throw new Error('No se pudo abrir el catálogo comercial.');
-    await shell.openExternal(PLANS_URL);
+    const plansUrl = new URL(PLANS_URL);
+    if (state && typeof state.licenseId === 'string' && state.licenseId.trim()) {
+      plansUrl.searchParams.set('renewalLicenseId', state.licenseId);
+    }
+    await shell.openExternal(plansUrl.toString());
     return { ok: true };
   }
 

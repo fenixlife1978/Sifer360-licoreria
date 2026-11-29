@@ -963,11 +963,15 @@ function calcPay(tot,rate,amts){
   });
   const bsUsd=bsT/rate;
   const nonIgtfUsd=bsUsd+casheaT;
-  const usdApplied=Math.min(usdIgtfT/(1+IGTF),Math.max(0,tot-nonIgtfUsd));
-  const igtf=r2(usdApplied*IGTF);
+  /* El IGTF del 3 % solo lo perciben los sujetos pasivos especiales notificados por el SENIAT. */
+  const igtfAplica=!!(S.cfg&&S.cfg.igtfContribuyenteEspecial===true);
+  const disponible=r2(Math.max(0,tot-nonIgtfUsd));
+  const usdApplied=igtfAplica?r2(Math.min(usdIgtfT/(1+IGTF),disponible)):Math.min(usdIgtfT,disponible);
+  /* El IGTF se calcula sobre la porción realmente pagada en divisa; el saldo a crédito no lo causa. */
+  const igtf=igtfAplica?r2(usdApplied*IGTF):0;
   const paid=nonIgtfUsd+usdApplied;
-  const pending=Math.max(0,tot-paid);
-  const change=Math.max(0,usdIgtfT-usdApplied*(1+IGTF))+Math.max(0,nonIgtfUsd-tot);
+  const pending=r2(Math.max(0,tot-paid));
+  const change=r2(Math.max(0,igtfAplica?usdIgtfT-usdApplied-igtf:usdIgtfT-usdApplied)+Math.max(0,nonIgtfUsd-tot));
   return{usdT:usdIgtfT+casheaT,usdIgtfT,casheaT,bsT,igtf,pending,change,due:r2(tot+igtf)};
 }
 function searchProducts(text,cat,dept,subcat){
@@ -7143,7 +7147,7 @@ function seniatSudebanDlg(initialTab){
     const user=activeUser()||{};
     const canEdit=['admin','contador'].includes(String(user.role||''));
     return '<div class="form" style="gap:14px">'+
-      '<div class="hint"><b>Configuración contable en SQLite local o servidor LAN.</b> No se selecciona automáticamente la moneda funcional ni el marco contable. La elección debe documentarla y aprobarla el contador. Esta pantalla no activa todavía asientos automáticos del POS.</div>'+
+      '<div class="hint"><b>Configuración contable en SQLite local o servidor LAN.</b> Esta sección no duplica los libros ni declaraciones del módulo Fiscal: configura marco VEN-NIF, plan de cuentas y asientos. No se selecciona automáticamente la moneda funcional ni el marco contable; debe documentarlo y aprobarlo el contador. Los asientos automáticos del POS aún no están activados.</div>'+
       (!window.posDesktop?'<div class="hint bad">Esta configuración solo está disponible en la aplicación de escritorio SQLite.</div>':'')+
       (!canEdit?'<div class="hint bad">Acceso de solo lectura: requiere perfil Administrador o Contador.</div>':'')+
       '<section class="cierre"><h3>1. Política contable</h3><div class="newgrid">'+
@@ -7186,7 +7190,7 @@ function seniatSudebanDlg(initialTab){
       '<div class="f"><label for="accFrameworkScope">Aplicabilidad</label><select class="fld" id="accFrameworkScope"><option value="both">Ambos marcos</option><option value="VEN_NIF_PYME">Solo PYME</option><option value="VEN_NIF_GE">Solo GE</option></select></div>'+
       '<div class="f"><label><input type="checkbox" id="accAcceptsPosting" checked> Acepta contabilizaciones</label></div>'+
       '<div class="f"><label><input type="checkbox" id="accAccountActive" checked> Cuenta activa</label></div>'+
-      '</div><button class="btn primary" id="btnSaveAccountingAccount" '+(!canEdit||!window.posDesktop?'disabled':'')+'>Guardar cuenta contable</button><div id="accAccountsList" class="hint">Cargando plan de cuentas...</div></section>'+
+      '</div><button class="btn primary" id="btnSaveAccountingAccount" '+(!canEdit||!window.posDesktop?'disabled':'')+'>Guardar cuenta contable</button><button type="button" class="btn mini" id="btnCancelAccountingEdit" hidden>Cancelar edición</button><div id="accAccountsList" class="hint">Cargando plan de cuentas...</div></section>'+
       '<section class="cierre"><h3>5. Reglas de contabilización supervisada</h3><p class="hint">Define por tipo de operación qué importe del documento POS se contabiliza y qué cuentas imputables intervienen. La ruta del importe debe coincidir exactamente con un campo real del documento; no se adivinan campos ni monedas. Solo se admiten altas nuevas. Las modificaciones y eliminaciones quedan para ajuste manual.</p><div class="newgrid">'+
       '<div class="f"><label for="accRuleSource">Operación POS</label><select class="fld" id="accRuleSource"><option value="sale">Venta</option><option value="purchase">Compra</option><option value="receivable">Cuenta por cobrar</option><option value="payable">Cuenta por pagar</option><option value="cash_close">Corte Z</option><option value="cash_opening">Apertura de caja</option><option value="cash_movement">Movimiento de caja</option><option value="inventory_movement">Kardex / inventario</option><option value="inventory_count">Conteo de inventario</option><option value="return">Devolución</option><option value="void">Anulación</option><option value="cashea_operation">Operación CASHEA</option><option value="cashea_settlement">Liquidación CASHEA</option><option value="currency_movement">Movimiento de divisas</option><option value="iva_retention">Retención IVA</option><option value="islr_retention">Retención ISLR</option><option value="bank_operation">Operación bancaria</option><option value="bank_settlement_batch">Lote bancario</option><option value="exchange_rate_update">Actualización de tasa</option><option value="fiscal_inventory_movement">Movimiento inventario fiscal</option><option value="retention">Retención</option></select></div>'+
       '<div class="f"><label for="accRuleAmountPath">Ruta exacta del importe</label><input class="fld" id="accRuleAmountPath" placeholder="Ej. total o totals.grandTotal"></div>'+
@@ -7306,7 +7310,7 @@ function seniatSudebanDlg(initialTab){
       const automationNode=$('#accAutomationRules',el);
       if(automationNode)automationNode.innerHTML=automationRules.length?'<div class="gridwrap"><table class="grid"><thead><tr><th>Operación</th><th>Importe / renglones</th><th>Debe</th><th>Haber</th><th>Versión</th><th>Estado</th></tr></thead><tbody>'+automationRules.map(rule=>{let count=0;try{count=JSON.parse(rule.linesJson||'[]').length;}catch{}return '<tr><td>'+esc(rule.sourceType)+' / '+esc(rule.eventAction)+'</td><td class="mono">'+esc(count?count+' renglones':rule.amountPath)+'</td><td>'+esc(rule.debitAccountCode)+'</td><td>'+esc(rule.creditAccountCode)+'</td><td>v'+esc(rule.ruleVersion)+'</td><td>'+esc(rule.status==='active'?'Activa':'Retirada')+'</td></tr>';}).join('')+'</tbody></table></div>':'Todavía no hay reglas. Crea una regla por cada tipo de operación que quieras contabilizar.';
       const accountList=$('#accAccountsList',el);
-      if(accountList)accountList.innerHTML=accounts.length?'<div class="hint">'+accounts.length+' cuentas registradas</div><div class="gridwrap"><table class="grid"><thead><tr><th>Código</th><th>Cuenta</th><th>Padre</th><th>Clasificación</th><th>Saldo normal</th><th>Uso</th><th>Estado</th></tr></thead><tbody>'+accounts.map(a=>'<tr><td>'+esc(a.code)+'</td><td>'+esc(a.name)+'</td><td>'+esc(a.parentCode||'—')+'</td><td>'+esc(({asset:'Activo',liability:'Pasivo',equity:'Patrimonio',income:'Ingreso',expense:'Gasto',memorandum:'Orden'})[a.accountType]||a.accountType)+'</td><td>'+esc(a.normalBalance==='debit'?'Debe':'Haber')+'</td><td>'+esc(Number(a.acceptsPosting)?'Contabilizable':'Agrupación')+'</td><td>'+esc(Number(a.active)?'Activa':'Inactiva')+'</td></tr>').join('')+'</tbody></table></div>':'Todavía no hay cuentas. Carga el plan aprobado antes de generar asientos.';
+      if(accountList)accountList.innerHTML=accounts.length?'<div class="hint">'+accounts.length+' cuentas registradas</div><div class="gridwrap"><table class="grid"><thead><tr><th>Código</th><th>Cuenta</th><th>Padre</th><th>Clasificación</th><th>Saldo normal</th><th>Uso</th><th>Estado</th><th>Acción</th></tr></thead><tbody>'+accounts.map(a=>'<tr><td>'+esc(a.code)+'</td><td>'+esc(a.name)+'</td><td>'+esc(a.parentCode||'—')+'</td><td>'+esc(({asset:'Activo',liability:'Pasivo',equity:'Patrimonio',income:'Ingreso',expense:'Gasto',memorandum:'Orden'})[a.accountType]||a.accountType)+'</td><td>'+esc(a.normalBalance==='debit'?'Debe':'Haber')+'</td><td>'+esc(Number(a.acceptsPosting)?'Contabilizable':'Agrupación')+'</td><td>'+esc(Number(a.active)?'Activa':'Inactiva')+'</td><td><button type="button" class="btn mini" data-edit-account="'+esc(a.code)+'">Editar</button></td></tr>').join('')+'</tbody></table></div>':'Todavía no hay cuentas. Carga el plan aprobado antes de generar asientos.';
       const canReviewJournals=String((activeUser()||{}).role||'')==='contador';
       const journalNode=$('#accJournalEntries',el);
       const journalStatus={draft:'Borrador',approved:'Aprobado',posted:'Contabilizado',reversed:'Reversado'};
@@ -7669,6 +7673,27 @@ function seniatSudebanDlg(initialTab){
             await loadAccountingTab();
           }catch(error){msg(error.message||String(error),'bad');}})();
         }
+        if(ev.target.dataset.editAccount){
+          (async()=>{try{
+            const token=accountingSessionToken();
+            const rows=await window.posDesktop.accountingListAccounts(token);
+            const account=(Array.isArray(rows)?rows:[]).find(row=>String(row.code)===String(ev.target.dataset.editAccount));
+            if(!account)throw new Error('No se encontró la cuenta seleccionada.');
+            $('#accAccountCode',el).value=account.code;
+            $('#accAccountCode',el).readOnly=true;
+            $('#accAccountName',el).value=account.name||'';
+            $('#accAccountType',el).value=account.accountType||'';
+            $('#accNormalBalance',el).value=account.normalBalance||'';
+            $('#accParentCode',el).value=account.parentCode||'';
+            $('#accFrameworkScope',el).value=account.frameworkScope||'both';
+            $('#accAcceptsPosting',el).checked=Number(account.acceptsPosting)===1||account.acceptsPosting===true;
+            $('#accAccountActive',el).checked=Number(account.active)===1||account.active===true;
+            $('#btnSaveAccountingAccount',el).textContent='Actualizar cuenta';$('#btnCancelAccountingEdit',el).hidden=false;
+            msg('Cuenta '+account.code+' cargada para edición. El código queda protegido.');
+          }catch(error){msg(error.message||String(error),'bad');}})();
+          return;
+        }
+        if(ev.target.id==='btnCancelAccountingEdit'){$('#accAccountCode',el).readOnly=false;$('#btnSaveAccountingAccount',el).textContent='Guardar cuenta contable';ev.target.hidden=true;$('#accAccountCode',el).value='';$('#accAccountName',el).value='';$('#accAccountType',el).value='';$('#accNormalBalance',el).value='';$('#accParentCode',el).value='';$('#accFrameworkScope',el).value='both';$('#accAcceptsPosting',el).checked=true;$('#accAccountActive',el).checked=true;return;}
         if(ev.target.id==='btnSaveAccountingAccount'){
           (async()=>{try{
             const actor=accountingActorInput();
@@ -7678,7 +7703,7 @@ function seniatSudebanDlg(initialTab){
               parentCode:$('#accParentCode',el).value,frameworkScope:$('#accFrameworkScope',el).value,
               acceptsPosting:$('#accAcceptsPosting',el).checked,active:$('#accAccountActive',el).checked
             });
-            msg('Cuenta '+result.code+' guardada y auditada.');await loadAccountingTab();
+            msg('Cuenta '+result.code+' guardada y auditada.');$('#accAccountCode',el).readOnly=false;$('#btnSaveAccountingAccount',el).textContent='Guardar cuenta contable';$('#btnCancelAccountingEdit',el).hidden=true;$('#accAccountCode',el).value='';$('#accAccountName',el).value='';$('#accAccountType',el).value='';$('#accNormalBalance',el).value='';$('#accParentCode',el).value='';$('#accFrameworkScope',el).value='both';$('#accAcceptsPosting',el).checked=true;$('#accAccountActive',el).checked=true;await loadAccountingTab();
           }catch(error){msg(error.message||String(error),'bad');}})();
         }
         if(ev.target.id==='btnSaveAccountingSettings'){

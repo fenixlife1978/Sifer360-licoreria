@@ -37,10 +37,12 @@ test('preload transmite el token a todos los métodos de respaldo', () => {
 });
 
 test('el inicio de sesión de escritorio autentica contra SQLite y restaura sesiones vigentes', () => {
-  assert.match(access, /authInitializeLegacyUsers\(payload\)/);
-  assert.match(access, /authLogin\(\{username,password:code\}\)/);
-  assert.match(access, /authVerifySession\(saved\.authToken\)/);
-  assert.match(access, /authToken:serverAuth&&serverAuth\.token/);
+  /* La sesión se valida contra SQLite; no se siembran usuarios demo ni credenciales locales. */
+  assert.match(access, /authLogin\(\{username/);
+  assert.match(access, /authHasUsers\(\)/);
+  assert.match(access, /authVerifySession\(saved\.token\)/);
+  assert.match(access, /saveSession\(\{username:res\.user\.username/);
+  assert.doesNotMatch(access, /Admin360!/);
 });
 
 test('la gestión de usuarios persiste cambios y bajas en SQLite', () => {

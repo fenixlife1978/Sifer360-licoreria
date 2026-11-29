@@ -8,7 +8,7 @@ const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'ut
 
 test('login presents horizontal SIFER360 logo, username/email, password and submit only',()=>{
  assert.match(access,/sa-brand-logo"><img src="\.\/logo-horizontal\.svg"/);
- assert.match(access,/USUARIO \/ CORREO ELECTRÓNICO/);
+   assert.match(access,/<label for="sa-user">Usuario<\/label>/);
  assert.match(access,/id="sa-code" type="password"/);
  assert.match(access,/<span>Iniciar Sesión<\/span>/);
  assert.match(css,/login-waves-yellow\.svg/);
@@ -21,5 +21,5 @@ test('Windows distribution includes installable NSIS setup with desktop shortcut
  assert.ok(targets.includes('nsis'));
  assert.equal(builder.nsis.createDesktopShortcut,true);
  assert.equal(builder.nsis.createStartMenuShortcut,true);
- assert.match(pkg.scripts['build:exe'],/electron-builder --win --config/);
+   assert.match(pkg.scripts['build:exe'],/electron-builder --win nsis portable --config/);
 });

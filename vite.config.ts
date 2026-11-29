@@ -5,8 +5,8 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    // El portable Electron abre dist/index.html con file://; las rutas relativas
-    // mantienen CSS, JS, WASM e imágenes dentro del paquete sin servidor web.
+    // Rutas relativas: el instalador carga dist/index.html con file:// y las
+    // referencias absolutas (/main.js) apuntarían a la raíz del disco.
     base: './',
     plugins: [react(), tailwindcss()],
     resolve: {

@@ -20,6 +20,7 @@
     if (status.state === "trial") return "Prueba gratuita de 120 horas · quedan " + remaining(status.remainingMs);
     if (status.state === "licensed") return "Licencia activa · validada con CRM-SICOVEN";
     if (status.state === "licensed_offline") return "Licencia activa en modo sin conexión · margen restante " + remaining(status.offlineRemainingMs);
+    if (status.state === "license_grace") return "Licencia vencida · período de gracia de 48 horas · quedan " + remaining(status.graceRemainingMs);
     if (status.state === "trial_expired") return "La prueba gratuita terminó. Activa una licencia para continuar.";
     if (status.state === "revoked") return status.message || "La licencia fue revocada o no tiene equipos disponibles.";
     if (status.state === "license_expired") return status.message || "La licencia requiere validación en CRM-SICOVEN.";
@@ -80,13 +81,15 @@
     dialog.appendChild(state);
     const description = document.createElement("p");
     if (current && current.state === "trial") {
-      description.textContent = "La prueba comienza automáticamente al abrir SIFER360 por primera vez y dura 120 horas. Puedes continuar trabajando o activar un plan desde ahora, sin esperar a que termine.";
+      description.textContent = "La prueba comienza automáticamente al abrir SIFER360 por primera vez y dura 120 horas. La activación y renovación de licencias se realizan únicamente en línea a través de CRM-SICOVEN.";
     } else if (current && current.state === "licensed_offline") {
-      description.textContent = "No hay conexión con CRM-SICOVEN. La licencia permanece habilitada dentro del período offline autorizado por el administrador.";
+      description.textContent = "No hay conexión con CRM-SICOVEN. Puedes seguir operando dentro del período offline autorizado; la activación y renovación de licencias requieren conexión a Internet.";
+    } else if (current && current.state === "license_grace") {
+      description.textContent = "La licencia venció, pero está dentro del período de gracia de 48 horas. Para renovarla debes conectarte a Internet y completar la renovación en CRM-SICOVEN.";
     } else if (current && current.state === "licensed") {
-      description.textContent = "Esta instalación está activada para SIFER360 LICORERÍA. La licencia se verifica con CRM-SICOVEN y permite operar offline durante el margen configurado.";
+      description.textContent = "Esta instalación está activada para SIFER360 LICORERÍA. La activación y renovación se realizan exclusivamente en línea con CRM-SICOVEN; el uso offline solo se permite dentro del margen autorizado.";
     } else {
-      description.textContent = current && current.message ? current.message : "Para continuar, activa una licencia válida de SIFER360 LICORERÍA.";
+      description.textContent = current && current.message ? current.message : "Para activar o renovar tu licencia de SIFER360 LICORERÍA, conéctate a Internet y realiza el proceso en CRM-SICOVEN.";
     }
     dialog.appendChild(description);
 
@@ -164,13 +167,13 @@
 
   function showBanner(status) {
     removeBanner();
-    if (!status || status.blocked || !["trial", "licensed_offline"].includes(status.state)) return;
+    if (!status || status.blocked || !["trial", "licensed_offline", "license_grace"].includes(status.state)) return;
     try { if (sessionStorage.getItem("sifer-license-banner-dismissed") === "1") return; } catch {}
     banner = document.createElement("aside");
     banner.className = "sifer-license-banner";
     const copy = document.createElement("div");
     const strong = document.createElement("strong");
-    strong.textContent = status.state === "trial" ? "Prueba gratuita SIFER360" : "Licencia en modo sin conexión";
+    strong.textContent = status.state === "trial" ? "Prueba gratuita SIFER360" : status.state === "license_grace" ? "Licencia en período de gracia" : "Licencia en modo sin conexión";
     const small = document.createElement("small");
     small.textContent = statusCopy(status);
     copy.append(strong, small);
@@ -213,13 +216,9 @@
 
   function open() { renderPanel(current || { state: "trial", blocked: false, telemetryEnabled: false }); }
 
-  document.addEventListener("keydown", event => {
-    if (!blocking) return;
-    if (overlay && overlay.contains(event.target)) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  }, true);
-
+  /* El bloqueo lo aplica el overlay modal (inset:0), no un interceptor global de
+     teclado: capturar todos los keydown impedía escribir en el login cuando la
+     licencia estaba vencida o sin conexión. */
   window.SIFERLicensing = { open, refresh: refreshStatus, status: () => current };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", refreshStatus, { once: true });
   else refreshStatus();

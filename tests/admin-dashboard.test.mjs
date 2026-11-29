@@ -43,7 +43,9 @@ test('administrator has user and cashbox management modules in the toolbar', () 
   assert.match(access, /admin:\[[^\]]*'usuarios','cajas'/);
   assert.match(main, /function usersManagementDlg\(/);
   assert.match(main, /function cashboxesManagementDlg\(/);
-  assert.match(access, /getUsers:\(\)=>initUsers\(\),setUsers:users=>\{if\(!Array\.isArray\(users\)\)return false;/);
+  assert.match(access, /getUsers:\(\)=>usersCache\.slice\(\),/);
+  assert.match(access, /saveUser:async user=>/);
+  assert.match(access, /deleteUser:async username=>/);
 });
 
 test('cashiers and administrators cannot share a box assignment; admins need an assigned and open box to charge', () => {
@@ -98,7 +100,7 @@ test('admin POS button opens mandatory opening dialog and logout is visible and 
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /id="btnLogout"/);
   assert.match(main, /const logoutButton=\$\('#btnLogout'\);if\(logoutButton\)logoutButton\.addEventListener\('click'/);
-  assert.match(access, /function logout\(\)\{const current=\(\(\)=>\{[\s\S]*?sessionStorage\.removeItem\(SESSION\)/);
+  assert.match(access, /async function logout\(\)\{[\s\S]*?clearSession\(\)/);
 });
 
 

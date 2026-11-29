@@ -54,7 +54,7 @@ test('el contexto activo de caja se prioriza por sesión de usuario', () => {
 
 test('la apertura de caja es obligatoria para finalizar ventas de cajero', () => {
   assert.match(main, /ctx\.role==='cajero'&&ctx\.status!=='abierta'/);
-  assert.match(access, /window\.SIFERCashier\.start\(u\)/);
+  assert.match(access, /window\.SIFERCashier\.start\(active\)/);
   assert.match(main, /function openCashboxDlg\(\)/);
   assert.match(main, /Confirmar apertura e ingresar al POS/);
   assert.match(main, /const persisted=await save\(\)/);

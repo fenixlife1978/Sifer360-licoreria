@@ -1,8 +1,8 @@
 test('POS login authenticates against SQLite central before trusting local user cache', () => {
-  assert.match(ui, /authLogin\(\{username,password:code\}\)/);
-  assert.match(ui, /authoritativeUser=verified\.user/);
-  assert.match(ui, /authToken:serverAuth&&serverAuth\.token/);
-  assert.match(ui, /authVerifySession\(saved\.authToken\)/);
+  assert.match(ui, /authLogin\(\{username/);
+  assert.match(ui, /authHasUsers\(\)/);
+  assert.match(ui, /authVerifySession\(saved\.token\)/);
+  assert.match(ui, /saveSession\(\{username:res\.user\.username/);
 });
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,8 +21,9 @@ const pos = readFileSync(new URL('../public/main.js', import.meta.url), 'utf8');
 test('la migración de usuarios heredados solo se ejecuta como bootstrap y no sobrescribe SQLite', () => {
   const access = readFileSync(new URL('../public/access.js', import.meta.url), 'utf8');
   const bootstrap = electron.slice(electron.indexOf("ipcMain.handle('auth:initialize-legacy'"), electron.indexOf("ipcMain.handle('auth:login'"));
-  assert.match(access, /authInitializeLegacyUsers\(payload\)/);
-  assert.match(access, /code:user\.code/);
+  /* La aplicación no siembra usuarios demo ni credenciales en el navegador. */
+  assert.doesNotMatch(access, /Admin360!/);
+  assert.doesNotMatch(access, /localStorage\.setItem\(KEY/);
   assert.match(bootstrap, /if \(before > 0\)/);
   assert.doesNotMatch(bootstrap, /UPDATE app_users SET active=0/);
   assert.match(bootstrap, /INSERT INTO app_users\(username,name,role,cashbox,password_hash,active\)/);
@@ -32,7 +33,7 @@ test('la gestión posterior de usuarios exige sesión administrativa y usa opera
   assert.match(pos, /authSaveUser\(authSession\.authToken/);
   assert.match(pos, /authDeleteUser\(authSession\.authToken/);
   assert.match(electron, /requireAuthSession\(token, true\)/);
-  assert.match(electron, /authSessions\.set\(sessionToken, \{ user:\{username,name,role,cashbox\}/);
+  assert.match(electron, /session\.user = \{ \.\.\.session\.user, name, role, cashbox \}/);
 });
 
 test('el ejecutable implementa un servidor LAN con puerto configurable', () => {

@@ -4,27 +4,31 @@ import { readFile } from 'node:fs/promises';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
-test('v1.1.4 package, instalador y artefactos Windows usan una versión coherente', async () => {
+test('v1.1.5 package, instalador y artefactos Windows usan una versión coherente', async () => {
   const pkg = JSON.parse(await read('../package.json'));
   const builder = JSON.parse(await read('../electron-builder.json'));
-  const [buildExe, desktop, validation, releaseNotes] = await Promise.all([
+  const [buildExe, desktop, validation, releaseNotes, access] = await Promise.all([
     read('../.github/workflows/build-exe.yml'),
     read('../.github/workflows/desktop-verification.yml'),
     read('../.github/workflows/sifer360-104-google-drive-validation.yml'),
-    read('../RELEASE_NOTES_1.1.4.md')
+    read('../RELEASE_NOTES_1.1.5.md'),
+    read('../public/access.js')
   ]);
 
-  assert.equal(pkg.version, '1.1.4');
-  assert.equal(builder.portable.artifactName, 'SIFER360-1.1.4-Portable.exe');
-  assert.equal(builder.nsis.artifactName, 'SIFER360-1.1.4-Instalador.exe');
-  assert.match(buildExe, /SIFER360-1\.1\.4-Windows-Installer-and-Portable/);
-  assert.match(desktop, /SIFER360-1\.1\.4-Windows-Desktop/);
-  assert.match(validation, /SIFER360-1\.1\.4-Desktop-SQLite-Windows/);
-  for (const workflow of [buildExe, desktop, validation]) assert.match(workflow, /SIFER360_GOOGLE_OAUTH_CLIENT_ID/);
-  assert.match(releaseNotes, /1\.1\.4/);
+  assert.equal(pkg.version, '1.1.5');
+  assert.equal(builder.portable.artifactName, 'SIFER360-${version}-Portable.exe');
+  assert.equal(builder.nsis.artifactName, 'SIFER360-${version}-Instalador.exe');
+  assert.match(buildExe, /sifer360-windows-v\$\{\{ steps\.version\.outputs\.value \}\}/);
+  assert.match(buildExe, /SIFER360_GOOGLE_OAUTH_CLIENT_ID/);
+  assert.match(desktop, /SIFER360_GOOGLE_OAUTH_CLIENT_ID/);
+  assert.match(validation, /SIFER360_GOOGLE_OAUTH_CLIENT_ID/);
+  assert.match(releaseNotes, /1\.1\.5/);
+  /* La etiqueta visible del login no puede quedar en una versión anterior. */
+  assert.match(access, /Versión 1\.1\.5/);
+  assert.doesNotMatch(access, /Versión 1\.0\./);
 });
 
-test('v1.1.4 conserva SQLite como autoridad y permite solo respaldos cifrados opcionales', async () => {
+test('v1.1.5 conserva SQLite como autoridad y permite solo respaldos cifrados opcionales', async () => {
   const main = await read('../electron/main.cjs');
   const preload = await read('../electron/preload.cjs');
   const renderer = await read('../public/main.js');
