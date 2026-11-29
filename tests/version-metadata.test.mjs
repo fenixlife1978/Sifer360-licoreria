@@ -22,7 +22,7 @@ test('v1.1.7 package, instalador y artefactos Windows usan una versión coherent
   assert.match(buildExe, /SIFER360_GOOGLE_OAUTH_CLIENT_ID/);
   assert.match(desktop, /SIFER360_GOOGLE_OAUTH_CLIENT_ID/);
   assert.match(validation, /SIFER360_GOOGLE_OAUTH_CLIENT_ID/);
-  assert.match(releaseNotes, /1\.1\.5/);
+  assert.match(releaseNotes, /SIFER360 Licorería v1\.1\.7/);
   /* La etiqueta visible del login no puede quedar en una versión anterior. */
   assert.match(access, /Versión 1\.1\.7/);
   assert.doesNotMatch(access, /Versión 1\.0\./);
