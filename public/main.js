@@ -7729,7 +7729,7 @@ function seniatSudebanDlg(initialTab){
           }catch(error){msg(error.message||String(error),'bad');}})();
         }
 
-        if(ev.target.id==='btnSaveF'){
+        if(ev.target.closest('#btnSaveF')){
           const legalName=$('#fEmp',el).value.trim(),taxId=$('#fRif',el).value.trim(),address=$('#fDir',el).value.trim(),email=$('#fEmail',el).value.trim();
           if(!legalName||!taxId||!address||!email){msg('Parámetros fiscales incompletos: razón social, RIF, domicilio fiscal y correo son obligatorios para completar el perfil.','bad');return;}
           if(!/^[VEJPG]-?\\d{8,9}-?\\d$/.test(taxId.toUpperCase())){msg('El RIF debe tener formato venezolano válido (letra, números y dígito verificador).','bad');return;}
