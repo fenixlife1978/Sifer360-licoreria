@@ -144,9 +144,9 @@ test('accepts CRM-issued token shape with 48h grace even without graceUntil clai
     assert.equal(activated.state, 'licensed');
     f.advance(60 * 60 * 1000 + 1);
     const grace = f.licensing.status();
-    assert.equal(grace.state, 'licensed_offline');
+    assert.equal(grace.state, 'license_grace');
     assert.equal(grace.blocked, false);
-    assert.equal(grace.graceRemainingMs, 0);
+    assert.ok(grace.graceRemainingMs > 47 * 60 * 60 * 1000);
   } finally { f.cleanup(); }
 });
 
