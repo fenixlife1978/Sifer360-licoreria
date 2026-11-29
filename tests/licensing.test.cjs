@@ -261,3 +261,11 @@ test('telemetry events are sent only after the user explicitly enables telemetry
     assert.equal(f.licensing.status().telemetryEnabled, false);
   } finally { f.cleanup(); }
 });
+
+
+test('licensing UI clearly states activation and renewals are online-only', () => {
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'public', 'licensing.js'), 'utf8');
+  assert.match(ui, /activación y renovación de licencias se realizan únicamente en línea/);
+  assert.match(ui, /renovarla debes conectarte a Internet/);
+  assert.match(ui, /activación y renovación se realizan exclusivamente en línea/);
+});
