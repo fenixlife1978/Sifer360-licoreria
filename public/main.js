@@ -9132,25 +9132,35 @@ function restoreWorkspaceAfterReload(){
 window.addEventListener('sifer:authenticated',event=>{
   if(event.detail&&event.detail.role==='admin'&&S&&S.cfg&&S.cfg.printSetupCompleted!==true&&S.cfg.printMode==='NOT_CONFIGURED')setTimeout(()=>printerSetupWizardDlg(),900);
 });
-let siferUpdatePromptOpen=false;
+async function installDownloadedUpdate(version){
+  const banner=document.getElementById('sifer-update-banner');
+  const pending=(S&&S.fiscalPrinterJobs||[]).filter(job=>['pending','uncertain','processing'].includes(job.status));
+  if(S&&Array.isArray(S.cart)&&S.cart.length){msg('Termine o descarte la venta abierta antes de actualizar.','bad');return;}
+  if(pending.length){msg('No se puede actualizar mientras existan emisiones fiscales pendientes o inciertas. Concilie primero la cola fiscal.','bad');return;}
+  if(banner){banner.disabled=true;banner.textContent='Preparando actualización…';}
+  try{
+    const result=await window.posDesktop.appUpdateInstall();
+    if(!result||!result.ok)throw new Error('El sistema no confirmó la preparación de la instalación.');
+    if(banner)banner.textContent='Instalación iniciándose…';
+    msg('Cerrando SIFER360 para instalar v'+(version||'la actualización')+'…');
+  }catch(error){
+    if(banner){banner.disabled=false;banner.textContent='Actualización SIFER360 lista · Instalar';}
+    msg('No se pudo iniciar la actualización: '+String(error&&error.message||error),'bad');
+  }
+}
 function showDownloadedUpdatePrompt(version){
   window.__SIFER_UPDATE_READY=true;
   let banner=document.getElementById('sifer-update-banner');
-  if(!banner){banner=document.createElement('button');banner.id='sifer-update-banner';banner.type='button';banner.textContent='Actualización SIFER360 lista · Instalar';banner.style.cssText='position:fixed;z-index:99999;right:16px;bottom:18px;padding:12px 16px;border:1px solid #2563eb;border-radius:10px;background:#123b70;color:#fff;font-weight:700;box-shadow:0 4px 18px #0004;cursor:pointer';banner.addEventListener('click',()=>showDownloadedUpdatePrompt(version));document.body.appendChild(banner);}
-  if(siferUpdatePromptOpen)return;
-  siferUpdatePromptOpen=true;
-  const body=h('<div class="form"><p>La actualización <b>v'+esc(version||'disponible')+'</b> se descargó y verificó correctamente en segundo plano.</p><p>Al instalar, SIFER360 cerrará la aplicación ordenadamente. La base SQLite y los datos del negocio permanecerán en su ubicación protegida.</p><p class="hint">Antes de instalar, termine cualquier venta abierta y resuelva las emisiones fiscales pendientes.</p></div>');
-  openWin({title:'Actualización lista para instalar',w:520,body,foot:[
-    {label:'Más tarde',fn:()=>{siferUpdatePromptOpen=false;msg('La actualización quedó descargada. Se volverá a ofrecer al iniciar SIFER360; no se instalará hasta que el usuario lo acepte.');}},
-    {label:'Instalar ahora',primary:true,fn:async()=>{
-      const pending=(S&&S.fiscalPrinterJobs||[]).filter(job=>['pending','uncertain','processing'].includes(job.status));
-      if(S&&Array.isArray(S.cart)&&S.cart.length){msg('Termine o descarte la venta abierta antes de actualizar.','bad');return false;}
-      if(pending.length){msg('No se puede actualizar mientras existan emisiones fiscales pendientes o inciertas. Concilie primero la cola fiscal.','bad');return false;}
-      try{const result=await window.posDesktop.appUpdateInstall();if(!result||!result.ok)throw new Error('El sistema no confirmó la preparación de la instalación.');msg('Cerrando SIFER360 para instalar la actualización…');}
-      catch(error){msg('No se pudo iniciar la actualización: '+error.message,'bad');return false;}
-      return true;
-    }}
-  ],onClose:()=>{siferUpdatePromptOpen=false;}});
+  if(!banner){
+    banner=document.createElement('button');
+    banner.id='sifer-update-banner';
+    banner.type='button';
+    banner.textContent='Actualización SIFER360 lista · Instalar';
+    banner.style.cssText='position:fixed;z-index:99999;right:16px;bottom:18px;padding:12px 16px;border:1px solid #2563eb;border-radius:10px;background:#123b70;color:#fff;font-weight:700;box-shadow:0 4px 18px #0004;cursor:pointer';
+    banner.addEventListener('click',()=>installDownloadedUpdate(version));
+    document.body.appendChild(banner);
+  }
+  banner.title='Instalar actualización descargada v'+(version||'disponible');
 }
 function connectSiferAutoUpdater(){
   if(!window.posDesktop||typeof window.posDesktop.onAppUpdateStatus!=='function')return;
