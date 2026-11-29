@@ -124,7 +124,9 @@ function createLicensing(options = {}) {
     if (Number.isFinite(lastSeen) && current + 5 * 60 * 1000 < lastSeen) {
       return { state: 'clock_error', blocked: true, message: 'La fecha del equipo retrocedió. Corrige la fecha y hora para comprobar la licencia.', telemetryEnabled: state.telemetryEnabled };
     }
-    state.lastSeenAt = new Date(current).toISOString();
+    // Keep a monotonic high-water mark: small tolerated clock corrections must not
+    // lower the persisted timestamp and allow repeated rollbacks to extend the trial.
+    state.lastSeenAt = new Date(Math.max(current, Number.isFinite(lastSeen) ? lastSeen : current)).toISOString();
     persist();
 
     if (state.licenseKey) {
