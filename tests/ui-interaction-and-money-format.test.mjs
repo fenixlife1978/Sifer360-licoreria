@@ -63,9 +63,10 @@ test('fiscal setup no longer prepopulates fake notification, control, printer or
   assert.match(main,/ctrlNext:1/);
 });
 
-test('fiscal profile validates Venezuelan RIF structure before saving',()=>{
-  assert.match(main,/RIF debe tener formato venezolano válido/);
-  assert.ok(main.includes('taxId.toUpperCase()'));
+test('fiscal profile can be saved partially without mandatory RIF validation',()=>{
+  assert.match(main,/Perfil fiscal editable por etapas/);
+  assert.doesNotMatch(main,/Parámetros fiscales incompletos: razón social/);
+  assert.doesNotMatch(main,/RIF debe tener formato venezolano válido/);
 });
 test('retention agent flags are persisted independently for IVA and ISLR',()=>{
   assert.match(main,/agenteRetIva=S\.cfg\.retencionHabilitadaConfirmada/);
