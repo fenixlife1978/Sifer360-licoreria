@@ -136,7 +136,7 @@ function createLicensing(options = {}) {
       const offlineDays = Math.max(1, Math.min(30, Number(state.offlineDays) || 7));
       if (claims && state.licenseStatus !== 'revoked') {
         const offlineUntil = Date.parse(claims.offlineUntil);
-        const graceUntil = claims.graceUntil ? Date.parse(claims.graceUntil) : Date.parse(claims.expiresAt || '') ;
+        const graceUntil = claims.graceUntil ? Date.parse(claims.graceUntil) : Number.isFinite(licenseExpiry) ? licenseExpiry + 48 * 60 * 60 * 1000 : Infinity;
         const licenseExpiry = claims.expiresAt ? Date.parse(claims.expiresAt) : Infinity;
         const inGrace = current > licenseExpiry && current <= graceUntil;
         const offline = !lastRefreshAt || current - lastRefreshAt > 5 * 60 * 1000;
