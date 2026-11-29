@@ -35,6 +35,12 @@ test('v1.1.7 conserva SQLite como autoridad y permite solo respaldos cifrados op
   const backup = await read('../electron/google-drive-backup.cjs');
   const jsonExport = await read('../electron/sqlite-json-export.cjs');
 
+  assert.match(main, /ipcMain.handle\('app:version', \(\) => app.getVersion\(\)\)/);
+  assert.match(preload, /appVersion: \(\) => ipcRenderer.invoke\('app:version'\)/);
+  assert.match(renderer, /appVersionLabel='v'/);
+  assert.match(renderer, /Versión instalada:/);
+  assert.match(renderer, /Perfil fiscal editable por etapas/);
+  assert.doesNotMatch(renderer, /Parámetros fiscales incompletos: razón social/);
   assert.match(main, /createGoogleDriveBackup/);
   assert.match(main, /backup:run-now/);
   assert.match(main, /backup:list-files/);
