@@ -81,15 +81,15 @@
     dialog.appendChild(state);
     const description = document.createElement("p");
     if (current && current.state === "trial") {
-      description.textContent = "La prueba comienza automáticamente al abrir SIFER360 por primera vez y dura 120 horas. Puedes continuar trabajando o activar un plan desde ahora, sin esperar a que termine.";
+      description.textContent = "La prueba comienza automáticamente al abrir SIFER360 por primera vez y dura 120 horas. La activación y renovación de licencias se realizan únicamente en línea a través de CRM-SICOVEN.";
     } else if (current && current.state === "licensed_offline") {
-      description.textContent = "No hay conexión con CRM-SICOVEN. La licencia permanece habilitada dentro del período offline autorizado por el administrador.";
+      description.textContent = "No hay conexión con CRM-SICOVEN. Puedes seguir operando dentro del período offline autorizado; la activación y renovación de licencias requieren conexión a Internet.";
     } else if (current && current.state === "license_grace") {
-      description.textContent = "La licencia venció, pero está dentro del período de gracia de 48 horas. El sistema sigue operativo mientras se aprueba la renovación y se sincroniza automáticamente.";
+      description.textContent = "La licencia venció, pero está dentro del período de gracia de 48 horas. Para renovarla debes conectarte a Internet y completar la renovación en CRM-SICOVEN.";
     } else if (current && current.state === "licensed") {
-      description.textContent = "Esta instalación está activada para SIFER360 LICORERÍA. La licencia se verifica con CRM-SICOVEN y permite operar offline durante el margen configurado.";
+      description.textContent = "Esta instalación está activada para SIFER360 LICORERÍA. La activación y renovación se realizan exclusivamente en línea con CRM-SICOVEN; el uso offline solo se permite dentro del margen autorizado.";
     } else {
-      description.textContent = current && current.message ? current.message : "Para continuar, activa una licencia válida de SIFER360 LICORERÍA.";
+      description.textContent = current && current.message ? current.message : "Para activar o renovar tu licencia de SIFER360 LICORERÍA, conéctate a Internet y realiza el proceso en CRM-SICOVEN.";
     }
     dialog.appendChild(description);
 
