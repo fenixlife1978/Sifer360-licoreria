@@ -12,7 +12,7 @@
 #snContent p,#snContent .hint{line-height:1.45;overflow-wrap:anywhere}
 #snContent .newgrid{display:grid;grid-template-columns:repeat( auto-fit,minmax(min(100%,220px),1fr));gap:9px;align-items:start;min-width:0}
 #snContent .newgrid .f,#snContent .f{min-width:0;max-width:100%}
-#snContent .newgrid .wide{grid-column:span 2}
+#snContent .newgrid .wide{grid-column:1/-1}
 #snContent .fld,#snContent input,#snContent select,#snContent textarea{min-width:0;max-width:100%;box-sizing:border-box}
 #snContent .btn{font-size:12px;line-height:1.25;padding:7px 11px;min-height:32px;max-width:100%;white-space:normal}
 #snContent .btn.mini,#snContent .btn.mini2{font-size:11px;padding:4px 7px;min-height:26px}
