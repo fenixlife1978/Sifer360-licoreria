@@ -24,7 +24,7 @@ test('v1.1.6 package, instalador y artefactos Windows usan una versión coherent
   assert.match(validation, /SIFER360_GOOGLE_OAUTH_CLIENT_ID/);
   assert.match(releaseNotes, /1\.1\.5/);
   /* La etiqueta visible del login no puede quedar en una versión anterior. */
-  assert.match(access, /Versión 1\.1\.5/);
+  assert.match(access, /Versión 1\.1\.6/);
   assert.doesNotMatch(access, /Versión 1\.0\./);
 });
 
