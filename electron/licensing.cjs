@@ -111,7 +111,7 @@ function createLicensing(options = {}) {
       const graceUntil = payload.graceUntil ? Date.parse(payload.graceUntil) : Number.isFinite(expiresAt) ? expiresAt + 48 * 60 * 60 * 1000 : Infinity;
       if (!Number.isFinite(issuedAt) || !Number.isFinite(offlineUntil) || !Number.isFinite(expiresAt) && expiresAt !== Infinity || !Number.isFinite(graceUntil) && graceUntil !== Infinity) return null;
       const inSignedOfflineWindow = now() <= offlineUntil;
-      const inLicenseGrace = Number.isFinite(expiresAt) && now() <= graceUntil;
+      const inLicenseGrace = Number.isFinite(expiresAt) && now() > expiresAt && now() <= graceUntil;
       if (issuedAt > now() + 5 * 60 * 1000 || (!inSignedOfflineWindow && !inLicenseGrace) || now() > graceUntil) return null;
       return payload;
     } catch {
