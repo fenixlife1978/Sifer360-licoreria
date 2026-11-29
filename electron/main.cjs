@@ -2270,6 +2270,7 @@ function registerIpc() {
   ipcMain.handle('fiscal-printer:readiness', async (_e, profile = {}) => FiscalPrinterManager.checkFiscalReadiness(profile));
   ipcMain.handle('fiscal-printer:test-bridge', async (_e, profile = {}) => FiscalPrinterManager.testBridge(profile));
   ipcMain.handle('fiscal-printer:emit-invoice', async (_e, profile = {}, invoice = {}) => FiscalPrinterManager.emitInvoice(profile, invoice));
+  ipcMain.handle('app:version', () => app.getVersion());
   ipcMain.handle('app-update:check', async () => {
     if (!app.isPackaged) return { ok: false, reason: 'development-build' };
     try { const result = await autoUpdater.checkForUpdates(); return { ok: true, version: result && result.updateInfo && result.updateInfo.version || null }; }
