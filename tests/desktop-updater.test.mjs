@@ -29,9 +29,11 @@ test('installation requires a completed download and verifies/persists server SQ
  assert.match(main,/persistDb\(\)/);
  assert.match(main,/quitAndInstall\(false,\s*true\)/);
  assert.match(preload,/appUpdateInstall/);
- assert.match(renderer,/Instalar ahora/);
- assert.match(renderer,/Más tarde/);
  assert.match(renderer,/sifer-update-banner/);
+ assert.match(renderer,/installDownloadedUpdate\(version\)/);
+ assert.match(renderer,/Preparando actualización…/);
+ assert.match(renderer,/Termine o descarte la venta abierta antes de actualizar/);
+ assert.match(renderer,/emisiones fiscales pendientes o inciertas/);
  assert.match(renderer,/fiscalPrinterJobs/);
 });
 
