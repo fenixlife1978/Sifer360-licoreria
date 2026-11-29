@@ -1,6 +1,6 @@
 # SIFER360 Licorería v1.1.6
 
-Versión construida **desde `main`**, que integra la línea funcional de 1.1.4 (licenciamiento, telemetría, respaldo en Google Drive y contabilidad) sobre las correcciones de integridad de `main`.
+Versión construida **desde `main`**, que integra la línea funcional de 1.1.4 (licenciamiento, telemetría, respaldo en Google Drive y contabilidad) sobre las correcciones de integridad de `main`. Se conserva la publicación anterior **v1.1.5** y su historial.
 
 ## Correcciones incluidas
 
