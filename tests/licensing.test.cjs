@@ -10,18 +10,20 @@ function fixture(fetchImpl) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'sifer-license-test-'));
   let currentTime = Date.now();
   let licenseExpiry = null;
+  let crmTokenShape = false;
   const calls = [];
   const keyPair = crypto.generateKeyPairSync('ed25519');
   const signActivationResponse = options => {
     const request = JSON.parse(options.body);
+    const offlineUntil = new Date(Math.min(currentTime + 7 * 86400000, licenseExpiry ? Date.parse(licenseExpiry) : Infinity));
     const payload = {
       v: 1,
       licenseId: 'license-1',
       productCode: PRODUCT_CODE,
       installationId: request.installationId,
       issuedAt: new Date(currentTime).toISOString(),
-      offlineUntil: new Date(Math.min(currentTime + 7 * 86400000, licenseExpiry ? Date.parse(licenseExpiry) + 48 * 60 * 60 * 1000 : Infinity)).toISOString(),
-      graceUntil: licenseExpiry ? new Date(Date.parse(licenseExpiry) + 48 * 60 * 60 * 1000).toISOString() : null,
+      offlineUntil: offlineUntil.toISOString(),
+      ...(crmTokenShape ? {} : { graceUntil: licenseExpiry ? new Date(Date.parse(licenseExpiry) + 48 * 60 * 60 * 1000).toISOString() : null }),
       expiresAt: licenseExpiry
     };
     const bytes = Buffer.from(JSON.stringify(payload));
@@ -59,6 +61,7 @@ function fixture(fetchImpl) {
     signActivationResponse,
     setNow: value => { currentTime = value; },
     setLicenseExpiry: value => { licenseExpiry = value; },
+    useCrmTokenShape: () => { crmTokenShape = true; },
     advance: value => { currentTime += value; },
     cleanup: () => fs.rmSync(directory, { recursive: true, force: true })
   };
@@ -130,6 +133,22 @@ test('allows a previously validated license offline for the CRM-provided grace p
   } finally { f.cleanup(); }
 });
 
+
+test('accepts CRM-issued token shape with 48h grace even without graceUntil claim', async () => {
+  const f = fixture();
+  try {
+    f.setLicenseExpiry(new Date(Date.now() + 60 * 60 * 1000).toISOString());
+    f.useCrmTokenShape();
+    await f.licensing.initialize();
+    const activated = await f.licensing.activate('SIC-ABCD1234-EF567890-12345678');
+    assert.equal(activated.state, 'licensed');
+    f.advance(60 * 60 * 1000 + 1);
+    const grace = f.licensing.status();
+    assert.equal(grace.state, 'license_grace');
+    assert.equal(grace.blocked, false);
+    assert.ok(grace.graceRemainingMs > 47 * 60 * 60 * 1000);
+  } finally { f.cleanup(); }
+});
 test('signed token permits an already activated license through its 48-hour grace period', async () => {
   const f = fixture();
   try {
