@@ -189,6 +189,19 @@ test('rejects a license response without a valid Ed25519 offline token', async (
   } finally { f.cleanup(); }
 });
 
+test('detects cumulative tolerated clock rollback instead of extending trial through repeated changes', async () => {
+  const f = fixture();
+  try {
+    await f.licensing.initialize();
+    f.advance(-4 * 60 * 1000);
+    assert.equal(f.licensing.status().state, 'trial');
+    f.advance(-2 * 60 * 1000);
+    const status = f.licensing.status();
+    assert.equal(status.state, 'clock_error');
+    assert.equal(status.blocked, true);
+  } finally { f.cleanup(); }
+});
+
 test('detects a backwards system clock instead of extending the trial', async () => {
   const f = fixture();
   try {
