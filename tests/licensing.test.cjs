@@ -61,6 +61,7 @@ function fixture(fetchImpl) {
     signActivationResponse,
     setNow: value => { currentTime = value; },
     setLicenseExpiry: value => { licenseExpiry = value; },
+    setLicenseExpiryAfter: milliseconds => { licenseExpiry = new Date(currentTime + milliseconds).toISOString(); },
     useCrmTokenShape: () => { crmTokenShape = true; },
     advance: value => { currentTime += value; },
     cleanup: () => fs.rmSync(directory, { recursive: true, force: true })
@@ -137,7 +138,7 @@ test('allows a previously validated license offline for the CRM-provided grace p
 test('accepts CRM-issued token shape with 48h grace even without graceUntil claim', async () => {
   const f = fixture();
   try {
-    f.setLicenseExpiry(new Date(Date.now() + 60 * 60 * 1000).toISOString());
+    f.setLicenseExpiryAfter(60 * 60 * 1000);
     f.useCrmTokenShape();
     await f.licensing.initialize();
     const activated = await f.licensing.activate('SIC-ABCD1234-EF567890-12345678');
