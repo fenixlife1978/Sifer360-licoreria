@@ -39,13 +39,13 @@ test('fiscal profile captures company email, phone and formal VAT taxpayer statu
   assert.match(main,/companyEmail=\$\('#fEmail',el\)\.value\.trim\(\)/);
   assert.match(main,/companyPhone=\$\('#fPhone',el\)\.value\.trim\(\)/);
   assert.match(main,/contribuyenteFormalIva=\$\('#fFormalIva',el\)\.checked===true/);
-  assert.match(main,/Parámetros fiscales incompletos: razón social, RIF, domicilio fiscal y correo son obligatorios/);
+  assert.doesNotMatch(main,/Parámetros fiscales incompletos: razón social, RIF, domicilio fiscal y correo son obligatorios/);
 });
 
-test('fiscal profile separates IVA and ISLR retention flags and requires notification details',()=>{
+test('fiscal profile saves retention selections without requiring notification details',()=>{
   assert.match(main,/id="fRetIslr"/);
   assert.match(main,/retIslrHabilitada=\$\('#fRetIslr',el\)\.checked===true/);
-  assert.match(main,/Para activar retenciones debe confirmar Sujeto Pasivo Especial y completar la providencia de notificación/);
+  assert.doesNotMatch(main,/Para activar retenciones debe confirmar Sujeto Pasivo Especial y completar la providencia de notificación/);
 });
 
 test('fiscal configuration includes April 2027 digital, machine and contingency emission modes',()=>{
