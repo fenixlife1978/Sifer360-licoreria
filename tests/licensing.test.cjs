@@ -149,6 +149,20 @@ test('accepts CRM-issued token shape with 48h grace even without graceUntil clai
     assert.ok(grace.graceRemainingMs > 47 * 60 * 60 * 1000);
   } finally { f.cleanup(); }
 });
+
+test('does not use post-expiry grace to bypass the signed offline window before license expiry', async () => {
+  const f = fixture();
+  try {
+    f.setLicenseExpiry(new Date(Date.now() + 30 * 86400000).toISOString());
+    f.useCrmTokenShape();
+    await f.licensing.initialize();
+    await f.licensing.activate('SIC-ABCD1234-EF567890-12345678');
+    f.advance(7 * 86400000 + 1);
+    const status = f.licensing.status();
+    assert.equal(status.state, 'license_expired');
+    assert.equal(status.blocked, true);
+  } finally { f.cleanup(); }
+});
 test('signed token permits an already activated license through its 48-hour grace period', async () => {
   const f = fixture();
   try {
