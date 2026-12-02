@@ -61,7 +61,14 @@ function createFiscalNetworkQueue({ store, emitInvoice, resolveProfile, now = ()
         if (!job) break;
         store.markProcessing(job.id, now());
         try {
-          const profile = await resolveProfile(job.cashbox);
+          let profile;
+          try {
+            profile = await resolveProfile(job.cashbox);
+          } catch (error) {
+            // Profile lookup is completed before any device command is sent.
+            if (typeof error.outcomeUnknown !== 'boolean') error.outcomeUnknown = false;
+            throw error;
+          }
           if (!profile || profile.enabled !== true) {
             store.markRejected(job.id, 'La caja de origen no tiene una impresora fiscal habilitada en el equipo servidor.', now());
             continue;
