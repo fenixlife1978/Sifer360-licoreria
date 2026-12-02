@@ -216,8 +216,13 @@ test('rechaza una identidad PNP marcada como error aunque incluya un serial apar
     {provider:'pnp',model:'PF-220A',port:'COM4'},
     {platform:'win32',serialExchange:async(_profile,frame)=>{
       const request=protocol.decodeFrame(frame);
-      return protocol.encodeCommand(0xBB,
-        ['ERROR: identidad rechazada','','PNP-SERIAL-FALSO','J-12345678-9','','','',''],request.sequence);
+      const fields=['ERROR: identidad rechazada','','PNP-SERIAL-FALSO','J-12345678-9','','','',''];
+      const chunks=[Buffer.from([protocol.STX,request.sequence,0xBB])];
+      for(const field of fields)chunks.push(Buffer.from([protocol.FS]),Buffer.from(field||'\\x7f','latin1'));
+      chunks.push(Buffer.from([protocol.ETX]));
+      const body=Buffer.concat(chunks);let checksum=0;
+      for(const byte of body)checksum=(checksum+byte)&0xffff;
+      return Buffer.concat([body,Buffer.from(checksum.toString(16).toUpperCase().padStart(4,'0'),'ascii')]);
     }}
   ),/rechazó el comando/i);
 });
