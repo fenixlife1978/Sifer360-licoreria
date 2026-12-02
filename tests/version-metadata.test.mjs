@@ -26,8 +26,8 @@ test('v1.1.9 package, instalador y artefactos Windows usan una versión coherent
   assert.match(releaseNotes, /SIFER360 Licorería v1\.1\.9/);
   /* La etiqueta visible del login no puede quedar en una versión anterior. */
   assert.match(access, /Versión 1\.1\.9/);
-  assert.match(releaseWorkflow, /SIFER360-1\\.1\\.9-Instalador\\.exe/);
-  assert.match(releaseWorkflow, /\\.release-trigger-v1\\.1\\.9/);
+  assert.match(releaseWorkflow, /SIFER360-1\.1\.9-Instalador\.exe/);
+  assert.match(releaseWorkflow, /\.release-trigger-v1\.1\.9/);
   assert.doesNotMatch(access, /Versión 1\.0\./);
 });
 
