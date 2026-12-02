@@ -129,6 +129,25 @@ test('la emisión PNP se bloquea antes de llamar al adaptador cuando el estado f
   ),/Emisión fiscal bloqueada.*Reporte Z/);
 });
 
+test('la falta de disponibilidad PNP se clasifica como fallo previo y seguro',async()=>{
+ const protocol=require('../electron/pnp-protocol.cjs');
+ await assert.rejects(()=>manager.emitInvoice(
+  {provider:'pnp',model:'PF-220A',port:'COM4',enabled:true},
+  {idempotencyKey:'SIFER360-PNP-OFFLINE-01',customer:{name:'Cliente'},lines:[{description:'Producto',quantity:1,unitPriceVes:10,netVes:10,taxRate:0}],totals:{taxableBaseVes:10,totalVes:10},payments:[]},
+  {platform:'win32',execFileAsync:async(_command,args)=>{
+   const script=Buffer.from(args[args.length-1],'base64').toString('utf16le');
+   const match=script.match(/\$hex='([0-9a-f]+)'/i);
+   const request=protocol.decodeFrame(Buffer.from(match[1],'hex'));
+   const response=protocol.encodeCommand(0x38,['0000','0000','34','04','56','260101','120000','7','0','7','0','3'],request.sequence);
+   return {stdout:response.toString('base64')};
+  }}
+ ),error=>{
+  assert.match(error.message,/Emisión fiscal bloqueada.*Reporte Z/);
+  assert.equal(error.outcomeUnknown,false);
+  return true;
+ });
+});
+
 test('no permite consultar PNP si se seleccionó otra familia o falta el puerto', async () => {
   await assert.rejects(()=>manager.testPnpFiscalStatus({provider:'hka',port:'COM4'},{platform:'win32'}),/solo aplica/);
   await assert.rejects(()=>manager.testPnpFiscalStatus({provider:'pnp'},{platform:'win32'}),/puerto COM/);
@@ -141,7 +160,7 @@ test('la detección de puertos no Windows no inventa dispositivos', async () => 
 });
 
 
-test('Contabilidad solo se habilita con una impresora conectada, lista y capaz de emitir',async()=>{
+test('la emisión fiscal solo se habilita con una impresora conectada, lista y capaz de emitir',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sifer-fiscal-ready-'));
  try{
   const dll=path.join(dir,'pnpdll.dll'),bridge=path.join(dir,'bridge.exe');fs.writeFileSync(dll,'fixture');fs.writeFileSync(bridge,'fixture');

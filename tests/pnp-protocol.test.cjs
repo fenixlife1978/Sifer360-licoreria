@@ -134,8 +134,24 @@ test('no cierra ni reenvía si el subtotal no coincide', async () => {
       : ['0000','0000'];
     return pnp.encodeCommand(request.command,fields,request.sequence);
   }};
-  await assert.rejects(()=>PnpInvoice.emitFiscalInvoice({idempotencyKey:'sale-2',items:[{description:'Producto',quantity:1,unitPrice:100,taxRate:'.1600'}]},transport),/no coinciden/);
+  await assert.rejects(()=>PnpInvoice.emitFiscalInvoice({idempotencyKey:'sale-2',items:[{description:'Producto',quantity:1,unitPrice:100,taxRate:'.1600'}]},transport),error=>{
+    assert.match(error.message,/no se enviará el cierre/i);
+    assert.equal(error.outcomeUnknown,true);
+    assert.equal(error.documentMayBeOpen,true);
+    return true;
+  });
   assert.deepEqual(sent,[0x80,0x40,0x42,0x43]);
+});
+
+test('una factura inválida se clasifica como fallo seguro antes de transmitir', async () => {
+  const PnpInvoice = require('../electron/pnp-serial-transport.cjs');
+  let writes=0;
+  await assert.rejects(()=>PnpInvoice.emitFiscalInvoice({idempotencyKey:'sale-invalid',items:[]},{exchange:async()=>{writes++;}}),error=>{
+    assert.equal(error.outcomeUnknown,false);
+    assert.equal(error.documentMayBeOpen,false);
+    return true;
+  });
+  assert.equal(writes,0);
 });
 
 test('un timeout fiscal se marca como resultado incierto y nunca se reintenta', async () => {
@@ -143,7 +159,7 @@ test('un timeout fiscal se marca como resultado incierto y nunca se reintenta', 
   let writes = 0;
   const transport = { exchange: async frame => { writes++; const request=pnp.decodeFrame(frame); if(request.command===0x80)return pnp.encodeCommand(0x80,['0000','0000','PNP-TEST-003','J-12345678-9','','','',''],request.sequence); throw new Error('timeout'); } };
   await assert.rejects(()=>PnpInvoice.emitFiscalInvoice({idempotencyKey:'sale-3',items:[{description:'Producto',quantity:1,unitPrice:1,taxRate:'.0000'}]},transport),error=>{
-    assert.equal(error.outcomeUnknown,true); assert.equal(error.retryAllowed,false); return true;
+    assert.equal(error.outcomeUnknown,true); assert.equal(error.documentMayBeOpen,true); assert.equal(error.retryAllowed,false); return true;
   });
   assert.equal(writes,2);
 });

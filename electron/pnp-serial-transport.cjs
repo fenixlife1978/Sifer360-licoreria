@@ -92,7 +92,13 @@ function buildFiscalInvoiceCommands(invoice, initialSequence = 0x20) {
 
 async function emitFiscalInvoice(invoice, transport, options = {}) {
   if (!transport || typeof transport.exchange !== 'function') throw new Error('No hay transporte serial PNP disponible.');
-  const commands = buildFiscalInvoiceCommands(invoice, options.initialSequence || 0x20);
+  let commands;
+  try {
+    commands = buildFiscalInvoiceCommands(invoice, options.initialSequence || 0x20);
+  } catch (error) {
+    // Local payload validation failed before opening a serial session or sending a command.
+    throw new PnpFiscalTransportError(error.message || String(error), {outcomeUnknown:false,documentMayBeOpen:false});
+  }
   const responses = [];
   let opened = false;
   let fiscalSerial = '';
@@ -109,7 +115,7 @@ async function emitFiscalInvoice(invoice, transport, options = {}) {
       throw new PnpFiscalTransportError(
         'Falló la comunicación PNP durante el comando 0x' + request.command.toString(16).toUpperCase() +
         '. El equipo pudo haber procesado el comando; no se reintentará automáticamente. Consulte el estado y la memoria de auditoría antes de continuar.',
-        {command:request.command,sequence:request.sequence,outcomeUnknown:command.kind !== 'serial',documentMayBeOpen:opened}
+        {command:request.command,sequence:request.sequence,outcomeUnknown:command.kind !== 'serial',documentMayBeOpen:opened || command.kind === 'open'}
       );
     }
     let response;
@@ -125,14 +131,21 @@ async function emitFiscalInvoice(invoice, transport, options = {}) {
       throw new PnpFiscalTransportError(
         'Respuesta PNP inválida o rechazada para el comando 0x' + request.command.toString(16).toUpperCase() +
         ': ' + error.message + ' No se enviarán más comandos.',
-        {command:request.command,sequence:request.sequence,outcomeUnknown:command.kind !== 'serial',documentMayBeOpen:opened}
+        {command:request.command,sequence:request.sequence,outcomeUnknown:command.kind !== 'serial',documentMayBeOpen:opened || command.kind === 'open'}
       );
     }
     responses.push(response);
     if (command.kind === 'open') opened = true;
     if (command.kind === 'subtotal') {
-      const subtotal = Protocol.parseFiscalSubtotal(response);
-      Protocol.reconcileFiscalSubtotal(subtotal,command.expected,options.tolerance == null ? 0.02 : options.tolerance);
+      try {
+        const subtotal = Protocol.parseFiscalSubtotal(response);
+        Protocol.reconcileFiscalSubtotal(subtotal,command.expected,options.tolerance == null ? 0.02 : options.tolerance);
+      } catch (error) {
+        throw new PnpFiscalTransportError(
+          'La conciliación del subtotal PNP falló después de abrir la factura. No se enviará el cierre; consulte el documento abierto en la impresora antes de continuar. ' + (error.message || String(error)),
+          {command:request.command,sequence:request.sequence,outcomeUnknown:true,documentMayBeOpen:opened}
+        );
+      }
     }
     if (command.kind === 'close') {
       const number = String(response.fields[3] || '').trim();
