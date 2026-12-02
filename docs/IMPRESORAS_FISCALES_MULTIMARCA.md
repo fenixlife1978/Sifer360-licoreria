@@ -20,16 +20,11 @@ La lista de marcas/modelos es un catálogo de integración solicitado, no una ce
 
 ## Adaptadores
 
-El módulo electron/fiscal-printer-manager.cjs proporciona:
-- catálogo de fabricantes y SDK esperados;
-- validación de puerto COM y parámetros seriales;
-- detección de puertos COM en Windows;
-- prueba de apertura/cierre del puerto sin enviar comandos;
-- verificación de presencia de SDK;
-- invocación de un puente externo del fabricante, sin cargar DLL arbitrarias dentro del proceso principal Electron;
-- validación de la respuesta de emisión (número fiscal y serial de máquina).
+El módulo `electron/fiscal-printer-manager.cjs` proporciona el catálogo de fabricantes, validación/detección de puertos COM, pruebas de conexión y control de emisión. Hay dos rutas de integración distintas:
+- **PNP:** ruta nativa por puerto serial COM, implementada en `electron/pnp-serial-transport.cjs` y `electron/pnp-protocol.cjs`. Consulta estado, obtiene el serial fiscal, construye y transmite la secuencia de factura, concilia el subtotal y solo entonces envía el cierre. No necesita un ejecutable puente ni una DLL PNP para esta ruta.
+- **HKA, Bematech, Epson, Quorion, Aclas y Hasar:** integración mediante un ejecutable puente específico del fabricante que cumpla el contrato descrito abajo. El repositorio define el contrato y el gestor, pero no incluye binarios de esos fabricantes.
 
-La pantalla de configuración se abre desde Fiscal → Parámetros Fiscales → Configurar impresora fiscal de esta caja. La configuración incluye modelo exacto, COM, baudios, bits, paridad, timeout, SDK, ejecutable puente y prueba de conexión. Los perfiles se guardan por caja en SQLite.
+La pantalla de configuración se abre desde Fiscal → Parámetros Fiscales → Configurar impresora fiscal de esta caja. La configuración incluye modelo exacto, puerto y parámetros seriales cuando correspondan, SDK y ejecutable puente para las familias que lo requieren. Los perfiles se guardan por caja en SQLite.
 
 ### Contrato del puente externo
 
@@ -68,16 +63,16 @@ Debe devolver por stdout una sola línea JSON, con código de salida cero:
 }
 ~~~
 
-Para la acción status, el puente debe consultar el dispositivo físico y devolver `deviceConnected: true`, `fiscalReady: true` y `canEmitFiscalDocuments: true` solo cuando las tres condiciones estén verificadas en el equipo. Estos indicadores son obligatorios para habilitar Contabilidad. Para emitInvoice, el puente debe ser idempotente por requestId, validar los límites del equipo y devolver el número real asignado por la máquina. Nunca debe simular una emisión exitosa ni imprimir un ticket comercial como sustituto de un documento fiscal.
+Para la acción `status`, el puente debe consultar el dispositivo físico y devolver `deviceConnected: true`, `fiscalReady: true` y `canEmitFiscalDocuments: true` solo cuando las tres condiciones estén verificadas en el equipo. Estos indicadores son obligatorios para habilitar la **emisión fiscal**; no condicionan el acceso al módulo de Contabilidad ni a las operaciones internas del POS. Para `emitInvoice`, el puente debe ser idempotente por `requestId`, validar los límites del equipo y devolver el número real asignado por la máquina. Nunca debe simular una emisión exitosa ni imprimir un ticket comercial como sustituto de un documento fiscal.
 
-Los SDK de cada familia tienen APIs distintas. No se debe fabricar un puente genérico que envíe tramas inventadas a todos los modelos. Cada implementación HKA, Bematech, Epson, Quorion, Aclas o PNP debe compilarse y probarse con el SDK/manual original y con equipos físicos.
+Los SDK y protocolos de cada familia tienen APIs distintas. No se debe fabricar un puente genérico que envíe tramas inventadas a todos los modelos. Las familias distintas de PNP requieren puentes específicos construidos con el SDK/manual original. La ruta PNP usa el protocolo serial nativo v5.4; aun así, cada modelo y firmware debe validarse físicamente antes de considerarlo compatible.
 
 ## Control de emisión y seguridad
 
 - La prueba COM solo abre y cierra el puerto; no ejecuta comandos fiscales ni modifica memoria fiscal.
 - Un timeout durante emisión deja el resultado potencialmente incierto. El POS conserva la venta propuesta, bloquea nuevas emisiones de esa caja y ofrece conciliación manual al administrador: confirmar número/serial si la factura sí existe o marcarla como no emitida solo después de comprobar físicamente la máquina.
 - Una factura emitida por máquina fiscal no puede anularse únicamente en el POS. La anulación/nota de crédito en la máquina debe integrarse con un comando específico del fabricante; hasta entonces, el POS bloquea la anulación local de esa factura.
-- La emisión se encuentra conectada al contrato del puente, pero no se incluye un puente binario de ningún fabricante en este repositorio. Sin un puente específico y probado, la modalidad Máquina Fiscal falla de forma segura y no registra la venta.
+- No se incluyen binarios puente ni SDK propietarios de fabricantes en este repositorio. PNP dispone de una ruta nativa implementada; las demás familias dependen de un puente específico instalado por el administrador. Si falta el puente o no confirma el resultado real, la modalidad Máquina Fiscal falla de forma segura y no registra la venta.
 - La emisión fiscal requiere número de documento y serial confirmados por el adaptador.
 - No se degrada automáticamente a impresión térmica común si la máquina fiscal falla.
 - No se instalan controladores ni se modifican dispositivos de Windows silenciosamente.
@@ -114,7 +109,7 @@ El usuario/instalador autorizado debe instalar el paquete firmado que correspond
 
 ## Pendiente para certificar compatibilidad real
 
-1. Recibir SDK/manual original de cada modelo y comprobar sus términos de redistribución. Para PNP, utilizar como referencia inicial pnpdll2025a.zip y PROTOCOLO0141.pdf publicados por el fabricante; la biblioteca x64 pnpdll64.dll aparece documentada en el paquete pnpdll2022.zip. El proyecto incluye ahora un codec comprobado para el framing del protocolo PNP v5.4 y una consulta de estado de solo lectura por COM usando el comando 0x38 con parámetro N. La consulta utiliza un número de secuencia variable, valida la trama y su BCC, y no imprime Reporte X/Z ni modifica la memoria fiscal. La emisión de facturas todavía requiere completar y validar la secuencia de facturación con equipo físico. Se añadieron constructores de tramas para los comandos 0x40 (abrir factura), 0x41 (texto fiscal), 0x42 (renglón), 0x43 (subtotal) y 0x45 (cierre), con límites de campos y validaciones numéricas derivados del manual. La tasa imponible del comando 0x42 se exige en la notación literal `.nnnn` (por ejemplo `.1600`), no como cuatro dígitos sin punto; esta regla se contrasta con el formato de campo del protocolo oficial v5.4. Estos constructores solo generan bytes y tienen pruebas automatizadas sin impresora; todavía no abren el puerto, no traducen los importes del POS ni emiten documentos. La siguiente etapa es implementar el transporte serial comando/respuesta, conciliar los totales del subtotal y validar la conversión monetaria/IGTF antes de conectar el cierre a una venta.
+1. **PNP: aceptación física pendiente, no implementación de transporte.** El repositorio ya contiene codec y transporte serial nativo v5.4. La consulta de estado usa el comando 0x38 con parámetro N; valida secuencia, trama y BCC sin emitir reportes ni modificar la memoria fiscal. La emisión implementada consulta el serial fiscal (0x80), abre la factura (0x40), transmite renglones (0x42), representa descuentos como renglones con calificador `m`, consulta subtotal (0x43), concilia base y total contra el POS y solo entonces cierra (0x45). También transmite hasta cuatro líneas de origen mediante 0x41. El transporte espera cada respuesta, valida los comandos y no reintenta automáticamente; ante timeout o respuesta incierta, detiene la secuencia y exige conciliación. La conversión de pagos en divisas e IGTF se valida antes de enviar la factura. Las pruebas automatizadas usan respuestas simuladas: todavía falta ejecutar la aceptación con impresora física, modelo, firmware, tasas y configuración reales. No se debe describir esta ruta como pendiente de transporte ni como emisión certificada.
 2. Construir los puentes específicos de fabricante; no basta con que exista el archivo DLL.
 3. Probar lectura de estado, papel/tapa, emisión, consulta del último documento, anulaciones/notas de crédito cuando el equipo lo permita y Reporte Z.
 4. Ejecutar pruebas físicas por cada modelo, firmware, interfaz (USB/COM/Ethernet) y arquitectura Windows.
