@@ -231,6 +231,28 @@ test('emite una factura PNP desde el payload real del POS, concilia descuento e 
 });
 
 
+test('rechaza una respuesta PNP de serial marcada como error antes de abrir la factura', async () => {
+  const protocol = require('../electron/pnp-protocol.cjs');
+  const commands = [];
+  await assert.rejects(() => manager.emitInvoice(
+    {provider:'pnp',model:'PF-220A',port:'COM4',enabled:true},
+    {idempotencyKey:'sale-pnp-serial-error-01',customer:{name:'Cliente'},lines:[{description:'Producto',quantity:1,unitPriceVes:10,netVes:10,taxRate:0}],totals:{taxableBaseVes:10,totalVes:10},payments:[]},
+    {platform:'win32',serialExchange:async(_profile,frame)=>{
+      const request=protocol.decodeFrame(frame);
+      commands.push(request.command);
+      let fields=['0000','0000'];
+      if(request.command===0x38) fields=['0000','0000','34','00','56','260101','120000','7','0','7','0','3'];
+      if(request.command===0x80) fields=['0000','0000','ERROR: serial fiscal no disponible','J-12345678-9','','','',''];
+      return protocol.encodeCommand(request.command,fields,request.sequence);
+    }}
+  ), error => {
+    assert.match(error.message,/rechazó el comando|Respuesta PNP inválida o rechazada/);
+    assert.equal(error.outcomeUnknown,false);
+    return true;
+  });
+  assert.deepEqual(commands,[0x38,0x80]);
+});
+
 test('el cierre PNP con IGTF usa solo pagos efectivos en efectivo USD/Zelle y valida el 3%',async()=>{
  const protocol=require('../electron/pnp-protocol.cjs');let closeFields=null;
  const result=await manager.emitInvoice({provider:'pnp',model:'PF-220A',port:'COM4',enabled:true},{
