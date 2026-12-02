@@ -97,6 +97,38 @@ test('un error al resolver el perfil ocurre antes de transmitir y no bloquea la 
   assert.equal(queue.isBlocked(),false);
 });
 
+test('errores primitivos, nulos e inmutables al consultar perfil son fallos previos y no bloquean la cola', async () => {
+  const thrownValues = [
+    'fallo serializado del perfil',
+    null,
+    Object.freeze(new Error('error de perfil inmutable'))
+  ];
+  for (const thrown of thrownValues) {
+    const store = makeStore();
+    let emitted = 0;
+    const queue = createFiscalNetworkQueue({
+      store,
+      resolveProfile: async cashbox => {
+        if (cashbox === '01') throw thrown;
+        return { enabled: true };
+      },
+      emitInvoice: async () => {
+        emitted++;
+        return { fiscalDocumentNumber: 'F-OK', fiscalSerial: 'SERIAL' };
+      }
+    });
+    const first = input('SIFER360-PRIMITIVE-FAIL-01'); first.cashbox = '01';
+    const second = input('SIFER360-PRIMITIVE-OK-02'); second.cashbox = '02';
+    queue.enqueue(first);
+    queue.enqueue(second);
+    await new Promise(resolve => setTimeout(resolve, 35));
+    assert.equal(store.jobs[0].status, 'rejected');
+    assert.equal(store.jobs[1].status, 'issued');
+    assert.equal(emitted, 1);
+    assert.equal(queue.isBlocked(), false);
+  }
+});
+
 test('al reiniciar convierte processing en uncertain y bloquea reenvíos', async () => {
   const store=makeStore([{id:'job-old',idempotency_key:'SIFER360-OLD00001',invoice_hash:'x',status:'processing'}]);
   const queue=createFiscalNetworkQueue({store,resolveProfile:async()=>({enabled:true}),emitInvoice:async()=>{throw new Error('no debe ejecutarse');}});
