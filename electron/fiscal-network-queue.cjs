@@ -71,7 +71,14 @@ function createFiscalNetworkQueue({ store, emitInvoice, resolveProfile, now = ()
           if (!result || !result.fiscalDocumentNumber || !result.fiscalSerial) throw new Error('El adaptador no confirmó serial fiscal y número de documento.');
           store.markIssued(job.id, result, now());
         } catch (error) {
-          store.markUncertain(job.id, String(error && error.message || error).slice(0, 1000), now());
+          const message = String(error && error.message || error).slice(0, 1000);
+          // Only an adapter that explicitly confirms no fiscal command was emitted may
+          // reject safely. Unclassified failures remain uncertain and block the queue.
+          if (error && error.outcomeUnknown === false) {
+            store.markRejected(job.id, message, now());
+            continue;
+          }
+          store.markUncertain(job.id, message, now());
           halted = true;
         }
       }
