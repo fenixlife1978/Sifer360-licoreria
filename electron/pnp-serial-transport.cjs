@@ -122,7 +122,8 @@ async function emitFiscalInvoice(invoice, transport, options = {}) {
     try {
       response = Protocol.decodeFrame(raw);
       if (command.kind === 'serial') {
-        if (response.sequence !== request.sequence) throw new Error('La secuencia de respuesta PNP no coincide con la consulta de serial.');
+        // Reject explicit device errors before opening the fiscal document.
+        Protocol.validateResponse(response, { sequence: request.sequence });
         fiscalSerial = parseFiscalSerial(response).machineSerial;
       } else {
         Protocol.validateResponse(response,{sequence:request.sequence,command:request.command});
