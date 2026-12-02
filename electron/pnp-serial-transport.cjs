@@ -115,7 +115,7 @@ async function emitFiscalInvoice(invoice, transport, options = {}) {
       throw new PnpFiscalTransportError(
         'Falló la comunicación PNP durante el comando 0x' + request.command.toString(16).toUpperCase() +
         '. El equipo pudo haber procesado el comando; no se reintentará automáticamente. Consulte el estado y la memoria de auditoría antes de continuar.',
-        {command:request.command,sequence:request.sequence,outcomeUnknown:command.kind !== 'serial',documentMayBeOpen:opened}
+        {command:request.command,sequence:request.sequence,outcomeUnknown:command.kind !== 'serial',documentMayBeOpen:opened || command.kind === 'open'}
       );
     }
     let response;
@@ -131,7 +131,7 @@ async function emitFiscalInvoice(invoice, transport, options = {}) {
       throw new PnpFiscalTransportError(
         'Respuesta PNP inválida o rechazada para el comando 0x' + request.command.toString(16).toUpperCase() +
         ': ' + error.message + ' No se enviarán más comandos.',
-        {command:request.command,sequence:request.sequence,outcomeUnknown:command.kind !== 'serial',documentMayBeOpen:opened}
+        {command:request.command,sequence:request.sequence,outcomeUnknown:command.kind !== 'serial',documentMayBeOpen:opened || command.kind === 'open'}
       );
     }
     responses.push(response);
