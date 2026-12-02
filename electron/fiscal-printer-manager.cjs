@@ -187,8 +187,11 @@ function mapInvoiceToPnp(invoice) {
 
 async function emitInvoice(profile,invoice,options={}){
   if(!invoice||typeof invoice!=='object'||Array.isArray(invoice))throw new Error('Datos de factura inválidos.');
-  const requestId=cleanText(invoice.idempotencyKey,120);if(!requestId)throw new Error('La emisión fiscal exige una clave de idempotencia persistida antes del envío.');
-  const normalized = normalizeProfile(profile);
+  const requestId=cleanText(invoice.idempotencyKey,120);
+  if(!requestId){const error=new Error('La emisión fiscal exige una clave de idempotencia persistida antes del envío.');error.outcomeUnknown=false;throw error;}
+  let normalized;
+  try { normalized = normalizeProfile(profile); }
+  catch(error) { if(typeof error.outcomeUnknown!=='boolean')error.outcomeUnknown=false;throw error; }
   if (normalized.provider === 'pnp') {
     let pnpInvoice;
     try {
