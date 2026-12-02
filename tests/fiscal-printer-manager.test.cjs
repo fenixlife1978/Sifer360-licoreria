@@ -210,6 +210,20 @@ test('la prueba del adaptador PNP usa protocolo nativo y confirma conexión y se
 });
 
 
+test('rechaza una identidad PNP marcada como error aunque incluya un serial aparente', async () => {
+  const protocol = require('../electron/pnp-protocol.cjs');
+  await assert.rejects(() => manager.getPnpFiscalIdentity(
+    {provider:'pnp',model:'PF-220A',port:'COM4'},
+    {platform:'win32',execFileAsync:async(_command,args)=>{
+      const script=Buffer.from(args[args.length-1],'base64').toString('utf16le');
+      const match=script.match(/\\$hex='([0-9a-f]+)'/i);
+      const request=protocol.decodeFrame(Buffer.from(match[1],'hex'));
+      const response=protocol.encodeCommand(0xBB,['ERROR: identidad rechazada','','PNP-SERIAL-FALSO','J-12345678-9','','','',''],request.sequence);
+      return {stdout:response.toString('base64')};
+    }}
+  ),/rechazó el comando/);
+});
+
 test('emite una factura PNP desde el payload real del POS, concilia descuento e identifica el documento una sola vez',async()=>{
  const protocol=require('../electron/pnp-protocol.cjs');const commands=[];
  const result=await manager.emitInvoice({provider:'pnp',model:'PF-220A',port:'COM4',enabled:true},{
