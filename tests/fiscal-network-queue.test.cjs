@@ -51,6 +51,30 @@ test('una respuesta incierta bloquea el resto de la cola y no reintenta automát
   assert.equal(calls,1); assert.equal(store.jobs[0].status,'uncertain'); assert.equal(store.jobs[1].status,'pending'); assert.equal(queue.isBlocked(),true);
 });
 
+test('un fallo explícitamente previo a la emisión se rechaza y no bloquea los trabajos siguientes', async () => {
+  const store=makeStore(); let calls=0;
+  const queue=createFiscalNetworkQueue({
+    store,
+    resolveProfile:async()=>({enabled:true}),
+    emitInvoice:async(_profile,invoice)=>{
+      calls++;
+      if(invoice.idempotencyKey==='SIFER360-PREFLIGHT-01'){
+        const error=new Error('Impresora fuera de línea; no se envió factura.');
+        error.outcomeUnknown=false;
+        throw error;
+      }
+      return{fiscalDocumentNumber:'F-2',fiscalSerial:'SERIAL'};
+    }
+  });
+  queue.enqueue(input('SIFER360-PREFLIGHT-01'));
+  queue.enqueue(input('SIFER360-AFTER-PREFLIGHT-02'));
+  await new Promise(resolve=>setTimeout(resolve,40));
+  assert.equal(store.jobs[0].status,'rejected');
+  assert.equal(store.jobs[1].status,'issued');
+  assert.equal(queue.isBlocked(),false);
+  assert.equal(calls,2);
+});
+
 test('al reiniciar convierte processing en uncertain y bloquea reenvíos', async () => {
   const store=makeStore([{id:'job-old',idempotency_key:'SIFER360-OLD00001',invoice_hash:'x',status:'processing'}]);
   const queue=createFiscalNetworkQueue({store,resolveProfile:async()=>({enabled:true}),emitInvoice:async()=>{throw new Error('no debe ejecutarse');}});
