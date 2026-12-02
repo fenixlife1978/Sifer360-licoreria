@@ -340,7 +340,7 @@ async function getPnpFiscalIdentity(profile,options={}) {
   const frame=PnpProtocol.createFiscalSerialQuery(sequence);
   const raw=await exchangePnpFrame(p,frame,options);
   const response=PnpProtocol.decodeFrame(raw);
-  if(response.sequence!==sequence)throw new Error('La secuencia de respuesta del serial fiscal PNP no coincide.');
+  PnpProtocol.validateResponse(response,{sequence});
   return PnpSerialTransport.parseFiscalSerial(response);
 }
 
