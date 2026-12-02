@@ -136,7 +136,7 @@ test('la falta de disponibilidad PNP se clasifica como fallo previo y seguro',as
   {idempotencyKey:'SIFER360-PNP-OFFLINE-01',customer:{name:'Cliente'},lines:[{description:'Producto',quantity:1,unitPriceVes:10,netVes:10,taxRate:0}],totals:{taxableBaseVes:10,totalVes:10},payments:[]},
   {platform:'win32',execFileAsync:async(_command,args)=>{
    const script=Buffer.from(args[args.length-1],'base64').toString('utf16le');
-   const match=script.match(/\\$hex='([0-9a-f]+)'/i);
+   const match=script.match(/\$hex='([0-9a-f]+)'/i);
    const request=protocol.decodeFrame(Buffer.from(match[1],'hex'));
    const response=protocol.encodeCommand(0x38,['0000','0000','34','04','56','260101','120000','7','0','7','0','3'],request.sequence);
    return {stdout:response.toString('base64')};
