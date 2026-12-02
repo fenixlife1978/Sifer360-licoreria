@@ -4,34 +4,34 @@ import { readFile } from 'node:fs/promises';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
-test('v1.1.10 package, instalador y artefactos Windows usan una versión coherente', async () => {
+test('v1.1.11 package, instalador y artefactos Windows usan una versión coherente', async () => {
   const pkg = JSON.parse(await read('../package.json'));
   const builder = JSON.parse(await read('../electron-builder.json'));
   const [buildExe, desktop, validation, releaseNotes, access, releaseWorkflow] = await Promise.all([
     read('../.github/workflows/build-exe.yml'),
     read('../.github/workflows/desktop-verification.yml'),
     read('../.github/workflows/sifer360-104-google-drive-validation.yml'),
-    read('../RELEASE_NOTES_1.1.10.md'),
+    read('../RELEASE_NOTES_1.1.11.md'),
     read('../public/access.js'),
-    read('../.github/workflows/release-v1.1.10.yml')
+    read('../.github/workflows/release-v1.1.11.yml')
   ]);
 
-  assert.equal(pkg.version, '1.1.10');
+  assert.equal(pkg.version, '1.1.11');
   assert.equal(builder.portable.artifactName, 'SIFER360-${version}-Portable.exe');
   assert.equal(builder.nsis.artifactName, 'SIFER360-${version}-Instalador.exe');
   assert.match(buildExe, /sifer360-windows-v\$\{\{ steps\.version\.outputs\.value \}\}/);
   assert.match(buildExe, /SIFER360_GOOGLE_OAUTH_CLIENT_ID/);
   assert.match(desktop, /SIFER360_GOOGLE_OAUTH_CLIENT_ID/);
   assert.match(validation, /SIFER360_GOOGLE_OAUTH_CLIENT_ID/);
-  assert.match(releaseNotes, /SIFER360 Licorería v1\.1\.10/);
+  assert.match(releaseNotes, /SIFER360 Licorería v1\.1\.11/);
   /* La etiqueta visible del login no puede quedar en una versión anterior. */
-  assert.match(access, /Versión 1\.1\.10/);
-  assert.match(releaseWorkflow, /SIFER360-1\.1\.10-Instalador\.exe/);
-  assert.match(releaseWorkflow, /\.release-trigger-v1\.1\.10/);
+  assert.match(access, /Versión 1\.1\.11/);
+  assert.match(releaseWorkflow, /SIFER360-1\.1\.11-Instalador\.exe/);
+  assert.match(releaseWorkflow, /\.release-trigger-v1\.1\.11/);
   assert.doesNotMatch(access, /Versión 1\.0\./);
 });
 
-test('v1.1.10 conserva SQLite como autoridad y permite solo respaldos cifrados opcionales', async () => {
+test('v1.1.11 conserva SQLite como autoridad y permite solo respaldos cifrados opcionales', async () => {
   const main = await read('../electron/main.cjs');
   const preload = await read('../electron/preload.cjs');
   const renderer = await read('../public/main.js');
