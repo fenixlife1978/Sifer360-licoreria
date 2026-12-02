@@ -159,7 +159,7 @@ test('un timeout fiscal se marca como resultado incierto y nunca se reintenta', 
   let writes = 0;
   const transport = { exchange: async frame => { writes++; const request=pnp.decodeFrame(frame); if(request.command===0x80)return pnp.encodeCommand(0x80,['0000','0000','PNP-TEST-003','J-12345678-9','','','',''],request.sequence); throw new Error('timeout'); } };
   await assert.rejects(()=>PnpInvoice.emitFiscalInvoice({idempotencyKey:'sale-3',items:[{description:'Producto',quantity:1,unitPrice:1,taxRate:'.0000'}]},transport),error=>{
-    assert.equal(error.outcomeUnknown,true); assert.equal(error.retryAllowed,false); return true;
+    assert.equal(error.outcomeUnknown,true); assert.equal(error.documentMayBeOpen,true); assert.equal(error.retryAllowed,false); return true;
   });
   assert.equal(writes,2);
 });
