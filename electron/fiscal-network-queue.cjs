@@ -66,8 +66,14 @@ function createFiscalNetworkQueue({ store, emitInvoice, resolveProfile, now = ()
             profile = await resolveProfile(job.cashbox);
           } catch (error) {
             // Profile lookup is completed before any device command is sent.
-            if (typeof error.outcomeUnknown !== 'boolean') error.outcomeUnknown = false;
-            throw error;
+            // Wrap arbitrary/frozen thrown values instead of mutating the original.
+            const detail = error && typeof error === 'object' && typeof error.message === 'string'
+              ? error.message
+              : String(error == null ? 'Error desconocido al consultar el perfil fiscal.' : error);
+            const preflightError = new Error(detail || 'No se pudo consultar el perfil fiscal.');
+            preflightError.outcomeUnknown = false;
+            preflightError.cause = error;
+            throw preflightError;
           }
           if (!profile || profile.enabled !== true) {
             store.markRejected(job.id, 'La caja de origen no tiene una impresora fiscal habilitada en el equipo servidor.', now());
