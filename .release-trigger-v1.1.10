@@ -3,3 +3,4 @@ Clasificación segura de errores previos a la emisión al consultar perfiles fis
 Se mantiene la protección ante resultados fiscales inciertos sin reintentos automáticos.
 
 Pipeline reejecutado después de sincronizar las pruebas y la etiqueta visible con la versión 1.1.10.
+Pruebas de metadatos sincronizadas también en las expresiones regulares de versión; ejecutar validación final.
