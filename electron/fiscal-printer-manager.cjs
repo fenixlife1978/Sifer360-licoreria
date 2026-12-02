@@ -190,14 +190,25 @@ async function emitInvoice(profile,invoice,options={}){
   const requestId=cleanText(invoice.idempotencyKey,120);if(!requestId)throw new Error('La emisión fiscal exige una clave de idempotencia persistida antes del envío.');
   const normalized = normalizeProfile(profile);
   if (normalized.provider === 'pnp') {
-    const pnpInvoice = mapInvoiceToPnp(invoice);
-    const status = await testPnpFiscalStatus(normalized, options);
-    if (!status.ready) throw new Error('Emisión fiscal bloqueada por el estado de la impresora PNP: ' + status.statusDescription +
-      (status.warnings.length ? ' ' + status.warnings.join(' ') : '') + ' No se envió la factura.');
+    let pnpInvoice;
+    try {
+      pnpInvoice = mapInvoiceToPnp(invoice);
+      const status = await testPnpFiscalStatus(normalized, options);
+      if (!status.ready) throw new Error('Emisión fiscal bloqueada por el estado de la impresora PNP: ' + status.statusDescription +
+        (status.warnings.length ? ' ' + status.warnings.join(' ') : '') + ' No se envió la factura.');
+    } catch (error) {
+      // Mapping and the read-only readiness probe happen before any invoice command.
+      if (typeof error.outcomeUnknown !== 'boolean') error.outcomeUnknown = false;
+      throw error;
+    }
     const issued = await PnpSerialTransport.emitFiscalInvoice(pnpInvoice,{
       exchange:(frame,meta)=>exchangePnpFrame(normalized,frame,{...options,timeoutMs:meta.timeoutMs})
     },options);
-    if (!issued.fiscalDocumentNumber || !issued.fiscalSerial) throw new Error('La impresora PNP no confirmó número de factura y serial fiscal.');
+    if (!issued.fiscalDocumentNumber || !issued.fiscalSerial) {
+      const error = new Error('La impresora PNP no confirmó número de factura y serial fiscal.');
+      error.outcomeUnknown = true;
+      throw error;
+    }
     return {ok:true,fiscalDocumentNumber:issued.fiscalDocumentNumber,fiscalSerial:issued.fiscalSerial,authorization:'',raw:issued};
   }
   const response=await runBridge(normalized,'emitInvoice',{...invoice,requestId},options);
