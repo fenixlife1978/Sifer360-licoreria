@@ -186,16 +186,18 @@ test('detects a backwards system clock instead of extending the trial', async ()
 });
 
 
-test('telemetry events are sent only after the user explicitly enables telemetry', async () => {
+test('adoption telemetry is enabled automatically and sends install, first launch and app launch', async () => {
   const f = fixture();
   try {
     await f.licensing.initialize();
-    assert.equal(f.licensing.status().telemetryEnabled, false);
-    assert.equal(f.calls.some(call => call.body && call.body.event_type === 'app_launch'), false);
-    f.licensing.setTelemetryEnabled(true);
+    assert.equal(f.licensing.status().telemetryEnabled, true);
+    assert.equal(f.calls.some(call => call.body && call.body.event_type === 'install'), true);
+    assert.equal(f.calls.some(call => call.body && call.body.event_type === 'first_launch'), true);
+    assert.equal(f.calls.some(call => call.body && call.body.event_type === 'app_launch'), true);
+    const installEvents = f.calls.filter(call => call.body && call.body.event_type === 'install');
+    await f.licensing.initialize();
+    assert.equal(f.calls.filter(call => call.body && call.body.event_type === 'install').length, installEvents.length);
     await f.licensing.activate('SIC-ABCD1234-EF567890-12345678');
     assert.equal(f.calls.some(call => call.body && call.body.event_type === 'license_activated'), true);
-    f.licensing.setTelemetryEnabled(false);
-    assert.equal(f.licensing.status().telemetryEnabled, false);
   } finally { f.cleanup(); }
 });
