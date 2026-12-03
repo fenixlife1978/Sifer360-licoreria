@@ -74,6 +74,10 @@ function createLicensing(options = {}) {
     const loaded = load();
     if (loaded) {
       state = loaded;
+      if (state.telemetryEnabled !== true) state.telemetryEnabled = true;
+      if (typeof state.firstLaunchTelemetrySent !== 'boolean') state.firstLaunchTelemetrySent = false;
+      if (typeof state.installTelemetrySent !== 'boolean') state.installTelemetrySent = false;
+      persist();
       return { created: false };
     }
     const timestamp = new Date(now()).toISOString();
@@ -87,7 +91,9 @@ function createLicensing(options = {}) {
       lastVerifiedAt: null,
       offlineDays: 7,
       licenseStatus: null,
-      telemetryEnabled: false,
+      telemetryEnabled: true,
+      firstLaunchTelemetrySent: false,
+      installTelemetrySent: false,
       trialExpiredEventSent: false
     };
     persist();
@@ -256,6 +262,8 @@ function createLicensing(options = {}) {
 
   async function initialize() {
     const result = ensureState();
+    if (!state.installTelemetrySent) { telemetry('install'); state.installTelemetrySent = true; persist(); }
+    if (!state.firstLaunchTelemetrySent) { telemetry('first_launch'); state.firstLaunchTelemetrySent = true; persist(); }
     if (result.created) telemetry('trial_started');
     telemetry('app_launch');
     return localStatus();
