@@ -4,19 +4,19 @@ import { readFile } from 'node:fs/promises';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
-test('v1.1.12 package, instalador y artefactos Windows usan una versión coherente', async () => {
+test('v1.1.13 package, instalador y artefactos Windows usan una versión coherente', async () => {
   const pkg = JSON.parse(await read('../package.json'));
   const builder = JSON.parse(await read('../electron-builder.json'));
   const [buildExe, desktop, validation, releaseNotes, access, releaseWorkflow] = await Promise.all([
     read('../.github/workflows/build-exe.yml'),
     read('../.github/workflows/desktop-verification.yml'),
     read('../.github/workflows/sifer360-104-google-drive-validation.yml'),
-    read('../RELEASE_NOTES_1.1.12.md'),
+    read('../RELEASE_NOTES_1.1.13.md'),
     read('../public/access.js'),
-    read('../.github/workflows/release-v1.1.12.yml')
+    read('../.github/workflows/release-v1.1.13.yml')
   ]);
 
-  assert.equal(pkg.version, '1.1.12');
+  assert.equal(pkg.version, '1.1.13');
   assert.equal(builder.portable.artifactName, 'SIFER360-${version}-Portable.exe');
   assert.equal(builder.nsis.artifactName, 'SIFER360-${version}-Instalador.exe');
   assert.match(buildExe, /sifer360-windows-v\$\{\{ steps\.version\.outputs\.value \}\}/);
@@ -31,7 +31,7 @@ test('v1.1.12 package, instalador y artefactos Windows usan una versión coheren
   assert.doesNotMatch(access, /Versión 1\.0\./);
 });
 
-test('v1.1.12 conserva SQLite como autoridad y permite solo respaldos cifrados opcionales', async () => {
+test('v1.1.13 conserva SQLite como autoridad y permite solo respaldos cifrados opcionales', async () => {
   const main = await read('../electron/main.cjs');
   const preload = await read('../electron/preload.cjs');
   const renderer = await read('../public/main.js');
