@@ -54,7 +54,10 @@ function createLicensing(options = {}) {
     const payload = {
       product_code: PRODUCT_CODE,
       event_type: eventType,
+      installation_id: state.installationId,
       session_id: sessionId,
+      app_version: appVersion,
+      platform: process.platform,
       source: 'sifer360-desktop',
       medium: process.platform,
       campaign: appVersion,
