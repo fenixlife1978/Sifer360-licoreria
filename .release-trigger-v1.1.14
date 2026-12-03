@@ -2,3 +2,5 @@ Trigger validated Windows build and automatic GitHub Release publication for SIF
 Telemetry is automatic and not consent-gated.
 
 Retry release trigger after synchronizing version metadata tests.
+
+Release retry with updated regex assertions.
