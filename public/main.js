@@ -9148,15 +9148,25 @@ function showDownloadedUpdatePrompt(version){
   window.__SIFER_UPDATE_READY=true;
   let banner=document.getElementById('sifer-update-banner');
   if(!banner){
-    banner=document.createElement('button');
+    banner=document.createElement('div');
     banner.id='sifer-update-banner';
-    banner.type='button';
-    banner.textContent='Actualización SIFER360 lista · Instalar';
-    banner.style.cssText='position:fixed;z-index:99999;right:16px;bottom:18px;padding:12px 16px;border:1px solid #2563eb;border-radius:10px;background:#123b70;color:#fff;font-weight:700;box-shadow:0 4px 18px #0004;cursor:pointer';
-    banner.addEventListener('click',()=>installDownloadedUpdate(version));
+    banner.style.cssText='position:fixed;z-index:99999;right:16px;bottom:18px;display:flex;gap:8px;align-items:center;padding:10px 12px;border:1px solid #2563eb;border-radius:10px;background:#123b70;color:#fff;font-weight:700;box-shadow:0 4px 18px #0004';
+    const label=document.createElement('span');
+    label.textContent='Actualización SIFER360 v'+(version||'disponible')+' lista';
+    label.style.cssText='max-width:230px;font-size:13px';
+    const install=document.createElement('button');
+    install.type='button';install.textContent='Instalar ahora';
+    install.style.cssText='padding:8px 10px;border:0;border-radius:6px;background:#fff;color:#123b70;font-weight:700;cursor:pointer';
+    install.addEventListener('click',()=>installDownloadedUpdate(version));
+    const later=document.createElement('button');
+    later.type='button';later.textContent='Más tarde';
+    later.style.cssText='padding:8px 10px;border:1px solid #b7cbe4;border-radius:6px;background:transparent;color:#fff;font-weight:600;cursor:pointer';
+    later.addEventListener('click',()=>{banner.hidden=true;msg('Actualización descargada. Se volverá a ofrecer al próximo aviso del actualizador.');});
+    banner.append(label,install,later);
     document.body.appendChild(banner);
   }
-  banner.title='Instalar actualización descargada v'+(version||'disponible');
+  banner.hidden=false;
+  banner.title='Actualización descargada v'+(version||'disponible');
 }
 function connectSiferAutoUpdater(){
   if(!window.posDesktop||typeof window.posDesktop.onAppUpdateStatus!=='function')return;
