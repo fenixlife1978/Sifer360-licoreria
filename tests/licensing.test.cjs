@@ -73,7 +73,7 @@ test('starts a local 120-hour trial automatically and records a stable installat
     const status = f.licensing.status();
     assert.equal(status.state, 'trial');
     assert.ok(status.trialStartedAt);
-    assert.equal(f.calls.some(call => call.body && call.body.event_type === 'trial_started'), false);
+    assert.equal(f.calls.some(call => call.body && call.body.event_type === 'trial_started'), true);
   } finally { f.cleanup(); }
 });
 
@@ -85,7 +85,7 @@ test('blocks access after the 120-hour trial expires', async () => {
     const status = f.licensing.status();
     assert.equal(status.state, 'trial_expired');
     assert.equal(status.blocked, true);
-    assert.equal(f.calls.some(call => call.body && call.body.event_type === 'trial_expired'), false);
+    assert.equal(f.calls.some(call => call.body && call.body.event_type === 'trial_expired'), true);
   } finally { f.cleanup(); }
 });
 
