@@ -9161,7 +9161,7 @@ function showDownloadedUpdatePrompt(version){
     const later=document.createElement('button');
     later.type='button';later.textContent='Más tarde';
     later.style.cssText='padding:8px 10px;border:1px solid #b7cbe4;border-radius:6px;background:transparent;color:#fff;font-weight:600;cursor:pointer';
-    later.addEventListener('click',()=>{banner.hidden=true;msg('Actualización descargada. Se volverá a ofrecer al próximo aviso del actualizador.');});
+    later.addEventListener('click',()=>{banner.hidden=true;msg('Actualización descargada. Se volverá a ofrecer más tarde.');setTimeout(()=>{if(document.body.contains(banner))banner.hidden=false;},6*60*60*1000);});
     banner.append(label,install,later);
     document.body.appendChild(banner);
   }
