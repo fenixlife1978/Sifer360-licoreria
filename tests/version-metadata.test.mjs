@@ -26,8 +26,8 @@ test('v1.1.15 package, instalador y artefactos Windows usan una versión coheren
   assert.match(releaseNotes, /SIFER360 Licorería 1\.1\.15/);
   /* La etiqueta visible del login no puede quedar en una versión anterior. */
   assert.match(access, /Versión 1\.1\.14/);
-  assert.match(releaseWorkflow, /SIFER360-1\.1\.14-Instalador\.exe/);
-  assert.match(releaseWorkflow, /\.release-trigger-v1\.1\.14/);
+  assert.match(releaseWorkflow, /SIFER360-1\.1\.15-Instalador\.exe/);
+  assert.match(releaseWorkflow, /\.release-trigger-v1\.1\.15/);
   assert.doesNotMatch(access, /Versión 1\.0\./);
 });
 
