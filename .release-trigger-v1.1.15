@@ -3,3 +3,5 @@ Release trigger SIFER360 1.1.15 - updated version metadata tests and Install Now
 Rerun after release metadata test adjustment: 2026-12-03T23:35:51.181Z
 
 fix workflow version assertion
+
+startup check included
