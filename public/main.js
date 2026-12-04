@@ -5768,8 +5768,8 @@ function printFiscalReport(title,html){
     document.body.appendChild(w);
   }
   w.hidden=false;
-  w.innerHTML='<div style="font-family:sans-serif;color:#10222B;line-height:1.35">'+
-    '<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #10222B;padding-bottom:8px;margin-bottom:12px">'+
+  w.innerHTML='<div style="font-family:sans-serif;color:#133960;line-height:1.35">'+
+    '<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #133960;padding-bottom:8px;margin-bottom:12px">'+
       '<div>'+
         '<h2 style="margin:0;font-size:16px;text-transform:uppercase">'+esc(S.cfg.empresa)+'</h2>'+
         '<div style="font-size:11.5px"><b>RIF:</b> '+esc(S.cfg.rif)+' &middot; <b>Domicilio Fiscal:</b> '+esc(S.cfg.dir||'No especificado')+'</div>'+
@@ -5965,7 +5965,7 @@ function printComprobanteRetencion(r){
   const baseBs=r2(r.base*rate);
   const ivaBs=r2(r.iva*rate);
   const retBs=r2(r.retainedBs||(r.iva*0.75*rate));
-  const html='<div style="padding:10px;border:1px solid #10222B;border-radius:6px">'+
+  const html='<div style="padding:10px;border:1px solid #133960;border-radius:6px">'+
     '<div style="text-align:center;font-weight:700;font-size:15px;margin-bottom:8px">COMPROBANTE DE RETENCIÓN DEL IMPUESTO AL VALOR AGREGADO (I.V.A.)</div>'+
     '<div style="text-align:center;font-size:11.5px;color:#444;margin-bottom:14px">Ley de IVA &middot; Artículos 11 y Providencia Administrativa SNAT/2015/0049 para Sujetos Pasivos Especiales</div>'+
     '<table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px">'+
@@ -5974,7 +5974,7 @@ function printComprobanteRetencion(r){
       '<tr><td style="padding:4px;border:1px solid #BAC7CE;background:#f5f5f5"><b>Proveedor Sujeto:</b></td><td style="padding:4px;border:1px solid #BAC7CE" colspan="3">'+esc(r.supplier.name)+' &middot; <b>RIF:</b> '+esc(r.supplier.rif)+'</td></tr>'+
     '</table>'+
     '<table style="width:100%;border-collapse:collapse;font-size:11.5px;text-align:right">'+
-      '<thead><tr style="background:#10222B;color:#fff"><th style="padding:5px;text-align:center">Operación</th><th style="padding:5px;text-align:center">Nº Factura</th><th style="padding:5px;text-align:center">Nº Control</th><th style="padding:5px">Total Bs.</th><th style="padding:5px">Base Imponible Bs.</th><th style="padding:5px">IVA 16% Bs.</th><th style="padding:5px;text-align:center">% Ret.</th><th style="padding:5px">IVA Retenido Bs.</th></tr></thead>'+
+      '<thead><tr style="background:#133960;color:#fff"><th style="padding:5px;text-align:center">Operación</th><th style="padding:5px;text-align:center">Nº Factura</th><th style="padding:5px;text-align:center">Nº Control</th><th style="padding:5px">Total Bs.</th><th style="padding:5px">Base Imponible Bs.</th><th style="padding:5px">IVA 16% Bs.</th><th style="padding:5px;text-align:center">% Ret.</th><th style="padding:5px">IVA Retenido Bs.</th></tr></thead>'+
       '<tbody><tr><td style="padding:6px;border:1px solid #BAC7CE;text-align:center">01-COMPRA</td><td style="padding:6px;border:1px solid #BAC7CE;text-align:center;font-family:monospace">'+esc(r.docProv)+'</td><td style="padding:6px;border:1px solid #BAC7CE;text-align:center;font-family:monospace">'+esc(r.ctrlProv)+'</td><td style="padding:6px;border:1px solid #BAC7CE">'+nf(totBs)+'</td><td style="padding:6px;border:1px solid #BAC7CE">'+nf(baseBs)+'</td><td style="padding:6px;border:1px solid #BAC7CE">'+nf(ivaBs)+'</td><td style="padding:6px;border:1px solid #BAC7CE;text-align:center;font-weight:700">'+fq(r.pct||75)+'%</td><td style="padding:6px;border:1px solid #BAC7CE;font-weight:700;color:#1842B8">'+nf(retBs)+'</td></tr></tbody>'+
     '</table>'+
     '<div style="margin-top:16px;padding:8px;background:#EDF7F0;border:1px solid #BEE7C8;border-radius:4px;font-size:11.5px;color:#1D6F39">'+
@@ -5993,7 +5993,7 @@ function printActaBcv(sales){
       '<p style="margin:0;font-size:11.5px;color:#144A75">Se hace constar ante los funcionarios del <b>SENIAT</b> y la <b>SUNDDE</b> que la entidad <b>'+esc(S.cfg.empresa)+'</b> (RIF: '+esc(S.cfg.rif)+') aplica de manera estricta y sin excepciones la <b>Tasa Oficial publicada por el Banco Central de Venezuela (BCV)</b> en todas sus operaciones comerciales y documentos de venta.</p>'+
     '</div>'+
     '<table style="width:100%;border-collapse:collapse;font-size:11px">'+
-      '<thead><tr style="background:#10222B;color:#fff"><th style="padding:5px">Factura</th><th style="padding:5px">Fecha/Hora</th><th style="padding:5px">Cliente</th><th style="padding:5px;text-align:right">Total US$</th><th style="padding:5px;text-align:right">Tasa Oficial BCV</th><th style="padding:5px;text-align:right">Total Facturado Bs.</th><th style="padding:5px;text-align:center">Verificación</th></tr></thead>'+
+      '<thead><tr style="background:#133960;color:#fff"><th style="padding:5px">Factura</th><th style="padding:5px">Fecha/Hora</th><th style="padding:5px">Cliente</th><th style="padding:5px;text-align:right">Total US$</th><th style="padding:5px;text-align:right">Tasa Oficial BCV</th><th style="padding:5px;text-align:right">Total Facturado Bs.</th><th style="padding:5px;text-align:center">Verificación</th></tr></thead>'+
       '<tbody>'+rowsHtml+'</tbody>'+
     '</table>'+
   '</div>';
@@ -7894,14 +7894,14 @@ function showDashboardScreen(){
   const methodTotals={};
   todaySales.forEach(sale=>(sale.pays||[]).forEach(p=>{const name=p.name||p.method||p.id||'Otros';let amount=Number(p.amountUsd??p.amount??p.amountBs??0);if(p.cur==='VES'&&!p.amountUsd&&!p.amountBs)amount=amount/Math.max(1,Number(sale.rate||S.cfg.rate||1));methodTotals[name]=(methodTotals[name]||0)+Math.max(0,amount);}));
   const paymentSlices=Object.entries(methodTotals).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,5);
-  const palette=['#2563eb','#10b981','#f59e0b','#8b5cf6','#ef4444'];
+  const palette=['#133960','#F47E1D','#1F6FEB','#16793A','#6941C6'];
   const grand=paymentSlices.reduce((a,x)=>a+x[1],0);
   let offset=0;
   const gradient=grand?paymentSlices.map(([name,v],i)=>{const start=offset;offset+=v/grand*100;return palette[i%palette.length]+' '+start.toFixed(2)+'% '+offset.toFixed(2)+'%';}).join(', '):'#dbe3ea 0% 100%';
   const pieLegend=paymentSlices.length?paymentSlices.map(([name,v],i)=>'<div class="dash-legend-row"><span class="dash-legend-dot" style="background:'+palette[i%palette.length]+'"></span><span>'+esc(name)+'</span><b>'+fmtMoney(v)+'</b><small>'+((v/grand)*100).toFixed(1).replace('.',',')+'%</small></div>').join(''):'<div class="dash-empty">No hay ventas con métodos de pago registrados hoy.</div>';
   const salesRows=latestSales.length?latestSales.map(x=>'<tr><td>'+esc(fmtDate(x))+'</td><td><b>'+esc(x.ctrlNo||('Venta #'+String(x.no??'—')) )+'</b></td><td>'+esc(x.client?.name||x.clientName||'Cliente general')+'</td><td class="r">'+escMoney(x)+'</td></tr>').join(''):'<tr><td colspan="4" class="dash-empty">Todavía no hay ventas registradas.</td></tr>';
   const purchaseRows=latestPurchases.length?latestPurchases.map(x=>'<tr><td>'+esc(fmtDate(x))+'</td><td><b>'+esc(x.docProv||('Compra #'+String(x.no??'—')) )+'</b></td><td>'+esc(x.supplier?.name||x.supplierName||'Proveedor')+'</td><td class="r">'+escMoney(x)+'</td></tr>').join(''):'<tr><td colspan="4" class="dash-empty">Todavía no hay compras registradas.</td></tr>';
-  d.innerHTML='<div class="admin-dash-head"><div><div class="dash-eyebrow">PANEL DE CONTROL · SIFER 360</div><h1>Resumen del negocio</h1><p>Indicadores comerciales y financieros · '+esc(fmtDate({ts:Date.now()}))+'</p></div></div>'+
+  d.innerHTML='<div class="admin-dash-head"><div><div class="dash-eyebrow">PANEL DE CONTROL · SIFER 360</div><h1>Resumen del negocio</h1><p>Indicadores comerciales y financieros · '+esc(fmtDate({ts:Date.now()}))+'</p></div><img class="dash-brand-logo" src="./logo-horizontal-claro.png" alt="SIFER360 Licorería"></div>'+
   '<div class="dash-kpis">'+
   '<article class="dash-kpi"><span class="dash-kpi-icon blue">↗</span><div class="dash-kpi-label">Ventas del día</div><div class="dash-kpi-value">'+fmtMoney(todayTotal)+'</div><div class="dash-kpi-foot '+(change>=0?'positive':'negative')+'">'+fmtPct(change)+' <span>vs. día anterior</span></div></article>'+
   '<article class="dash-kpi"><span class="dash-kpi-icon green">▤</span><div class="dash-kpi-label">Ventas del mes</div><div class="dash-kpi-value">'+fmtMoney(monthTotal)+'</div><div class="dash-kpi-foot">'+monthSales.length+' operaciones este mes</div></article>'+

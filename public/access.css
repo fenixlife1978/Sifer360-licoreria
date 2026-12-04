@@ -1,8 +1,6 @@
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
-
 /* =========================================================
    PANTALLA DE ACCESO E INICIO DE SESIÓN - SIFER360 LICORERÍA
-   Fielmente idéntica al diseño de referencia visual
+   Identidad corporativa: Azul Marino #133960 · Naranja #F47E1D
    ========================================================= */
 
 #sifer-access {
@@ -10,11 +8,17 @@
   inset: 0;
   z-index: 99999;
   display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: #dde8f3;
-  color: #173d63;
-  font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(16px, 3vw, 36px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  background:
+    radial-gradient(circle at 14% 18%, rgba(244, 126, 29, 0.16) 0%, transparent 44%),
+    radial-gradient(circle at 86% 84%, rgba(244, 126, 29, 0.10) 0%, transparent 46%),
+    linear-gradient(135deg, #081829 0%, #0E2947 52%, #133960 100%);
+  color: #133960;
+  font-family: "Barlow", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Tahoma, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   box-sizing: border-box;
@@ -29,201 +33,236 @@ body.sa-locked .statusbar {
   visibility: hidden;
 }
 
-/* 1. BARRA SUPERIOR DE VENTANA */
-#sifer-access .sa-windowbar {
-  height: 44px;
-  flex: 0 0 44px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 16px;
-  background: #204d73;
-  color: #ffffff;
-  font-size: 14px;
-  user-select: none;
-  z-index: 10;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+#sifer-access .sa-windowbar,
+#sifer-access .sa-statusbar {
+  display: none !important;
 }
 
-#sifer-access .sa-window-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 500;
-  font-size: 14px;
-  color: #ffffff;
-  letter-spacing: 0.2px;
-}
-
-#sifer-access .sa-window-mark {
-  width: 20px;
-  height: 20px;
-  flex: 0 0 20px;
-  display: block;
-}
-
-#sifer-access .sa-window-controls {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-#sifer-access .sa-win-btn {
-  width: 38px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: none;
-  color: #ffffff;
-  cursor: pointer;
-  border-radius: 2px;
-  transition: background 0.15s, color 0.15s;
-  padding: 0;
-}
-
-#sifer-access .sa-win-btn:hover {
-  background: rgba(255, 255, 255, 0.18);
-}
-
-#sifer-access .sa-win-btn.sa-win-close:hover {
-  background: #e81123;
-  color: #ffffff;
-}
-
-/* 2. ÁREA PRINCIPAL DIVIDIDA EN DOS COLUMNAS */
+/* CONTENEDOR SPLIT CORPORATIVO */
 #sifer-access .sa-shell {
-  flex: 1;
-  min-height: 0;
+  width: min(960px, 100%);
+  min-height: 560px;
   display: grid;
-  grid-template-columns: minmax(420px, 48%) minmax(0, 52%);
-  width: 100%;
-  height: calc(100vh - 98px);
-  background: linear-gradient(135deg, #eaf1f8 0%, #d8e5f2 50%, #c8d9ea 100%);
+  grid-template-columns: minmax(340px, 1.04fr) minmax(0, 1fr);
+  background: #ffffff;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 28px 80px rgba(4, 14, 28, 0.56);
   overflow: hidden;
+  margin: auto;
 }
 
-/* 3. COLUMNA IZQUIERDA: MARCA, FOTOGRAFÍA DE LICORES Y CARACTERÍSTICAS */
+/* PANEL IZQUIERDO: IDENTIDAD DE MARCA SIFER360 */
 #sifer-access .sa-brand {
   position: relative;
-  height: 100%;
-  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 40px 38px;
+  background: linear-gradient(160deg, #0B223B 0%, #133960 58%, #184776 100%);
+  color: #ffffff;
   overflow: hidden;
-  background: #dde8f3 url('/login-brand.png') no-repeat left center;
-  background-size: cover;
 }
 
 #sifer-access .sa-brand-artwork {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
 }
 
-/* 4. COLUMNA DERECHA: PANEL DE INICIO DE SESIÓN */
-#sifer-access .sa-panel {
+#sifer-access .sa-brand-artwork svg {
+  width: 380px;
+  height: 380px;
+  transform: translate(24%, 24%);
+}
+
+#sifer-access .sa-brand-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   height: 100%;
-  width: 100%;
+  gap: 28px;
+}
+
+#sifer-access .sa-brand-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+#sifer-access .sa-brand-logo {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin: 0;
+}
+
+#sifer-access .sa-brand-logo img {
+  display: block;
+  width: min(100%, 300px);
+  max-height: 92px;
+  object-fit: contain;
+}
+
+#sifer-access .sa-brand-rule {
+  width: 52px;
+  height: 3px;
+  border-radius: 2px;
+  background: #F47E1D;
+}
+
+#sifer-access .sa-brand-headline {
+  margin: 0;
+  font-size: clamp(21px, 2vw, 26px);
+  font-weight: 700;
+  line-height: 1.25;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+}
+
+#sifer-access .sa-brand-copy {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #C7D7E8;
+}
+
+#sifer-access .sa-brand-points {
+  list-style: none;
+  margin: 0;
+  padding: 20px 0 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#sifer-access .sa-brand-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #E6EFF8;
+}
+
+#sifer-access .sa-point-mark {
+  width: 7px;
+  height: 7px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: #F47E1D;
+  flex: 0 0 7px;
+}
+
+/* PANEL DERECHO: FORMULARIO DE ACCESO */
+#sifer-access .sa-panel {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px 44px;
-  overflow-y: auto;
-  background: transparent;
+  padding: 38px 42px;
+  background: #ffffff;
+  color: #133960;
 }
 
 #sifer-access .sa-content {
   width: 100%;
-  max-width: 680px;
-  display: flex;
-  justify-content: center;
+  max-width: 400px;
 }
 
-/* 5. TARJETA DE INICIO DE SESIÓN */
 #sifer-access .sa-card.sa-login-card {
   width: 100%;
-  max-width: 680px;
-  background: #ffffff;
-  border: 1.5px solid #b8cce0;
-  border-radius: 8px;
-  box-shadow: 0 10px 32px rgba(18, 48, 80, 0.14);
-  overflow: hidden;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
   display: flex;
   flex-direction: column;
 }
 
-#sifer-access .sa-login-title {
-  height: 84px;
-  flex: 0 0 84px;
-  background: linear-gradient(90deg, #164168 0%, #1e4d79 100%);
-  color: #ffffff;
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 0 36px;
+#sifer-access .sa-login-header {
+  margin-bottom: 26px;
 }
 
-#sifer-access .sa-user-glyph {
-  width: 32px;
-  height: 32px;
-  fill: #ffffff;
-  flex: 0 0 32px;
+#sifer-access .sa-login-eyebrow {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #D9680B;
+  margin-bottom: 6px;
 }
 
-#sifer-access .sa-login-title span {
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: -0.2px;
-  color: #ffffff;
+#sifer-access .sa-login-heading {
+  margin: 0 0 6px;
+  font-size: 27px;
+  font-weight: 800;
+  color: #133960;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+#sifer-access .sa-login-subtitle {
+  margin: 0;
+  font-size: 14px;
+  color: #566C82;
+  line-height: 1.45;
 }
 
 /* FORMULARIO */
 #sifer-access #sa-login {
-  padding: 28px 42px 10px;
+  padding: 0;
   display: flex;
   flex-direction: column;
+  gap: 18px;
 }
 
 #sifer-access .sa-field {
-  margin-bottom: 22px;
+  margin: 0;
   display: flex;
   flex-direction: column;
 }
 
 #sifer-access .sa-field label {
-  font-size: 17px;
+  font-size: 13.5px;
   font-weight: 700;
-  color: #15395f;
-  margin-bottom: 8px;
-  letter-spacing: 0;
+  color: #133960;
+  margin-bottom: 7px;
 }
+
+#sifer-access .sa-field:nth-of-type(3) { display:none !important; }
+#sifer-access .sa-remember { display:none !important; }
 
 #sifer-access .sa-control {
   display: flex;
   align-items: stretch;
-  height: 52px;
+  height: 50px;
   background: #ffffff;
-  border: 1.5px solid #b4c7dc;
-  border-radius: 6px;
+  border: 1.5px solid #C6D4E2;
+  border-radius: 9px;
   overflow: hidden;
   position: relative;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 #sifer-access .sa-control:focus-within {
-  border-color: #0353b7;
-  box-shadow: 0 0 0 3px rgba(3, 83, 183, 0.15);
+  border-color: #F47E1D;
+  box-shadow: 0 0 0 3px rgba(244, 126, 29, 0.18);
 }
 
 #sifer-access .sa-control-icon {
-  width: 50px;
-  flex: 0 0 50px;
-  background: #eaf0f7;
-  border-right: 1.5px solid #b4c7dc;
+  width: 46px;
+  flex: 0 0 46px;
+  background: #F3F6FA;
+  border-right: 1px solid #D9E3EE;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #184672;
+  color: #133960;
 }
 
 #sifer-access .sa-control input,
@@ -234,32 +273,16 @@ body.sa-locked .statusbar {
   border: none;
   outline: none;
   background: #ffffff;
-  color: #173e66;
-  font-size: 16px;
-  padding: 0 16px;
+  color: #133960;
+  font-size: 15px;
+  padding: 0 14px;
   font-family: inherit;
-  font-weight: 400;
+  font-weight: 500;
 }
 
 #sifer-access .sa-control input::placeholder {
-  color: #9ab0c4;
-}
-
-#sifer-access .sa-control select {
-  appearance: none;
-  cursor: pointer;
-  padding-right: 44px;
-}
-
-#sifer-access .sa-select-arrow {
-  position: absolute;
-  right: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  pointer-events: none;
-  color: #184672;
-  display: flex;
-  align-items: center;
+  color: #8CA0B4;
+  font-weight: 400;
 }
 
 #sifer-access .sa-eye {
@@ -267,248 +290,189 @@ body.sa-locked .statusbar {
   flex: 0 0 44px;
   border: none;
   background: transparent;
-  color: #204d73;
+  color: #4D657D;
+  cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
-  padding: 0;
-  transition: color 0.15s;
+  transition: color 0.15s ease, background 0.15s ease;
 }
 
 #sifer-access .sa-eye:hover {
-  color: #0353b7;
+  color: #133960;
+  background: #F4F7FA;
 }
 
 #sifer-access .sa-eye-icon {
-  width: 22px;
-  height: 22px;
+  width: 19px;
+  height: 19px;
 }
 
 #sifer-access .sa-error {
-  color: #d32f2f;
-  font-size: 13px;
-  font-weight: 500;
   min-height: 18px;
-  margin: 2px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #B42318;
+  line-height: 1.4;
 }
 
-/* RECORDAR USUARIO CHECKBOX */
-#sifer-access .sa-remember {
-  margin: 12px 0 22px;
-  display: flex;
-  align-items: center;
-}
-
-#sifer-access .sa-remember label {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  cursor: pointer;
-  user-select: none;
-  font-size: 16px;
-  font-weight: 500;
-  color: #15395f;
-  position: relative;
-}
-
-#sifer-access .sa-remember input[type="checkbox"] {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-  width: 0;
-  height: 0;
-}
-
-#sifer-access .sa-custom-check {
-  width: 22px;
-  height: 22px;
-  flex: 0 0 22px;
-  border: 2px solid #b4c7dc;
-  border-radius: 4px;
-  background: #ffffff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s;
-}
-
-#sifer-access .sa-custom-check svg {
-  width: 12px;
-  height: 10px;
-  display: none;
-}
-
-#sifer-access .sa-remember input[type="checkbox"]:checked + .sa-custom-check {
-  background: #0057b7;
-  border-color: #0057b7;
-}
-
-#sifer-access .sa-remember input[type="checkbox"]:checked + .sa-custom-check svg {
-  display: block;
-}
-
-#sifer-access .sa-remember-label {
-  color: #15395f;
-  font-size: 16px;
-  font-weight: 500;
-}
-
-/* BOTÓN INICIAR SESIÓN */
 #sifer-access .sa-btn {
   width: 100%;
-  height: 56px;
-  background: #0353b7;
-  border: none;
-  border-radius: 6px;
+  height: 50px;
+  margin-top: 2px;
+  border: 1px solid #0D2845;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #133960 0%, #1B4E82 100%);
   color: #ffffff;
-  font-size: 19px;
+  font-size: 15.5px;
   font-weight: 700;
-  display: flex;
+  letter-spacing: 0.02em;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: 10px;
   cursor: pointer;
-  transition: background 0.15s, transform 0.05s;
-  box-shadow: 0 3px 6px rgba(3, 83, 183, 0.2);
-  font-family: inherit;
+  box-shadow: 0 10px 24px rgba(19, 57, 96, 0.22);
+  transition: background 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease, border-color 0.15s ease;
 }
 
-#sifer-access .sa-btn:hover {
-  background: #02479e;
+#sifer-access .sa-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #174574 0%, #205B96 100%);
+  border-color: #F47E1D;
+  box-shadow: 0 12px 28px rgba(19, 57, 96, 0.28);
+  transform: translateY(-1px);
 }
 
-#sifer-access .sa-btn:active {
-  transform: translateY(1px);
+#sifer-access .sa-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+#sifer-access .sa-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 #sifer-access .sa-btn-icon {
-  width: 22px;
-  height: 22px;
-  stroke: #ffffff;
+  width: 18px;
+  height: 18px;
+  stroke: #F47E1D;
 }
 
-/* LÍNEA DIVISORIA Y METADATOS DE TARJETA */
+/* PIE DE TARJETA: MARCA, VERSIÓN Y RELOJ */
 #sifer-access .sa-card-divider {
-  border-top: 1px solid #cad8e6;
-  margin: 24px 42px 18px;
+  height: 1px;
+  background: #E4ECF4;
+  margin: 26px 0 18px;
 }
 
 #sifer-access .sa-login-meta {
-  padding: 0 42px 22px;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  font-size: 14px;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 #sifer-access .sa-product-meta {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
+  min-width: 0;
 }
 
 #sifer-access .sa-meta-gear {
-  width: 44px;
-  height: 44px;
+  width: 34px;
+  height: 34px;
   object-fit: contain;
-  flex: 0 0 44px;
+  flex: 0 0 34px;
 }
 
 #sifer-access .sa-product-meta strong {
   display: block;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
-  color: #173d63;
+  color: #133960;
   line-height: 1.25;
 }
 
 #sifer-access .sa-product-meta span {
-  font-size: 13px;
-  color: #6d849b;
+  font-size: 12px;
+  color: #5D748B;
 }
 
 #sifer-access .sa-date-meta {
   display: flex;
   align-items: center;
-  gap: 12px;
-  text-align: left;
+  gap: 8px;
+  text-align: right;
+  flex: 0 0 auto;
 }
 
 #sifer-access .sa-meta-cal {
-  width: 26px;
-  height: 26px;
-  fill: #184672;
-  flex: 0 0 26px;
+  width: 20px;
+  height: 20px;
+  fill: #F47E1D;
+  flex: 0 0 20px;
 }
 
 #sifer-access .sa-date-day {
-  font-size: 15px;
+  font-size: 12.5px;
   font-weight: 700;
-  color: #173d63;
+  color: #133960;
+  font-variant-numeric: tabular-nums;
   line-height: 1.25;
 }
 
 #sifer-access .sa-date-time {
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 600;
-  color: #173d63;
+  color: #5D748B;
+  font-variant-numeric: tabular-nums;
 }
 
-/* 6. BARRA INFERIOR DE ESTADO */
-#sifer-access .sa-statusbar {
-  height: 54px;
-  flex: 0 0 54px;
-  background: linear-gradient(90deg, #153f6a 0%, #1a4570 100%);
-  color: #ffffff;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 24px;
-  font-size: 14px;
-  z-index: 10;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+/* TARJETAS SECUNDARIAS (BOOTSTRAP, CARGA, ERROR, DASHBOARD NO-ADMIN) */
+#sifer-access .sa-card:not(.sa-login-card) {
+  background: #ffffff;
+  color: #133960;
 }
 
-#sifer-access .sa-sb-left {
+#sifer-access .sa-card h2 {
+  margin: 0 0 10px;
+  font-size: 22px;
+  color: #133960;
+}
+
+#sifer-access #sa-bootstrap {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 12px;
 }
 
-#sifer-access .sa-sb-indicator {
+#sifer-access #sa-bootstrap input {
+  height: 44px;
+  border: 1.5px solid #C6D4E2;
+  border-radius: 8px;
+  padding: 0 12px;
+  font-size: 14.5px;
+  color: #133960;
+  background: #ffffff;
+}
+
+#sifer-access #sa-bootstrap input:focus {
+  outline: none;
+  border-color: #F47E1D;
+  box-shadow: 0 0 0 3px rgba(244, 126, 29, 0.18);
+}
+
+#sifer-access .sa-login-title {
   display: flex;
   align-items: center;
-  gap: 8px;
-  color: #ffffff;
+  gap: 10px;
+  margin-bottom: 14px;
+  font-size: 20px;
+  font-weight: 800;
+  color: #133960;
 }
 
-#sifer-access .sa-sb-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #22c55e;
-  box-shadow: 0 0 8px #22c55e;
-  display: inline-block;
-}
-
-#sifer-access .sa-sb-divider {
-  color: rgba(255, 255, 255, 0.4);
-  margin: 0 4px;
-}
-
-#sifer-access .sa-sb-net {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: #ffffff;
-}
-
-#sifer-access .sa-sb-right {
-  color: #ffffff;
-}
-
-/* 7. ESTILOS DE PANELES ADICIONALES (APERTURA DE CAJA, DASHBOARD, RED) */
 .sa-top {
   display: flex;
   align-items: center;
@@ -516,85 +480,99 @@ body.sa-locked .statusbar {
   gap: 16px;
   margin-bottom: 24px;
 }
+
 .sa-user {
   display: flex;
   align-items: center;
   gap: 12px;
 }
+
 .sa-avatar {
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: #122642;
+  background: #133960;
   display: grid;
   place-items: center;
-  color: #F5A623;
+  color: #F47E1D;
   font-weight: 800;
   font-size: 18px;
 }
+
 .sa-role {
-  color: #9b6710;
+  color: #D9680B;
   font-size: 11px;
   font-weight: 800;
-  letter-spacing: .12em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
+
 .sa-muted {
   margin: 0 0 18px;
-  color: #5d6b82;
+  color: #566C82;
   font-size: 14px;
   line-height: 1.5;
 }
+
 .sa-eyebrow {
-  color: #9b6710;
+  color: #D9680B;
   font-size: 11px;
-  letter-spacing: .15em;
+  letter-spacing: 0.15em;
   font-weight: 700;
   text-transform: uppercase;
 }
+
 .sa-dashgrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
+
 .sa-module {
-  background: #fff;
-  border: 1.5px solid #d5dce7;
+  background: #ffffff;
+  border: 1.5px solid #D4DFEB;
   border-radius: 12px;
   padding: 16px 14px;
   text-align: left;
-  color: #122642;
+  color: #133960;
   cursor: pointer;
   min-height: 105px;
-  transition: border-color .15s, transform .08s;
+  transition: border-color 0.15s, transform 0.08s;
 }
+
 .sa-module:hover {
-  border-color: #0353b7;
+  border-color: #F47E1D;
   transform: translateY(-1px);
 }
+
 .sa-module b {
   display: block;
   margin: 10px 0 4px;
   font-size: 14px;
 }
+
 .sa-module span {
   font-size: 12px;
-  color: #5d6b82;
+  color: #566C82;
 }
+
 .sa-icon {
   font-size: 22px;
 }
+
 .sa-small {
   font-size: 11px;
-  color: #5d6b82;
+  color: #566C82;
   line-height: 1.6;
   margin-top: 16px;
   text-align: center;
 }
+
 .sa-btn.secondary {
   background: transparent;
-  color: #122642;
-  border: 1.5px solid #d5dce7;
+  color: #133960;
+  border: 1.5px solid #C6D4E2;
+  box-shadow: none;
 }
 
 /* MODAL APERTURA DE CAJA */
@@ -602,155 +580,120 @@ body.sa-locked .statusbar {
   max-width: 660px;
   margin: 2vh auto;
   padding: clamp(22px, 4vw, 36px);
-  background: #fff;
-  border: 1.5px solid #d5dce7;
+  background: #ffffff;
+  border: 1.5px solid #D4DFEB;
   border-radius: 12px;
   position: relative;
-  box-shadow: 0 20px 60px rgba(18, 38, 66, 0.12);
+  box-shadow: 0 20px 60px rgba(19, 57, 96, 0.14);
 }
+
 .sa-opening h2 {
   margin: 8px 0;
   font-size: 26px;
-  color: #122642;
+  color: #133960;
 }
+
 .sa-opening-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0 16px;
 }
+
 .sa-opening .sa-field {
   margin: 10px 0;
 }
+
 .sa-opening .sa-field input {
   height: 48px;
-  border: 1.5px solid #b4c7dc;
+  border: 1.5px solid #C6D4E2;
   border-radius: 6px;
   padding: 0 12px;
   font-size: 15px;
 }
+
 .sa-summary {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
   margin: 16px 0;
 }
+
 .sa-summary span {
-  background: #f3f5f8;
-  border: 1px solid #d5dce7;
+  background: #F3F6FA;
+  border: 1px solid #D4DFEB;
   padding: 8px 12px;
   border-radius: 8px;
   font-size: 13px;
 }
+
 .sa-warning {
-  background: #fff7e8;
-  border: 1px solid #f0cb83;
+  background: #FFF6EB;
+  border: 1px solid #F7C794;
   border-radius: 8px;
   padding: 12px;
-  color: #69490b;
+  color: #7D4008;
   font-size: 12px;
   line-height: 1.55;
   margin: 14px 0;
 }
 
 /* RESPONSIVE */
-@media (max-width: 1024px) {
-  #sifer-access .sa-shell {
-    grid-template-columns: minmax(320px, 44%) minmax(0, 56%);
-  }
-  #sifer-access .sa-panel {
-    padding: 18px 24px;
-  }
-  #sifer-access #sa-login {
-    padding: 24px 28px 10px;
-  }
-  #sifer-access .sa-card-divider {
-    margin: 20px 28px 16px;
-  }
-  #sifer-access .sa-login-meta {
-    padding: 0 28px 20px;
-  }
-}
-
-@media (max-width: 768px) {
+@media (max-width: 860px) {
   #sifer-access {
-    overflow-y: auto;
-  }
-  #sifer-access .sa-shell {
-    grid-template-columns: 1fr;
-    height: auto;
-    min-height: calc(100vh - 98px);
-    overflow: visible;
-  }
-  #sifer-access .sa-brand {
-    height: 240px;
-    min-height: 240px;
-    background-position: center top;
-  }
-  #sifer-access .sa-panel {
+    align-items: flex-start;
     padding: 16px;
   }
-  #sifer-access .sa-card.sa-login-card {
-    max-width: 100%;
+
+  #sifer-access .sa-shell {
+    grid-template-columns: 1fr;
+    min-height: auto;
+    max-width: 480px;
   }
-  #sifer-access .sa-login-title {
-    height: 68px;
-    padding: 0 20px;
-    font-size: 22px;
+
+  #sifer-access .sa-brand {
+    padding: 24px 26px;
   }
-  #sifer-access #sa-login {
-    padding: 20px 20px 8px;
+
+  #sifer-access .sa-brand-logo {
+    justify-content: center;
   }
-  #sifer-access .sa-card-divider {
-    margin: 18px 20px 14px;
+
+  #sifer-access .sa-brand-logo img {
+    width: min(100%, 260px);
+    max-height: 76px;
   }
-  #sifer-access .sa-login-meta {
-    padding: 0 20px 18px;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
+
+  #sifer-access .sa-brand-rule,
+  #sifer-access .sa-brand-headline,
+  #sifer-access .sa-brand-copy,
+  #sifer-access .sa-brand-points {
+    display: none;
   }
-  #sifer-access .sa-statusbar {
-    height: auto;
-    padding: 10px 16px;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
+
+  #sifer-access .sa-panel {
+    padding: 28px 24px 26px;
   }
 }
 
+@media (max-width: 480px) {
+  #sifer-access {
+    padding: 12px;
+  }
 
-/* SIFER360 1.0.3 — acceso minimalista con ondas doradas */
-#sifer-access { background:#050711 url("./login-waves-yellow.svg") center center / cover no-repeat !important; color:#fff; }
-#sifer-access .sa-windowbar,
-#sifer-access .sa-statusbar,
-#sifer-access .sa-brand { display:none !important; }
-#sifer-access .sa-shell { display:flex !important; align-items:center; justify-content:center; min-height:100vh; height:100vh; background:transparent !important; }
-#sifer-access .sa-panel { width:100%; height:100%; padding:32px 22px; background:transparent !important; overflow:auto; }
-#sifer-access .sa-content { width:min(100%,480px); }
-#sifer-access .sa-card.sa-login-card { width:100%; max-width:480px; padding:34px 38px 38px; background:rgba(5,8,20,.72); border:1px solid rgba(255,204,55,.42); border-radius:18px; box-shadow:0 22px 80px rgba(0,0,0,.42),0 0 38px rgba(255,190,0,.10); backdrop-filter:blur(14px); }
-#sifer-access .sa-brand-logo { width:100%; display:flex; justify-content:center; align-items:center; margin:0 auto 34px; }
-#sifer-access .sa-brand-logo img { display:block; width:min(100%,390px); max-height:116px; object-fit:contain; }
-#sifer-access .sa-login-title,
-#sifer-access .sa-card-divider,
-#sifer-access .sa-login-meta,
-#sifer-access .sa-remember { display:none !important; }
-#sifer-access #sa-login { padding:0; gap:20px; }
-#sifer-access .sa-field { margin:0; }
-#sifer-access .sa-field label { color:#ffe08a; font-size:13px; font-weight:800; letter-spacing:.08em; margin:0 0 9px; }
-#sifer-access .sa-field:nth-of-type(3) { display:none !important; }
-#sifer-access .sa-control { height:54px; border:1px solid rgba(255,211,77,.55); border-radius:9px; background:rgba(255,255,255,.96); }
-#sifer-access .sa-control:focus-within { border-color:#ffd12e; box-shadow:0 0 0 3px rgba(255,195,0,.20); }
-#sifer-access .sa-control-icon { background:#fff4c7; border-color:#e8c75c; color:#765000; }
-#sifer-access .sa-control input { color:#191919; font-size:15px; }
-#sifer-access .sa-control input::placeholder { color:#777; }
-#sifer-access .sa-eye { color:#795400; }
-#sifer-access .sa-error { color:#ffcf67; min-height:18px; margin:0; text-align:center; }
-#sifer-access .sa-btn { height:56px; margin-top:2px; border-radius:9px; background:linear-gradient(100deg,#d88a00,#ffc928 55%,#ffe78a); color:#211600; font-size:16px; font-weight:900; letter-spacing:.06em; box-shadow:0 8px 24px rgba(235,166,0,.25); }
-#sifer-access .sa-btn:hover { background:linear-gradient(100deg,#f0a000,#ffdb4d 55%,#fff0a8); }
-#sifer-access .sa-btn-icon { stroke:#211600; }
-@media(max-width:600px) {
- #sifer-access .sa-panel { padding:20px 16px; }
- #sifer-access .sa-card.sa-login-card { padding:28px 22px 30px; }
- #sifer-access .sa-brand-logo { margin-bottom:28px; }
- #sifer-access .sa-brand-logo img { max-height:90px; }
+  #sifer-access .sa-brand {
+    padding: 20px;
+  }
+
+  #sifer-access .sa-panel {
+    padding: 22px 18px 20px;
+  }
+
+  #sifer-access .sa-login-meta {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  #sifer-access .sa-date-meta {
+    text-align: left;
+  }
 }

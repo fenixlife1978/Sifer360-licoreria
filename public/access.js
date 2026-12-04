@@ -57,7 +57,7 @@ function shell(){
     '<header class="sa-windowbar">' +
       '<div class="sa-window-title">' +
         '<svg class="sa-window-mark" viewBox="0 0 100 100" fill="none" aria-hidden="true">' +
-          '<path fill-rule="evenodd" clip-rule="evenodd" d="M 53.43 19.69 L 55.87 3.87 L 64.72 5.89 L 60.06 21.21 L 66.24 24.18 L 75.31 10.99 L 82.40 16.65 L 71.56 28.42 L 75.83 33.79 L 89.73 25.83 L 93.66 34.01 L 78.78 39.91 L 80.31 46.60 L 96.28 45.46 L 96.28 54.54 L 80.31 53.40 L 78.78 60.09 L 93.66 65.99 L 89.73 74.17 L 75.83 66.21 L 71.56 71.58 L 82.40 83.35 L 75.31 89.01 L 66.24 75.82 L 60.06 78.79 L 64.72 94.11 L 55.87 96.13 L 53.43 80.31 L 46.57 80.31 L 44.13 96.13 L 35.28 94.11 L 39.94 78.79 L 33.76 75.82 L 24.69 89.01 L 17.60 83.35 L 28.44 71.58 L 24.17 66.21 L 10.27 74.17 L 6.34 65.99 L 21.22 60.09 L 19.69 53.40 L 3.72 54.54 L 3.72 45.46 L 19.69 46.60 L 21.22 39.91 L 6.34 34.01 L 10.27 25.83 L 24.17 33.79 L 28.44 28.42 L 17.60 16.65 L 24.69 10.99 L 33.76 24.18 L 39.94 21.21 L 35.28 5.89 L 44.13 3.87 L 46.57 19.69 Z M 36.50 50 A 13.5 13.5 0 1 0 63.50 50 A 13.5 13.5 0 1 0 36.50 50 Z" fill="#F29D12"/>' +
+          '<path fill-rule="evenodd" clip-rule="evenodd" d="M 53.43 19.69 L 55.87 3.87 L 64.72 5.89 L 60.06 21.21 L 66.24 24.18 L 75.31 10.99 L 82.40 16.65 L 71.56 28.42 L 75.83 33.79 L 89.73 25.83 L 93.66 34.01 L 78.78 39.91 L 80.31 46.60 L 96.28 45.46 L 96.28 54.54 L 80.31 53.40 L 78.78 60.09 L 93.66 65.99 L 89.73 74.17 L 75.83 66.21 L 71.56 71.58 L 82.40 83.35 L 75.31 89.01 L 66.24 75.82 L 60.06 78.79 L 64.72 94.11 L 55.87 96.13 L 53.43 80.31 L 46.57 80.31 L 44.13 96.13 L 35.28 94.11 L 39.94 78.79 L 33.76 75.82 L 24.69 89.01 L 17.60 83.35 L 28.44 71.58 L 24.17 66.21 L 10.27 74.17 L 6.34 65.99 L 21.22 60.09 L 19.69 53.40 L 3.72 54.54 L 3.72 45.46 L 19.69 46.60 L 21.22 39.91 L 6.34 34.01 L 10.27 25.83 L 24.17 33.79 L 28.44 28.42 L 17.60 16.65 L 24.69 10.99 L 33.76 24.18 L 39.94 21.21 L 35.28 5.89 L 44.13 3.87 L 46.57 19.69 Z M 36.50 50 A 13.5 13.5 0 1 0 63.50 50 A 13.5 13.5 0 1 0 36.50 50 Z" fill="#F47E1D"/>' +
         '</svg>' +
         '<span>SIFER360 - Licorería&nbsp; | &nbsp;Sistema de Punto de Venta y Gestión</span>' +
       '</div>' +
@@ -75,7 +75,26 @@ function shell(){
     '</header>' +
     '<div class="sa-shell">' +
       '<aside class="sa-brand" aria-label="SIFER 360 Licorería">' +
-        '<div class="sa-brand-artwork"></div>' +
+        '<div class="sa-brand-artwork" aria-hidden="true">' +
+          '<svg viewBox="0 0 420 420" fill="none">' +
+            '<circle cx="350" cy="360" r="140" stroke="rgba(244,126,29,0.22)" stroke-width="1.5"/>' +
+            '<circle cx="350" cy="360" r="205" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>' +
+            '<circle cx="350" cy="360" r="275" stroke="rgba(244,126,29,0.10)" stroke-width="1"/>' +
+          '</svg>' +
+        '</div>' +
+        '<div class="sa-brand-inner">' +
+          '<div class="sa-brand-hero">' +
+            '<div class="sa-brand-logo"><img src="./logo-horizontal-oscuro.png" alt="SIFER360 Licorería"></div>' +
+            '<div class="sa-brand-rule" aria-hidden="true"></div>' +
+            '<h1 class="sa-brand-headline">Control total de ventas, inventario y gestión fiscal.</h1>' +
+            '<p class="sa-brand-copy">Plataforma operativa para licorerías con cálculo bimonetario BCV, presentaciones y trazabilidad fiscal.</p>' +
+          '</div>' +
+          '<ul class="sa-brand-points">' +
+            '<li><span class="sa-point-mark" aria-hidden="true"></span><span>Punto de venta ágil en US$ y Bolívares</span></li>' +
+            '<li><span class="sa-point-mark" aria-hidden="true"></span><span>Inventario por presentación, compras y cuentas por cobrar</span></li>' +
+            '<li><span class="sa-point-mark" aria-hidden="true"></span><span>Reportes fiscales SENIAT y contabilidad VEN-NIF</span></li>' +
+          '</ul>' +
+        '</div>' +
       '</aside>' +
       '<section class="sa-panel">' +
         '<div id="sa-content" class="sa-content"></div>' +
@@ -124,12 +143,10 @@ function renderLogin(error=''){
   if(!c)return;
   c.innerHTML=
     '<div class="sa-card sa-login-card" id="sa-login-card">' +
-      '<div class="sa-brand-logo"><img src="./logo-horizontal.svg" alt="SIFER360 Licorería"></div>' +
-      '<div class="sa-login-title">' +
-        '<svg class="sa-user-glyph" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
-          '<path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2.5c-3.33 0-10 1.67-10 5v2.5h20v-2.5c0-3.33-6.67-5-10-5z"/>' +
-        '</svg>' +
-        '<span>Inicio de Sesión</span>' +
+      '<div class="sa-login-header">' +
+        '<div class="sa-login-eyebrow">Acceso al sistema</div>' +
+        '<h2 class="sa-login-heading">Iniciar Sesión</h2>' +
+        '<p class="sa-login-subtitle">Ingresa tu usuario y contraseña para continuar.</p>' +
       '</div>' +
       '<form id="sa-login" novalidate>' +
         '<div class="sa-field">' +
@@ -188,9 +205,7 @@ function renderLogin(error=''){
       '<div class="sa-card-divider"></div>' +
       '<div class="sa-login-meta">' +
         '<div class="sa-product-meta">' +
-          '<svg class="sa-meta-gear" viewBox="0 0 100 65" fill="none" aria-hidden="true">' +
-            '<path fill-rule="evenodd" clip-rule="evenodd" d="M 53.43 19.69 L 55.87 3.87 L 64.72 5.89 L 60.06 21.21 L 66.24 24.18 L 75.31 10.99 L 82.40 16.65 L 71.56 28.42 L 75.83 33.79 L 89.73 25.83 L 93.66 34.01 L 78.78 39.91 L 80.31 46.60 L 96.28 45.46 L 96.28 54.54 L 80.31 53.40 L 78.78 60.09 L 93.66 65.99 L 89.73 74.17 L 75.83 66.21 L 71.56 71.58 L 82.40 83.35 L 75.31 89.01 L 66.24 75.82 L 60.06 78.79 L 64.72 94.11 L 55.87 96.13 L 53.43 80.31 L 46.57 80.31 L 44.13 96.13 L 35.28 94.11 L 39.94 78.79 L 33.76 75.82 L 24.69 89.01 L 17.60 83.35 L 28.44 71.58 L 24.17 66.21 L 10.27 74.17 L 6.34 65.99 L 21.22 60.09 L 19.69 53.40 L 3.72 54.54 L 3.72 45.46 L 19.69 46.60 L 21.22 39.91 L 6.34 34.01 L 10.27 25.83 L 24.17 33.79 L 28.44 28.42 L 17.60 16.65 L 24.69 10.99 L 33.76 24.18 L 39.94 21.21 L 35.28 5.89 L 44.13 3.87 L 46.57 19.69 Z M 36.50 50 A 13.5 13.5 0 1 0 63.50 50 A 13.5 13.5 0 1 0 36.50 50 Z" fill="#184672"/>' +
-          '</svg>' +
+          '<img class="sa-meta-gear" src="./icon-sin-fondo-96.png" alt="" aria-hidden="true">' +
           '<div><strong>SIFER360 - Licorería</strong><span>Versión 1.1.14</span></div>' +
         '</div>' +
         '<div class="sa-date-meta">' +

@@ -2313,8 +2313,20 @@ function registerIpc() {
   });
 
 }
+function resolveAppIconPath() {
+  const candidates = process.platform === 'win32'
+    ? ['../dist/favicon.ico', '../public/favicon.ico', '../dist/icon-256.png', '../public/icon-256.png']
+    : ['../dist/icon-256.png', '../public/icon-256.png', '../dist/favicon.ico', '../public/favicon.ico'];
+  for (const rel of candidates) {
+    const abs = path.join(__dirname, rel);
+    if (fs.existsSync(abs)) return abs;
+  }
+  return undefined;
+}
 function createWindow() {
+  const appIcon = resolveAppIconPath();
   const win = new BrowserWindow({
+    ...(appIcon ? { icon: appIcon } : {}),
     width: 1280, height: 800, minWidth: 900, minHeight: 600,
     title: 'SIFER 360 Licorería - Punto de Venta e Inventario',
     autoHideMenuBar: true,
@@ -2363,6 +2375,7 @@ if (!hasSingleInstanceLock) {
     if (existing) { if (existing.isMinimized()) existing.restore(); existing.focus(); }
   });
   app.whenReady().then(async () => {
+    if (process.platform === 'win32' && typeof app.setAppUserModelId === 'function') app.setAppUserModelId('com.sifer360.licoreria');
     readNetworkConfig();
     if (networkConfig.role !== 'client') await initializeDatabase();
     googleDriveBackup = createGoogleDriveBackup({ app, safeStorage, shell, dialog });
