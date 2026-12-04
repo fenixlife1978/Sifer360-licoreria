@@ -12,3 +12,5 @@ Retry v1.1.16 after repairing lockfile dependency versions.
 
 
 Retrigger release workflow after correcting remaining version metadata assertions.
+
+Retry v1.1.16 after correcting release-notes heading assertion in CI.
