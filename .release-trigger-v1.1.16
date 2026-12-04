@@ -1,0 +1,9 @@
+Release trigger SIFER360 1.1.16 - updated version metadata tests and Install Now/Later updater UI.
+
+Rerun after release metadata test adjustment: 2026-12-03T23:35:51.181Z
+
+fix workflow version assertion
+
+startup check included
+
+Branding/login/logo/icons refresh from main commit eb84d423; publish installers.
