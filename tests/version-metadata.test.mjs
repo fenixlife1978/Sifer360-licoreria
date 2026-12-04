@@ -23,7 +23,7 @@ test('v1.1.16 package, instalador y artefactos Windows usan una versión coheren
   assert.match(buildExe, /SIFER360_GOOGLE_OAUTH_CLIENT_ID/);
   assert.match(desktop, /SIFER360_GOOGLE_OAUTH_CLIENT_ID/);
   assert.match(validation, /SIFER360_GOOGLE_OAUTH_CLIENT_ID/);
-  assert.match(releaseNotes, /SIFER360 Licorería 1\.1\.16/);
+  assert.match(releaseNotes, /# SIFER360 LICORERÍA v1\.1\.16/);
   /* La etiqueta visible del login no puede quedar en una versión anterior. */
   assert.match(access, /Versión 1\.1\.14/);
   assert.match(releaseWorkflow, /SIFER360-1\.1\.16-Instalador\.exe/);
