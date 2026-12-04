@@ -7,3 +7,5 @@ fix workflow version assertion
 startup check included
 
 Branding/login/logo/icons refresh from main commit eb84d423; publish installers.
+
+Retry v1.1.16 after repairing lockfile dependency versions.
