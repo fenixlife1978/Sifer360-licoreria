@@ -58,3 +58,20 @@ test('fiscal bridge bounds request payload and correlates reply to requestId',()
  assert.match(bridge,/result\.requestId!==request\.requestId/);
  assert.match(bridge,/La respuesta del puente no corresponde al requestId enviado/);
 });
+
+test('fiscal bridge performs real LF JSON round-trip and rejects mismatched requestId (Unix)',{skip:process.platform==='win32'},async()=>{
+ const os=require('node:os');const {spawnSync}=require('node:child_process');const crypto=require('node:crypto');
+ const Bridge=require(path.join(root,'electron/fiscal-bridge-client.cjs'));
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sifer-fiscal-bridge-'));const executable=path.join(dir,'fake-bridge.js');
+ try{
+  fs.writeFileSync(executable,'#!/usr/bin/env node\\nlet input="";process.stdin.setEncoding("utf8");process.stdin.on("data",c=>input+=c);process.stdin.on("end",()=>{const req=JSON.parse(input);process.stdout.write(JSON.stringify({protocol:"sifer-fiscal-bridge/v1",ok:true,requestId:req.requestId})+"\\n");});\\n');
+  fs.chmodSync(executable,0o755);
+  const request={protocol:'sifer-fiscal-bridge/v1',action:'status',requestId:crypto.randomUUID()};
+  const result=await Bridge.invoke(executable,request,{timeoutMs:5000});
+  assert.equal(result.requestId,request.requestId);assert.equal(result.ok,true);
+  const wrong=path.join(dir,'wrong-bridge.js');
+  fs.writeFileSync(wrong,'#!/usr/bin/env node\\nlet input="";process.stdin.setEncoding("utf8");process.stdin.on("data",c=>input+=c);process.stdin.on("end",()=>{const req=JSON.parse(input);process.stdout.write(JSON.stringify({protocol:"sifer-fiscal-bridge/v1",ok:true,requestId:"not-the-request"})+"\\n");});\\n');
+  fs.chmodSync(wrong,0o755);
+  await assert.rejects(Bridge.invoke(wrong,request,{timeoutMs:5000}),/no corresponde al requestId/);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
