@@ -62,14 +62,14 @@ test('fiscal bridge performs real LF JSON round-trip and rejects mismatched requ
  const os=require('node:os');const crypto=require('node:crypto');
  const Bridge=require(path.join(root,'electron/fiscal-bridge-client.cjs'));
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sifer-fiscal-bridge-'));const executable=path.join(dir,'fake-bridge.js');
- const fakeSource=['#!/usr/bin/env node','let input="";process.stdin.setEncoding("utf8");process.stdin.on("data",c=>input+=c);process.stdin.on("end",()=>{const req=JSON.parse(input);process.stdout.write(JSON.stringify({protocol:"sifer-fiscal-bridge/v1",ok:true,requestId:req.requestId})+"\\n");});',''].join('\\n');
+ const fakeSource=['#!/usr/bin/env node','let input="";process.stdin.setEncoding("utf8");process.stdin.on("data",c=>input+=c);process.stdin.on("end",()=>{const req=JSON.parse(input);process.stdout.write(JSON.stringify({protocol:"sifer-fiscal-bridge/v1",ok:true,requestId:req.requestId})+String.fromCharCode(10));});',''].join('\n');
  try{
   fs.writeFileSync(executable,fakeSource);fs.chmodSync(executable,0o755);
   const request={protocol:'sifer-fiscal-bridge/v1',action:'status',requestId:crypto.randomUUID()};
   const result=await Bridge.invoke(executable,request,{timeoutMs:5000});
   assert.equal(result.requestId,request.requestId);assert.equal(result.ok,true);
   const wrong=path.join(dir,'wrong-bridge.js');
-  const wrongSource=['#!/usr/bin/env node','let input="";process.stdin.setEncoding("utf8");process.stdin.on("data",c=>input+=c);process.stdin.on("end",()=>{const req=JSON.parse(input);process.stdout.write(JSON.stringify({protocol:"sifer-fiscal-bridge/v1",ok:true,requestId:"not-the-request"})+"\\n");});',''].join('\\n');
+  const wrongSource=['#!/usr/bin/env node','let input="";process.stdin.setEncoding("utf8");process.stdin.on("data",c=>input+=c);process.stdin.on("end",()=>{const req=JSON.parse(input);process.stdout.write(JSON.stringify({protocol:"sifer-fiscal-bridge/v1",ok:true,requestId:"not-the-request"})+String.fromCharCode(10));});',''].join('\n');
   fs.writeFileSync(wrong,wrongSource);fs.chmodSync(wrong,0o755);
   await assert.rejects(Bridge.invoke(wrong,request,{timeoutMs:5000}),/no corresponde al requestId/);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
