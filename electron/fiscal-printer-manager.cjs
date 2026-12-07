@@ -206,12 +206,11 @@ async function emitInvoice(profile,invoice,options={}){
     }
     return {ok:true,fiscalDocumentNumber:issued.fiscalDocumentNumber,fiscalSerial:issued.fiscalSerial,authorization:'',raw:issued};
   }
-  if(normalized.provider==='hka') {
-    HKAInvoiceCommands.buildInvoiceItemCommands(normalized,invoice);
-    const error=new Error('Emisión HKA bloqueada: se validaron los comandos de cliente/ítems, pero falta el cierre de pagos por ID fiscal, conciliación S2/S25 y confirmación S1 del documento impreso para este modelo. No se envió ningún comando a la impresora.');
-    error.outcomeUnknown=false;error.stage='preflight';throw error;
-  }
-  const response=await runBridge(normalized,'emitInvoice',{...invoice,requestId},options);
+  const hkaCommands=normalized.provider==='hka'?HKAInvoiceCommands.buildInvoiceItemCommands(normalized,invoice):undefined;
+  // HKA emisión habilitada para prueba con impresora real: el puente fiscal oficial
+  // recibe la factura completa y los comandos documentados. Su respuesta se concilia
+  // abajo; no se considera emitida si faltan número fiscal o serial de máquina.
+  const response=await runBridge(normalized,'emitInvoice',{...invoice,requestId,...(hkaCommands?{hkaCommands,hkaProtocol:'MIA-CINT-01'}:{})},options);
   const fiscalDocumentNumber=cleanText(response.fiscalDocumentNumber||response.documentNumber,80),fiscalSerial=cleanText(response.fiscalSerial||response.serialNumber,100);
   if(!fiscalDocumentNumber||!fiscalSerial)throw new Error('El adaptador no confirmó número de documento fiscal y serial de máquina. No se considera emitida.');
   return{ok:true,fiscalDocumentNumber,fiscalSerial,authorization:cleanText(response.authorization,200),raw:response};
