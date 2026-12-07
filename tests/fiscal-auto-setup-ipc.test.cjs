@@ -50,3 +50,11 @@ test('fiscal bridge uses actual newline-delimited JSON framing',()=>{
  assert.doesNotMatch(bridge,/split\(\/\\\\r\?\\\\n\/\)/);
  assert.doesNotMatch(bridge,/JSON\.stringify\(request\)\+'\\\\n'/);
 });
+
+test('fiscal bridge bounds request payload and correlates reply to requestId',()=>{
+ const bridge=fs.readFileSync(path.join(root,'electron/fiscal-bridge-client.cjs'),'utf8');
+ assert.match(bridge,/MAX_REQUEST=256\*1024/);
+ assert.match(bridge,/typeof request\.requestId!=='string'/);
+ assert.match(bridge,/result\.requestId!==request\.requestId/);
+ assert.match(bridge,/La respuesta del puente no corresponde al requestId enviado/);
+});
