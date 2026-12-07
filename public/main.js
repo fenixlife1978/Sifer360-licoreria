@@ -6542,13 +6542,13 @@ async function fiscalPrinterConfigDlg(){
     }
     if(e.target.id==='fpDetect'){await detect();return;}
     if(e.target.id==='fpTestPnp'){
-      try{const r=await window.posDesktop.fiscalPrinterTestPnp(profile());$('#fpStatus',el).textContent='Respuesta PNP recibida. Estado impresora: '+r.printerStatus+' · Estado fiscal: '+r.fiscalStatus+' · Última factura: '+r.currentInvoice+' · Último Z: '+r.lastZ+'. '+r.message;}
-      catch(err){$('#fpStatus',el).textContent=err.message;}
+      try{const r=await window.posDesktop.fiscalPrinterTestPnp(profile());draft.diagnosticStatus='success';draft.diagnosticAt=Date.now();drafts[box]=draft;$('#fpStatus',el).textContent='Respuesta PNP recibida. Estado impresora: '+r.printerStatus+' · Estado fiscal: '+r.fiscalStatus+' · Última factura: '+r.currentInvoice+' · Último Z: '+r.lastZ+'. '+r.message;}
+      catch(err){draft.diagnosticStatus='failed';draft.diagnosticAt=Date.now();drafts[box]=draft;$('#fpStatus',el).textContent=err.message;}
       return;
     }
     if(e.target.id==='fpTestPort'){
-      try{const r=await window.posDesktop.fiscalPrinterTestPort(profile());$('#fpStatus',el).textContent=r.message;}
-      catch(err){$('#fpStatus',el).textContent=err.message;}
+      try{const r=await window.posDesktop.fiscalPrinterTestPort(profile());draft.diagnosticStatus=r&&r.ok?'port-opened':'failed';draft.diagnosticAt=Date.now();drafts[box]=draft;$('#fpStatus',el).textContent=r.message;}
+      catch(err){draft.diagnosticStatus='failed';draft.diagnosticAt=Date.now();drafts[box]=draft;$('#fpStatus',el).textContent=err.message;}
       return;
     }
     if(e.target.id==='fpChooseBridge'){
@@ -6557,8 +6557,8 @@ async function fiscalPrinterConfigDlg(){
       return;
     }
     if(e.target.id==='fpTestBridge'){
-      try{const r=await window.posDesktop.fiscalPrinterTestBridge(profile());$('#fpStatus',el).textContent='Adaptador respondió correctamente: '+JSON.stringify(r);}
-      catch(err){$('#fpStatus',el).textContent='Adaptador no validado: '+err.message;}
+      try{const r=await window.posDesktop.fiscalPrinterTestBridge(profile());draft.diagnosticStatus='bridge-responded';draft.diagnosticAt=Date.now();drafts[box]=draft;$('#fpStatus',el).textContent='Adaptador respondió correctamente: '+JSON.stringify(r);}
+      catch(err){draft.diagnosticStatus='failed';draft.diagnosticAt=Date.now();drafts[box]=draft;$('#fpStatus',el).textContent='Adaptador no validado: '+err.message;}
     }
   });
   const saveFiscalConfig={label:'Guardar configuración',primary:true,fn:async()=>{
