@@ -301,3 +301,14 @@ test('maps authenticated caja, cashier and terminal to PNP fiscal footer lines',
  });
  assert.deepEqual(mapped.footerLines,['CAJA: 02','CAJERO: Cajero 02','TERMINAL: POS-02']);
 });
+
+test('HKA POS invoice preflights real item protocol then safely blocks unverified payment closure before any fiscal transmission',async()=>{
+ const invoice={idempotencyKey:'SIFER-HKA-TEST-01',customer:{rif:'J-12345678-9',name:'Cliente'},lines:[{code:'123',description:'Producto',quantity:1,unitPriceVes:10,netVes:10,taxRate:0}],totals:{taxableBaseVes:10,totalVes:10},payments:[{id:'cash',amount:10}]};
+ await assert.rejects(()=>manager.emitInvoice({provider:'hka',model:'HKA80',port:'COM4',enabled:true},invoice,{platform:'win32',execFileAsync:async()=>{throw new Error('No debe abrir ni transmitir en preflight');}}),error=>{
+  assert.match(error.message,/Emisión HKA bloqueada/);assert.equal(error.outcomeUnknown,false);assert.equal(error.stage,'preflight');return true;
+ });
+});
+test('HKA POS invoice rejects unsupported tax rate before any hardware call',async()=>{
+ const invoice={idempotencyKey:'SIFER-HKA-TEST-02',customer:{name:'Cliente'},lines:[{description:'Producto',quantity:1,unitPriceVes:10,netVes:10,taxRate:12}],totals:{taxableBaseVes:10,totalVes:10},payments:[{id:'cash',amount:10}]};
+ await assert.rejects(()=>manager.emitInvoice({provider:'hka',model:'HKA80',port:'COM4',enabled:true},invoice,{platform:'win32',execFileAsync:async()=>{throw new Error('No debe llamar hardware');}}),/Alícuota 12%/);
+});
