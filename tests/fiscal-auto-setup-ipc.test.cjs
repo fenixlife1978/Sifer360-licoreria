@@ -22,3 +22,15 @@ test('fiscal auto-setup integration does not add a parallel serial transport',()
  assert.match(service,/Manager\.testSerialPort/);
  assert.match(service,/Manager\.testPnpFiscalStatus/);
 });
+
+test('existing fiscal printer dialog loads catalog and persists selected model per cashbox in SQLite config',()=>{
+ const ui=fs.readFileSync(path.join(root,'public/main.js'),'utf8');
+ assert.match(ui,/async function fiscalPrinterConfigDlg\(\)/);
+ assert.match(ui,/S\.cfg\.fiscalPrinters&&S\.cfg\.fiscalPrinters\[boxId\]/);
+ assert.match(ui,/catalogDriverId:saved\.catalogDriverId/);
+ assert.match(ui,/diagnosticStatus:saved\.diagnosticStatus/);
+ assert.match(ui,/id=\"fpCatalogDriver\"/);
+ assert.match(ui,/window\.posDesktop\.fiscalAutoCatalog\(\)/);
+ assert.match(ui,/draft\.catalogDriverId=item\.id/);
+ assert.match(ui,/diagnosticAt:draft\.diagnosticAt/);
+});
