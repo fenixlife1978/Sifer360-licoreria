@@ -75,3 +75,19 @@ test('fiscal bridge performs real LF JSON round-trip and rejects mismatched requ
   await assert.rejects(Bridge.invoke(wrong,request,{timeoutMs:5000}),/no corresponde al requestId/);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('fiscal payload contract rejects missing sale identity, invalid tax and credit note without source invoice',()=>{
+ const Contract=require(path.join(root,'electron/fiscal-device-contract.cjs'));
+ const base={documentType:'invoice',requestId:'req-1',posSaleId:'sale-1',items:[{quantity:1,unitPrice:10,taxCategory:'general'}]};
+ assert.equal(Contract.validatePayload(base),base);
+ assert.throws(()=>Contract.validatePayload({...base,requestId:''}),/requestId y posSaleId/);
+ assert.throws(()=>Contract.validatePayload({...base,items:[{quantity:1,unitPrice:10,taxCategory:'unknown'}]}),/Categoría fiscal no reconocida/);
+ assert.throws(()=>Contract.validatePayload({...base,documentType:'credit_note'}),/factura original/);
+});
+test('fiscal status never reports ready with paper fault, open receipt or unverified connectivity',()=>{
+ const Contract=require(path.join(root,'electron/fiscal-device-contract.cjs'));
+ const ready={ok:true,deviceConnected:true,fiscalReady:true,paperOut:false,coverOpen:false,fiscalMemoryFull:false,openDocumentType:'none'};
+ assert.equal(Contract.normalizeStatus(ready).status.readyToPrint,true);
+ for(const override of [{paperOut:true},{coverOpen:true},{fiscalMemoryFull:true},{openDocumentType:'invoice'},{deviceConnected:false}])
+  assert.equal(Contract.normalizeStatus({...ready,...override}).status.readyToPrint,false);
+});
