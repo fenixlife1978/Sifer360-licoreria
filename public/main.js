@@ -6352,7 +6352,7 @@ async function fiscalPrinterConfigDlg(){
     pnp:{label:'PNP / Desarrollos PNP',files:['pnpdll.dll','pnpdll64.dll']},
     hasar:{label:'Hasar',files:[]}
   };
-  const readSavedDraft=boxId=>{const saved=(S.cfg.fiscalPrinters&&S.cfg.fiscalPrinters[boxId])||{};return{provider:saved.provider||'hka',model:saved.model||'',port:saved.port||'',baudRate:saved.baudRate||9600,dataBits:saved.dataBits||8,parity:saved.parity||'none',stopBits:saved.stopBits||1,timeoutMs:saved.timeoutMs||8000,bridgePath:saved.bridgePath||'',sdkPaths:Object.assign({},saved.sdkPaths||{}),enabled:saved.enabled===true};};
+  const readSavedDraft=boxId=>{const saved=(S.cfg.fiscalPrinters&&S.cfg.fiscalPrinters[boxId])||{};return{provider:saved.provider||'hka',catalogDriverId:saved.catalogDriverId||'',model:saved.model||'',port:saved.port||'',diagnosticStatus:saved.diagnosticStatus||'pending',diagnosticAt:saved.diagnosticAt||null,baudRate:saved.baudRate||9600,dataBits:saved.dataBits||8,parity:saved.parity||'none',stopBits:saved.stopBits||1,timeoutMs:saved.timeoutMs||8000,bridgePath:saved.bridgePath||'',sdkPaths:Object.assign({},saved.sdkPaths||{}),enabled:saved.enabled===true};};
   let draft=readSavedDraft(box);
   const drafts={[box]:draft};
   const boxOptions=boxes.map(x=>'<option value="'+esc(x.id)+'" '+(String(x.id)===box?'selected':'')+'>'+esc(x.id)+' — '+esc(x.name||('Caja '+x.id))+'</option>').join('');
@@ -6374,7 +6374,7 @@ async function fiscalPrinterConfigDlg(){
     '<div class="group" style="border-color:#d7a44b;background:#fff9e9"><b>Importante:</b> la prueba COM solo abre y cierra el puerto. No emite facturas ni modifica la memoria fiscal. No se habilitará emisión fiscal real hasta instalar y validar el adaptador específico del modelo con el fabricante.</div></div>');
   const profile=()=>{
     const provider=$('#fpProvider',el).value;
-    return {provider,model:$('#fpModel',el).value.trim(),port:$('#fpPort',el).value.trim(),baudRate:Number($('#fpBaud',el).value),dataBits:Number($('#fpBits',el).value),parity:$('#fpParity',el).value,stopBits:Number($('#fpStop',el).value),timeoutMs:Number($('#fpTimeout',el).value),bridgePath:$('#fpBridge',el).value.trim(),sdkPaths:Object.assign({},draft.sdkPaths),enabled:$('#fpEnabled',el).checked};
+    return {provider,catalogDriverId:draft.catalogDriverId||'',diagnosticStatus:draft.diagnosticStatus||'pending',diagnosticAt:draft.diagnosticAt||null,model:$('#fpModel',el).value.trim(),port:$('#fpPort',el).value.trim(),baudRate:Number($('#fpBaud',el).value),dataBits:Number($('#fpBits',el).value),parity:$('#fpParity',el).value,stopBits:Number($('#fpStop',el).value),timeoutMs:Number($('#fpTimeout',el).value),bridgePath:$('#fpBridge',el).value.trim(),sdkPaths:Object.assign({},draft.sdkPaths),enabled:$('#fpEnabled',el).checked};
   };
   const drawPendingJobs=()=>{
     const jobs=(S.fiscalPrinterJobs||[]).filter(job=>String(job.cashbox)===String(box)&&['pending','uncertain'].includes(job.status));
