@@ -1,0 +1,19 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const HKA=require('../electron/hka-fiscal-driver.cjs');
+const Protocol=require('../electron/hka-fiscal-protocol.cjs');
+test('HKA serial driver queries status over selected COM without sending invoice commands',async()=>{
+ const body=Buffer.from([0x02,0x01,0x02,0x03]);const response=Buffer.concat([body,Buffer.from([Protocol.lrc(body)])]);
+ let scriptSeen='';
+ const result=await HKA.queryStatus({provider:'hka',model:'HKA80',port:'COM8',baudRate:9600},{platform:'win32',execFileAsync:async(_cmd,args)=>{scriptSeen=args.at(-1);return{stdout:response.toString('base64')}}});
+ assert.match(scriptSeen,/SerialPort/);assert.match(scriptSeen,/DiscardInBuffer/);assert.match(scriptSeen,/Write\(\[byte\]\@\(5\)/);
+ assert.equal(result.deviceConnected,true);assert.equal(result.responseReceived,true);assert.equal(result.sts1,1);assert.equal(result.sts2,2);assert.equal(result.canEmitFiscalDocuments,false);assert.equal(result.ready,false);
+});
+test('HKA serial driver refuses non-HKA profiles and malformed COM ports before I/O',async()=>{
+ await assert.rejects(HKA.queryStatus({provider:'pnp',port:'COM1'},{platform:'win32'}),/solo aplica/);
+ await assert.rejects(HKA.queryStatus({provider:'hka',port:'COM0'},{platform:'win32'}),/puerto COM válido/);
+});
+test('HKA direct status transport is Windows-only',async()=>{
+ await assert.rejects(HKA.queryStatus({provider:'hka',port:'COM1'},{platform:'linux'}),/requiere Windows/);
+});
