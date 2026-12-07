@@ -54,7 +54,7 @@ test('la emisión exige clave idempotente y puente autorizado', async () => {
   await assert.rejects(() => manager.emitInvoice(
     {provider:'hka',port:'COM4'},
     {idempotencyKey:'sale-01',total:10}
-  ), /puente fiscal/);
+  ), /Puente fiscal local no encontrado/);
 });
 
 
