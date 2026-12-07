@@ -10,7 +10,7 @@ const STX=0x02, ETX=0x03, ENQ=0x05, ACK=0x06, NAK=0x15, EOT=0x04, ETB=0x17;
 const PROTOCOL='hka-ve-direct/v1';
 function lrc(bytes){
  let value=0;
- for(const byte of bytes)value^=byte;
+ for(const byte of bytes.subarray(bytes[0]===STX?1:0))value^=byte;
  return value&0xff;
 }
 function encodeCommand(command){
