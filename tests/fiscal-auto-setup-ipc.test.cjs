@@ -42,3 +42,11 @@ test('fiscal diagnostics update per-cashbox draft status and timestamp for PNP, 
  assert.match(ui,/draft\.diagnosticStatus='bridge-responded';draft\.diagnosticAt=Date\.now\(\)/);
  assert.match(ui,/S\.cfg\.fiscalPrinters\[box\]=p/);
 });
+
+test('fiscal bridge uses actual newline-delimited JSON framing',()=>{
+ const bridge=fs.readFileSync(path.join(root,'electron/fiscal-bridge-client.cjs'),'utf8');
+ assert.match(bridge,/split\(\/\\r\?\\n\/\)/);
+ assert.match(bridge,/child\.stdin\.end\(JSON\.stringify\(request\)\+'\\n'\)/);
+ assert.doesNotMatch(bridge,/split\(\/\\\\r\?\\\\n\/\)/);
+ assert.doesNotMatch(bridge,/JSON\.stringify\(request\)\+'\\\\n'/);
+});
