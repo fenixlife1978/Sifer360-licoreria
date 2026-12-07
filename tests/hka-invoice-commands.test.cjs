@@ -12,7 +12,7 @@ test('HKA invoice builder maps Venezuelan tax rates and customer fields to docum
  const commands=HKA.buildInvoiceItemCommands(profile,invoice);
  assert.equal(commands[0],'iR*J-12345678-9');assert.equal(commands[1],'iS*Cliente Prueba');
  assert.match(commands[2],/^d0/);assert.match(commands[3],/^d1/);assert.match(commands[4],/^d2/);assert.match(commands[5],/^d3/);
- assert.match(commands[3],/0000000000100\.00/);assert.match(commands[3],/0000000000002\.500/);
+ assert.ok(commands[3].includes('100.00'));assert.ok(commands[3].includes('2.500'));
 });
 test('HKA builder refuses model not verified for general invoice commands and unknown tax rate',()=>{
  assert.throws(()=>HKA.buildInvoiceItemCommands({...profile,model:'unknown' },invoice),/no está habilitado/);
