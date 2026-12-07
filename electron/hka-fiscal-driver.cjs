@@ -1,7 +1,7 @@
 'use strict';
 const Protocol=require('./hka-fiscal-protocol.cjs');
 const fs=require('node:fs');const path=require('node:path');const {execFile}=require('node:child_process');const {promisify}=require('node:util');const execFileAsync=promisify(execFile);
-function cleanPort(value){const port=String(value||'').trim().toUpperCase();if(!/^COM[1-9]\\d{0,2}$/.test(port))throw new Error('HKA requiere un puerto COM válido.');return port;}
+function cleanPort(value){const port=String(value||'').trim().toUpperCase();if(!/^COM[1-9]\d{0,2}$/.test(port))throw new Error('HKA requiere un puerto COM válido.');return port;}
 async function queryStatus(profile,options={}){
  if(profile.provider!=='hka')throw new Error('El controlador HKA solo aplica al fabricante HKA.');
  const port=cleanPort(profile.port);if((options.platform||process.platform)!=='win32')throw new Error('El transporte serial HKA directo requiere Windows.');
