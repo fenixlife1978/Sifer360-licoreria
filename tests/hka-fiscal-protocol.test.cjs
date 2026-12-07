@@ -33,3 +33,8 @@ test('HKA control reply parser recognizes ACK/NAK/EOT and rejects unknown respon
  assert.equal(HKA.decodeControlResponse(Buffer.from([0x04])).name,'EOT');
  assert.throws(()=>HKA.decodeControlResponse(Buffer.from([0x00])),/no reconocida/);
 });
+
+test('HKA LRC matches published MIA-CINT-01 example STX-I0X-ETX-LRC 22',()=>{
+ const frame=HKA.encodeCommand('I0X');
+ assert.deepEqual(frame,Buffer.from([0x02,0x49,0x30,0x58,0x03,0x22]));
+});
