@@ -3,6 +3,7 @@ const Catalog=require('./fiscal-driver-catalog.cjs');
 const Contract=require('./fiscal-device-contract.cjs');
 const Bridge=require('./fiscal-bridge-client.cjs');
 const Manager=require('./fiscal-printer-manager.cjs');
+const HKA=require('./hka-fiscal-driver.cjs');
 
 /**
  * Facade for the automatic fiscal setup wizard.
@@ -16,7 +17,10 @@ async function testPort(profile,options={}){return Manager.testSerialPort(profil
 async function diagnose(profile,options={}){
  const basic=Manager.getSdkStatus(profile);
  let physical=null;
- if(profile&&profile.provider==='pnp'){
+ if(profile&&profile.provider==='hka'){
+  try{physical=await HKA.queryStatus(profile,options);}
+  catch(error){physical={ok:false,ready:false,message:error.message};}
+ }else if(profile&&profile.provider==='pnp'){
   try{physical=await Manager.testPnpFiscalStatus(profile,options);}
   catch(error){physical={ok:false,ready:false,message:error.message};}
  }else if(basic.configured){
