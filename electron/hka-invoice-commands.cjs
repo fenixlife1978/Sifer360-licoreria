@@ -4,7 +4,7 @@ const HKA_SUPPORTED_GENERAL_MODELS=new Set(['HKA80','HKA112','HKA80PP9','HKA112P
 function text(value,max,label){const s=String(value==null?'':value).trim();if(!s||s.length>max||/[\\r\\n\\x00-\\x1f]/.test(s))throw new Error(label+' inválido o contiene caracteres de control.');return s;}
 function decimal(value,scale,label){const n=Number(value);if(!Number.isFinite(n)||n<0)throw new Error(label+' debe ser un monto/cantidad no negativo.');return n.toFixed(scale);}
 function fixedDigits(value,width,label){const s=String(value);if(!/^\\d+$/.test(s)||s.length>width)throw new Error(label+' supera el formato numérico del protocolo HKA.');return s.padStart(width,'0');}
-function buildInvoiceCommands(profile,invoice){
+function buildInvoiceItemCommands(profile,invoice){
  const model=String(profile.model||'').trim().toUpperCase();
  if(!HKA_SUPPORTED_GENERAL_MODELS.has(model))throw new Error('El protocolo de factura general HKA no está habilitado para el modelo '+(profile.model||'desconocido')+'. Confirme compatibilidad en el manual del fabricante.');
  if(!invoice||!Array.isArray(invoice.lines)||!invoice.lines.length)throw new Error('La factura HKA necesita al menos un renglón.');
