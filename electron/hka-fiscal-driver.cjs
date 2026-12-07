@@ -1,5 +1,6 @@
 'use strict';
 const Protocol=require('./hka-fiscal-protocol.cjs');
+const fs=require('node:fs');const path=require('node:path');const {execFile}=require('node:child_process');const {promisify}=require('node:util');const execFileAsync=promisify(execFile);
 function cleanPort(value){const port=String(value||'').trim().toUpperCase();if(!/^COM[1-9]\\d{0,2}$/.test(port))throw new Error('HKA requiere un puerto COM válido.');return port;}
 async function queryStatus(profile,options={}){
  if(profile.provider!=='hka')throw new Error('El controlador HKA solo aplica al fabricante HKA.');
@@ -12,4 +13,22 @@ async function queryStatus(profile,options={}){
  const response=Buffer.from(String(stdout||'').trim(),'base64');const decoded=Protocol.decodeStatusFrame(response);
  return {...decoded,ok:true,deviceConnected:true,responseReceived:true,brand:'The Factory HKA',model:String(profile.model||'unknown'),port,baudRate:baud,canEmitFiscalDocuments:false,message:decoded.message+' La lectura es de solo consulta; emisión fiscal aún requiere la secuencia certificada del modelo/firmware.'};
 }
-module.exports={queryStatus,cleanPort};
+async function invokeIntTFHKA(profile,method,parameter='',options={}){
+ if(profile.provider!=='hka')throw new Error('IntTFHKA solo aplica al fabricante HKA.');
+ const exe=String(profile.sdkPaths&&profile.sdkPaths['IntTFHKA.exe']||profile.intTfhkaPath||'').trim();
+ if(!exe||!path.isAbsolute(exe)||!fs.existsSync(exe))throw new Error('No se encontró IntTFHKA.exe oficial configurado. Descargue el paquete del fabricante y seleccione su ejecutable.');
+ const allowed=new Set(['CheckFprinter','ReadFpStatus','SendCmd','SendFileCmd','UploadReportCmdSplit','UploadStatusCmdSplit']);
+ if(!allowed.has(method))throw new Error('Función IntTFHKA no permitida.');
+ if(method==='SendCmd'&&(!parameter||/[\\r\\n\\x00]/.test(parameter)))throw new Error('Comando HKA vacío o con salto de línea.');
+ const timeout=Math.min(180000,Math.max(5000,Number(options.timeoutMs)||30000));
+ const before=(()=>{try{return fs.statSync(path.join(path.dirname(exe),'STATUS_ERROR.txt')).mtimeMs;}catch{return 0;}})();
+ const args=[method];if(parameter!=='')args.push(String(parameter));
+ const {stdout,stderr}=await (options.execFileAsync||execFileAsync)(exe,args,{cwd:path.dirname(exe),windowsHide:true,timeout,maxBuffer:1024*1024});
+ let statusFile=null;try{const file=path.join(path.dirname(exe),'STATUS_ERROR.txt');const stat=fs.statSync(file);if(stat.mtimeMs>=before)statusFile=fs.readFileSync(file,'utf8').trim();}catch{}
+ if(!statusFile&&!String(stdout||'').trim())throw new Error('IntTFHKA no devolvió stdout ni STATUS_ERROR.txt actualizado; resultado no verificable.');
+ const status=statusFile?statusFile.split(/[|;\\t]/).map(x=>x.trim()):[];
+ const ok=/^(true|1)$/i.test(status[0]||String(stdout||'').trim());
+ const statusCode=status.length>1?status[1]:null;const errorCode=status.length>2?status[2]:null;
+ return {ok,method,statusCode,errorCode,statusFile:statusFile||'',stdout:String(stdout||'').slice(0,2000),stderr:String(stderr||'').slice(0,1000),message:ok?'IntTFHKA informó ejecución exitosa; confirme el resultado fiscal y el número de documento antes de contabilizar.':'IntTFHKA no confirmó ejecución exitosa. No reintentar automáticamente comandos fiscales.'};
+}
+module.exports={queryStatus,cleanPort,invokeIntTFHKA};
