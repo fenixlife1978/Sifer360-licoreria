@@ -34,3 +34,11 @@ test('existing fiscal printer dialog loads catalog and persists selected model p
  assert.match(ui,/draft\.catalogDriverId=item\.id/);
  assert.match(ui,/diagnosticAt:draft\.diagnosticAt/);
 });
+
+test('fiscal diagnostics update per-cashbox draft status and timestamp for PNP, COM and bridge checks',()=>{
+ const ui=fs.readFileSync(path.join(root,'public/main.js'),'utf8');
+ assert.match(ui,/draft\.diagnosticStatus='success';draft\.diagnosticAt=Date\.now\(\)/);
+ assert.match(ui,/draft\.diagnosticStatus=r&&r\.ok\?'port-opened':'failed';draft\.diagnosticAt=Date\.now\(\)/);
+ assert.match(ui,/draft\.diagnosticStatus='bridge-responded';draft\.diagnosticAt=Date\.now\(\)/);
+ assert.match(ui,/S\.cfg\.fiscalPrinters\[box\]=p/);
+});
