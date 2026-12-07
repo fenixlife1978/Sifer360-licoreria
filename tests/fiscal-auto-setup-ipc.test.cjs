@@ -91,3 +91,10 @@ test('fiscal status never reports ready with paper fault, open receipt or unveri
  for(const override of [{paperOut:true},{coverOpen:true},{fiscalMemoryFull:true},{openDocumentType:'invoice'},{deviceConnected:false}])
   assert.equal(Contract.normalizeStatus({...ready,...override}).status.readyToPrint,false);
 });
+
+test('existing fiscal invoice path uses the hardened shared bridge client',()=>{
+ const manager=fs.readFileSync(path.join(root,'electron/fiscal-printer-manager.cjs'),'utf8');
+ assert.match(manager,/require\('\.\/fiscal-bridge-client\.cjs'\)/);
+ assert.match(manager,/return FiscalBridgeClient\.invoke\(p\.bridgePath,request/);
+ assert.doesNotMatch(manager,/child\.stdin\.end\(JSON\.stringify\(request\)\+'\\\\n'\)/);
+});
