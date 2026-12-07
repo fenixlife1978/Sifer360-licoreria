@@ -16,5 +16,5 @@ test('catálogo identifica PNP nativo y no declara SDK de terceros verificados',
  const c=Catalog.list();assert.ok(c.drivers.some(d=>d.id==='pnp-native'&&d.bridgeRequired===false));assert.ok(c.drivers.filter(d=>d.id!=='pnp-native').every(d=>d.verifiedPackage===false));
 });
 test('bridge rechaza protocolo y acción desconocidos antes de ejecutar binario',async()=>{
- await assert.rejects(()=>Bridge.invoke('/missing.exe',{protocol:'bad',action:'status'}),/Comando\/contrato/);
+ await assert.rejects(()=>Bridge.invoke('/missing.exe',{protocol:'bad',action:'status'}),/Comando\/contrato del puente inválido/);
 });
