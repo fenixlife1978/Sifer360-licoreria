@@ -18,7 +18,7 @@ async function diagnose(profile,options={}){
  const basic=Manager.getSdkStatus(profile);
  let physical=null;
  if(profile&&profile.provider==='hka'){
-  try{physical=await HKA.queryStatus(profile,options);}
+  try{physical=profile.sdkPaths&&profile.sdkPaths['IntTFHKA.exe']?await HKA.invokeIntTFHKA(profile,'ReadFpStatus','',options):await HKA.queryStatus(profile,options);if(physical&&physical.ok===true&&physical.method==='ReadFpStatus'){physical={...physical,ready:false,deviceConnected:true,responseReceived:true,canEmitFiscalDocuments:false,message:'IntTFHKA ejecutó ReadFpStatus; el status/error y la disponibilidad fiscal deben verificarse para el modelo antes de permitir emisión.'};}}
   catch(error){physical={ok:false,ready:false,message:error.message};}
  }else if(profile&&profile.provider==='pnp'){
   try{physical=await Manager.testPnpFiscalStatus(profile,options);}
