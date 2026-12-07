@@ -18,3 +18,7 @@ Factura y nota de crédito requieren `requestId` y `posSaleId`, artículos con c
 
 ## Limitación
 El catálogo/fachada queda listo para enlazarse con la pantalla de configuración de caja; los SDK privados y el ejecutable x86 del fabricante/bridge no pueden generarse ni autenticarse desde código fuente sin paquetes y documentación del proveedor.
+
+## IPC Electron ya conectado
+
+El proceso principal registra `fiscal-auto:catalog`, `get-driver`, `scan-ports`, `test-port`, `diagnose`, `validate-payload`, `verify-package` y `normalize-status`. El preload aislado expone los métodos equivalentes `fiscalAutoCatalog`, `fiscalAutoGetDriver`, `fiscalAutoScanPorts`, `fiscalAutoTestPort`, `fiscalAutoDiagnose`, `fiscalAutoValidatePayload`, `fiscalAutoVerifyPackage` y `fiscalAutoNormalizeStatus` al renderer mediante `contextBridge`; no se habilita Node.js en la interfaz. El servicio sigue delegando la enumeración, prueba de puerto y PNP en el manager fiscal existente, sin emitir comandos durante la detección. La verificación de paquete exige un manifiesto explícito con SHA-256 y tamaño, no instala paquetes ni inventa firmas/URLs. Esta integración expone capacidades al frontend, pero no constituye por sí sola un wizard visual completo ni persistencia de perfil por caja.
