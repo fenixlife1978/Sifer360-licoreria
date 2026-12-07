@@ -21,6 +21,7 @@ const { createAccountingSessionGuard } = require('./accounting-auth.cjs');
 const { assertAccountingSettingsChange, assertAccountingPeriodChange, assertAccountingPeriodCanClose, assertAccountingPeriodWritable } = require('./accounting-policy.cjs');
 const { buildAccountingSourceEvents } = require('../src/accounting/source-events.cjs');
 const FiscalPrinterManager = require('./fiscal-printer-manager.cjs');
+const FiscalAutoSetup = require('./fiscal-auto-setup-service.cjs');
 const { createGoogleDriveBackup } = require('./google-drive-backup.cjs');
 const { sqliteDatabaseToJson } = require('./sqlite-json-export.cjs');
 const { createLegacyBackupTaskRetirer } = require('./legacy-backup-task.cjs');
@@ -2256,6 +2257,15 @@ function registerIpc() {
   ipcMain.handle('printer:list', async () => PrinterManager.listPrinters());
   ipcMain.handle('printer:print-ticket', async (_e, printerName, text, options = {}) => PrinterManager.printTicket(printerName, text, options));
   ipcMain.handle('printer:test', async (_e, printerName, options = {}) => PrinterManager.printTicket(printerName, 'SIFER360 LICORERIA\nPRUEBA DE IMPRESION\nTicket no fiscal\n\n', { columns: Number(options.columns)||42 }));
+  // Automatic fiscal setup API: reuses the existing manager/PNP transport; never emits fiscal commands during discovery.
+  ipcMain.handle('fiscal-auto:catalog', async () => FiscalAutoSetup.catalog());
+  ipcMain.handle('fiscal-auto:get-driver', async (_event, driverId) => FiscalAutoSetup.getDriver(driverId));
+  ipcMain.handle('fiscal-auto:scan-ports', async (_event, options = {}) => FiscalAutoSetup.scanPorts(options));
+  ipcMain.handle('fiscal-auto:test-port', async (_event, profile = {}, options = {}) => FiscalAutoSetup.testPort(profile, options));
+  ipcMain.handle('fiscal-auto:diagnose', async (_event, profile = {}, options = {}) => FiscalAutoSetup.diagnose(profile, options));
+  ipcMain.handle('fiscal-auto:validate-payload', async (_event, payload = {}) => FiscalAutoSetup.validateFiscalPayload(payload));
+  ipcMain.handle('fiscal-auto:verify-package', async (_event, filePath, manifest = {}) => FiscalAutoSetup.verifyPackage(filePath, manifest));
+  ipcMain.handle('fiscal-auto:normalize-status', async (_event, raw = {}, context = {}) => FiscalAutoSetup.normalizeDeviceStatus(raw, context));
   ipcMain.handle('fiscal-printer:list-ports', async () => FiscalPrinterManager.listSerialPorts());
   ipcMain.handle('fiscal-printer:select-file', async (_e, kind = 'sdk') => {
     const filters = kind === 'bridge'
