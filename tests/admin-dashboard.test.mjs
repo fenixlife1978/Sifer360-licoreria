@@ -40,7 +40,7 @@ test('login form remains writable and restores cursor focus after logout shell r
 
 test('login recovers keyboard focus after Electron window regains focus without stealing an active field', () => {
   assert.match(access, /Electron puede devolver el foco nativo a la ventana/);
-  assert.match(access, /window\.addEventListener\('focus',\(\)=>\{/);
+  assert.match(access, /window\.addEventListener\('focus',restoreLoginFocus\)/);
   assert.match(access, /if\(active===user\|\|active===password\)return/);
   assert.match(access, /requestAnimationFrame\(\(\)=>\{if\(user\.isConnected&&document\.body\.classList\.contains\('sa-locked'\)\)/);
   assert.match(access, /user\.setSelectionRange\(user\.value\.length,user\.value\.length\)/);
@@ -49,8 +49,8 @@ test('login recovers keyboard focus after Electron window regains focus without 
 test('Electron native focus restoration is safely exposed and wired to login-only recovery', () => {
   assert.match(preload, /onWindowFocusRestored: callback =>/);
   assert.match(preload, /ipcRenderer\.on\('sifer-window:focus-restored', listener\)/);
-  assert.match(main, /win\.on\('focus', \(\) =>/);
-  assert.match(main, /win\.webContents\.send\('sifer-window:focus-restored'\)/);
+  assert.match(electronMain, /win\.on\('focus', \(\) =>/);
+  assert.match(electronMain, /win\.webContents\.send\('sifer-window:focus-restored'\)/);
   assert.match(access, /window\.posDesktop\.onWindowFocusRestored\(restoreLoginFocus\)/);
   assert.match(access, /if\(!document\.body\.classList\.contains\('sa-locked'\)\)return/);
 });
