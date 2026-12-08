@@ -104,7 +104,7 @@ namespace SiferBematechBridge
     static StatusResult ReadStatus(IntPtr lib)
     {
       var fn=Native.GetDelegate<Native.Status>(lib,"Bematech_FI_RetornoImpressora");
-      if(fn==null)return(false,false,"","No existe Bematech_FI_RetornoImpressora.");
+      if(fn==null)return new StatusResult { ok=false, ready=false, code="", message="No existe Bematech_FI_RetornoImpresora." };
       short ack=0,st1=0,st2=0;
       int rc=fn(ref ack,ref st1,ref st2);
       bool ok=rc==1;
