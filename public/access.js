@@ -329,6 +329,8 @@ async function logout(){
   }
   usersCache=[];
   const old=$('#sifer-access');if(old)old.remove();
+  document.body.classList.add('sa-locked');
+  const appRoot=$('#win');if(appRoot){appRoot.inert=true;appRoot.setAttribute('inert','');appRoot.style.pointerEvents='none';}
   shell();
 }
 function renderBootstrap(){
