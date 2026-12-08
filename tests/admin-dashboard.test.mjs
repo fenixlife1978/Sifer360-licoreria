@@ -264,3 +264,14 @@ test('compras muestra precio anterior por proveedor y permite editar nuevo preci
   assert.match(compras, /if\(t\.id==='cpSup'\)\{supIdx=\+t\.value;pLines\.forEach\(line=>\{line\.costEdited=false;/);
   assert.match(compras, /const last=getLastPurchaseCost\(line\.code\),product=prod\(line\.code\);line\.cost=last===null\?Number\(product&&product\.cost\|\|0\):last;/);
 });
+
+test('POS dialog keeps editable fields interactive and restores focus without unlocking derived fields', () => {
+  const openWin = main.slice(main.indexOf('function openWin(o){'), main.indexOf('function closeWin(silent)'));
+  assert.match(openWin, /document\.body\.appendChild\(bd\)/);
+  assert.match(openWin, /input:not\(\[readonly\]\),select/);
+  assert.match(openWin, /f\.focus\(\)/);
+  assert.match(openWin, /El backdrop ya bloquea la interacción con el POS/);
+  assert.doesNotMatch(openWin, /querySelectorAll\('input'\).*disabled=false/);
+  assert.match(main, /if\(\/INPUT\|SELECT\|TEXTAREA\/\.test\(tag\)\)return/);
+  assert.match(main, /input:not\(\[readonly\]\)/);
+});
