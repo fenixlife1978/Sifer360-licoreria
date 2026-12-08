@@ -100,7 +100,8 @@ namespace SiferBematechBridge
       }
     }
     static string S(System.Collections.ArrayList a,int i) { return Convert.ToString(a[i] ?? ""); }
-    static (bool ok,bool ready,string code,string message) ReadStatus(IntPtr lib)
+    sealed class StatusResult { public bool ok; public bool ready; public string code; public string message; }
+    static StatusResult ReadStatus(IntPtr lib)
     {
       var fn=Native.GetDelegate<Native.Status>(lib,"Bematech_FI_RetornoImpressora");
       if(fn==null)return(false,false,"","No existe Bematech_FI_RetornoImpressora.");
@@ -109,7 +110,7 @@ namespace SiferBematechBridge
       bool ok=rc==1;
       // Manufacturer documents ACK/ST1/ST2 as integer/short outputs; success is 6,0,0.
       bool ready=ok && ack==6 && st1==0 && st2==0;
-      return(ok,ready,ack+"|"+st1+"|"+st2,ok?(ready?"ACK y estados limpios":"Respuesta fiscal no lista: "+ack+"|"+st1+"|"+st2):"Consulta de retorno Bematech falló con código "+rc);
+      return new StatusResult { ok=ok, ready=ready, code=ack+"|"+st1+"|"+st2, message=ok?(ready?"ACK y estados limpios":"Respuesta fiscal no lista: "+ack+"|"+st1+"|"+st2):"Consulta de retorno Bematech falló con código "+rc };
     }
     static string ReadIdentity(IntPtr lib,string name,int capacity)
     {
