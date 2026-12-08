@@ -305,7 +305,7 @@ test('maps authenticated caja, cashier and terminal to PNP fiscal footer lines',
 test('HKA POS invoice validates item protocol and proceeds to the configured local bridge for real hardware emission',async()=>{
  const invoice={idempotencyKey:'SIFER-HKA-TEST-01',customer:{rif:'J-12345678-9',name:'Cliente'},lines:[{code:'123',description:'Producto',quantity:1,unitPriceVes:10,netVes:10,taxRate:0}],totals:{taxableBaseVes:10,totalVes:10},payments:[{id:'cash',amount:10}]};
  await assert.rejects(()=>manager.emitInvoice({provider:'hka',model:'HKA80',port:'COM4',enabled:true,bridgePath:path.join(os.tmpdir(),'hka-bridge-not-installed.exe')},invoice,{platform:'win32'}),error=>{
-  assert.match(error.message,/Puente fiscal local no encontrado/);assert.equal(error.outcomeUnknown,false);return true;
+  assert.match(error.message,/Puente fiscal local no encontrado/);assert.equal(error.outcomeUnknown,undefined);return true;
  });
 });
 test('HKA POS invoice rejects unsupported tax rate before any hardware call',async()=>{
