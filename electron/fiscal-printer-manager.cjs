@@ -14,6 +14,7 @@ const BinaryArchitecture = require('./binary-architecture.cjs');
 const execFileAsync = promisify(execFile);
 
 const PROVIDERS = Object.freeze({
+  cgtechs:{id:'cgtechs',label:'CGtechs / Máquina Fiscal CG',sdkFiles:[],sdkGroups:[],models:['Máquina Fiscal CG Serie Profesional (confirmar modelo y firmware exactos)']},
   hka:{id:'hka',label:'The Factory HKA',sdkFiles:['TfhkaNet.dll','tfhkaif.dll','IntTFHKA.exe'],sdkGroups:[['TfhkaNet.dll','tfhkaif.dll']],models:['HKA80','HKA112','HKA80PP9','HKA112PP9','HKA CR2050','Bixolon SRP-812','Bixolon SRP-270','Bixolon SRP-350','Dascom Tally','Star Micronics','Citizen','Custom']},
   bematech:{id:'bematech',label:'Bematech',sdkFiles:['BemaFI32.dll','BemaFI64.dll','BemaFI32.ini'],sdkGroups:[['BemaFI32.dll','BemaFI64.dll']],models:['MP-4000 TH FI','MP-4200 TH FI','MP-4000 FI']},
   epson:{id:'epson',label:'Epson Fiscal',sdkFiles:['EpsonFiscalInterface.dll'],sdkGroups:[['EpsonFiscalInterface.dll']],models:['Epson Fiscal compatible (confirmar modelo exacto)']},
