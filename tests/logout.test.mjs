@@ -14,7 +14,7 @@ test('header shows a visible logout button for every signed-in role', () => {
 test('logout clears authenticated session and returns to the login screen without closing the cash shift', () => {
   assert.match(access, /async function logout\(\)\{[\s\S]*?await backend\(\)\.authLogout\(current\.token\)[\s\S]*?clearSession\(\)/);
   assert.match(access, /localStorage\.removeItem\('sifer360_active_box'\)/);
-  assert.match(access, /const old=\$\('#sifer-access'\);if\(old\)old\.remove\(\);\s*shell\(\);/);
+  assert.match(access, /const old=\$\('#sifer-access'\);if\(old\)old\.remove\(\);[\s\S]*?document\.body\.classList\.add\('sa-locked'\)[\s\S]*?appRoot\.inert=true[\s\S]*?shell\(\);/);
   assert.doesNotMatch(access.slice(access.indexOf('function logout'), access.indexOf('document.addEventListener')), /localStorage\.removeItem\('sifer360_active_opening'\)/);
 });
 
