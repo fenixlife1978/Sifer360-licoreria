@@ -17,3 +17,12 @@ test('logout clears authenticated session and returns to the login screen withou
   assert.match(access, /const old=\$\('#sifer-access'\);if\(old\)old\.remove\(\);\s*shell\(\);/);
   assert.doesNotMatch(access.slice(access.indexOf('function logout'), access.indexOf('document.addEventListener')), /localStorage\.removeItem\('sifer360_active_opening'\)/);
 });
+
+test('login form restores focus and editable state after logout and clears stale POS inert lock',()=>{
+  assert.match(access,/loginUserField=\$\('#sa-user'\)/);
+  assert.match(access,/loginPasswordField=\$\('#sa-code'\)/);
+  assert.match(access,/field\.disabled=false;field\.readOnly=false/);
+  assert.match(access,/requestAnimationFrame\(\(\)=>\{if\(loginUserField&&loginUserField\.isConnected\)\{loginUserField\.focus\(\{preventScroll:true\}\)/);
+  assert.match(access,/const appRoot=\$\('#win'\);if\(appRoot\)\{appRoot\.inert=false;appRoot\.removeAttribute\('inert'\);appRoot\.style\.pointerEvents='auto'/);
+  assert.match(access,/querySelectorAll\('input:not\(\[readonly\]\):not\(\[disabled\]\),textarea:not\(\[readonly\]\):not\(\[disabled\]\),\[contenteditable="true"\]'\)/);
+});
