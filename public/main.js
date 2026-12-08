@@ -1079,7 +1079,7 @@ function closeWin(silent){
   const current=W;
   W=null;
   const appRoot=$('#win');
-  if(appRoot)appRoot.inert=false;
+  if(appRoot){appRoot.inert=false;appRoot.removeAttribute('inert');if(appRoot.style.pointerEvents==='none')appRoot.style.pointerEvents='auto';}
   if(current&&current.el&&current.el.isConnected)current.el.remove();
   // Recovery guard: remove orphaned modal backdrops left by interrupted flows.
   // A pending cashier may remain locked, but an authenticated non-cashier must never
