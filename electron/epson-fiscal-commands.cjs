@@ -8,8 +8,10 @@ function buildInvoiceCalls(profile,invoice){
  const model=clean(profile.model,100);
  if(!/TM-U220AFII|TM-T900FA/i.test(model))throw new Error('Modelo Epson no homologado por este plan (TM-U220AFII Hera/Demeter o TM-T900FA Ceres).');
  const customer=invoice.customer||{},customerDoc=clean(customer.rif||customer.document,40);
- const type=customerDoc?2:1; // Must be confirmed against fiscal customer profile/driver mapping before hardware validation.
- const calls=[{method:'Conectar',args:[]},{method:'CargarDatosCliente',args:[type,customerDoc,5,clean(customer.name||'Consumidor final',80),'','','']},{method:'AbrirComprobante',args:[1]}];
+ const type=Number(customer.epsonDocumentType),responsibility=Number(customer.epsonResponsibilityId);
+ if(!Number.isInteger(type)||type<0||type>7)throw new Error('Debe configurar epsonDocumentType según la documentación oficial del país/modelo; no se infiere el tipo de documento venezolano.');
+ if(!Number.isInteger(responsibility)||responsibility<0||responsibility>11)throw new Error('Debe configurar epsonResponsibilityId según la documentación oficial del país/modelo; no se infiere la categoría tributaria venezolana.');
+ const calls=[{method:'Conectar',args:[]},{method:'CargarDatosCliente',args:[clean(customer.name||'Consumidor final',80),'','','','',type,customerDoc,responsibility]},{method:'AbrirComprobante',args:[1]}];
  for(const [i,line] of invoice.lines.entries()){
   const description=clean(line.description||line.desc||line.code||('Item '+(i+1)),40);
   const qty=Number(line.quantity),price=Number(line.unitPriceVes);
