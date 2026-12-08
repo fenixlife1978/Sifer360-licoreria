@@ -10,7 +10,7 @@ test('construye plan de factura Bematech con funciones documentadas y no inventa
  const plan=Bematech.buildInvoiceCalls(profile,invoice);
  assert.equal(plan.sdk,'BemaFI32.dll');assert.equal(plan.requireReturnCode,1);
  assert.deepEqual(plan.calls.map(x=>x.method),['Bematech_FI_AbreCupom','Bematech_FI_VendeItem','Bematech_FI_FechaCupomResumido']);
- assert.equal(plan.calls[1].args[2],'T1600');assert.equal(plan.calls[1].args[3],'2,000');assert.equal(plan.calls[1].args[5],'12,50');
+ assert.equal(plan.calls[1].args[2],'T1600');assert.equal(plan.calls[1].args[3],'I');assert.equal(plan.calls[1].args[4],'2,000');assert.equal(plan.calls[1].args[6],'12,50');
  assert.equal(plan.verifyFiscalNumber,true);assert.equal(plan.doNotRetryOnUnknownOutcome,true);
 });
 test('exige código de alícuota del equipo y no asume la equivalencia de impuestos POS',()=>{
