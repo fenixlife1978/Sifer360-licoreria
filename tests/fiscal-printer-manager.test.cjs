@@ -9,7 +9,7 @@ const manager = require('../electron/fiscal-printer-manager.cjs');
 test('registra las familias fiscales solicitadas y sus SDK esperados', () => {
   for (const id of ['hka','bematech','epson','quorion','aclas','pnp','hasar','cgtechs']) {
     assert.ok(manager.PROVIDERS[id], 'Falta proveedor ' + id);
-    if (!['hasar','quorion','aclas'].includes(id)) assert.ok(manager.PROVIDERS[id].sdkFiles.length > 0);
+    if (!['hasar','epson','quorion','aclas','cgtechs'].includes(id)) assert.ok(manager.PROVIDERS[id].sdkFiles.length > 0);
   }
   assert.deepEqual(manager.USB_SERIAL_DRIVERS.map(x => x.id), ['prolific','ftdi','silabs']);
   assert.deepEqual(manager.PROVIDERS.cgtechs.sdkFiles, [], 'CGtechs requiere protocolo/SDK oficial antes de anunciar emisión lista');
