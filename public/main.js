@@ -1065,7 +1065,8 @@ function openWin(o){
   // Chromium puede dejar toda la aplicación sin campos editables.
   // Elimina solo bloqueos heredados del root/modal, sin tocar readonly/disabled de negocio.
   const appRoot=$('#win');
-  if(appRoot){appRoot.inert=false;appRoot.removeAttribute('inert');if(appRoot.style.pointerEvents==='none')appRoot.style.pointerEvents='auto';}
+  if(appRoot)appRoot.inert=false;
+  if(appRoot){appRoot.removeAttribute('inert');if(appRoot.style.pointerEvents==='none')appRoot.style.pointerEvents='auto';}
   bd.inert=false;bd.removeAttribute('inert');
   document.body.appendChild(bd);
   try{if(o.onOpen)o.onOpen(bd);}
