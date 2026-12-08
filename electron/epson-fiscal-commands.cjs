@@ -15,13 +15,10 @@ function buildInvoiceCalls(profile,invoice){
   const qty=Number(line.quantity),price=Number(line.unitPriceVes);
   if(!description||!Number.isFinite(qty)||qty<=0||qty>99999.9999||!Number.isFinite(price)||price<0||price>9999999.9999)throw new Error('Renglón '+(i+1)+' no válido para Epson.');
   const taxRate=Number(line.taxRate||0);let taxId;
-  if(line.epsonTaxId!==undefined)taxId=Number(line.epsonTaxId);
-  else if(taxRate===0)taxId=ALLOWED_TAX.exempt;
-  else if(taxRate===10.5)taxId=ALLOWED_TAX.reduced;
-  else if(taxRate===21)taxId=ALLOWED_TAX.standard;
-  else throw new Error('Alícuota Epson sin mapeo fiscal explícito y homologado en el modelo.');
+  if(line.epsonTaxId===undefined)throw new Error('Debe asignarse epsonTaxId desde la tabla fiscal oficial del modelo; no se infiere desde porcentajes de Venezuela.');
+  taxId=Number(line.epsonTaxId);
   if(![0,1,4,5].includes(taxId))throw new Error('Código de tasa Epson fuera de especificación.');
-  calls.push({method:'ImprimirItem',args:[200,description,qty.toFixed(4),price.toFixed(4),taxId,0,'',1,clean(line.code||String(i+1),40),'',7]});
+  calls.push({method:'ImprimirItem',args:[200,description,qty.toFixed(4),price.toFixed(4),taxId,0,'',1,clean(line.code||String(i+1),40),'',Number(line.epsonUnitCode||7)]});
  }
  const payments=Array.isArray(invoice.payments)?invoice.payments:[];
  if(!payments.length)throw new Error('Factura Epson sin pagos.');
@@ -34,6 +31,6 @@ function buildInvoiceCalls(profile,invoice){
   calls.push({method:'CargarPago',args:[200,code,0,amount(paid,'Pago'),'',clean(p.label||p.id,80),'','']});
  }
  calls.push({method:'CerrarComprobante',args:[]},{method:'ConsultarNumeroComprobanteActual',args:[80]},{method:'ObtenerEstadoFiscal',args:[]},{method:'ObtenerEstadoImpresora',args:[]},{method:'Desconectar',args:[]});
- return{sdk:'EpsonFiscalInterface.dll',sdkVersion:'01.09.00 API documented',model,calls,requireReturnCode:0,stopOnFirstNonSuccess:true,verifyFiscalNumber:true,verifyMachineSerial:true,doNotRetryOnUnknownOutcome:true,hardwareValidationRequired:true};
+ return{sdk:'EpsonFiscalInterface.dll',sdkVersion:'01.09.00 API documented',model,calls,requireReturnCode:0,stopOnFirstNonSuccess:true,verifyFiscalNumber:true,verifyMachineSerial:false,doNotRetryOnUnknownOutcome:true,hardwareValidationRequired:true,unsupportedInVenezuelaUntilModelTaxAndRifMappingVerified:true};
 }
 module.exports={buildInvoiceCalls,ALLOWED_TAX};
