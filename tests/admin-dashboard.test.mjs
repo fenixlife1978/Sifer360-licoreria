@@ -8,6 +8,8 @@ const access = readFileSync(new URL('../public/access.js', import.meta.url), 'ut
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
 const accessCss = readFileSync(new URL('../public/access.css', import.meta.url), 'utf8');
+const preload = readFileSync(new URL('../electron/preload.cjs', import.meta.url), 'utf8');
+const electronMain = readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf8');
 const dashboard = main.slice(main.indexOf('function showDashboardScreen(){'), main.indexOf('function usersManagementDlg', main.indexOf('function showDashboardScreen(){')));
 
 test('admin login opens business dashboard and header can return to it', () => {
