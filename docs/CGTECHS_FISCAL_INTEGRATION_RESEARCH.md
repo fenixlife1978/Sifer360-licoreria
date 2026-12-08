@@ -8,7 +8,7 @@ CGtechs comercializa la Máquina Fiscal CG Serie Profesional, indica cumplimient
 - Distribuidor / recursos para desarrolladores y simulador: https://www.nubetechno.com.ve/
 - El portal del distribuidor anuncia un simulador de impresora CG destinado a integradores de sistemas POS de terceros.
 
-## Estado en SIFER360
+## Recursos oficiales identificados\n\nEl portal de CGtechs presenta la Máquina Fiscal Serie Profesional como equipo que cumple con Providencia SENIAT 0141 y anuncia memoria fiscal para 2.000 reportes Z. El portal de Nube Techno, distribuidor autorizado, ofrece un enlace público a un simulador CG dirigido a desarrolladores de sistemas POS de terceros y un canal de contacto para solicitudes de integración.\n\n- https://cgtechs.net/\n- https://www.nubetechno.com.ve/ (sección «Desarrolladores — Simulador impresora CG»)\n- Integración/distribuidor: venta@nubeve.com, +58 412-6125237\n\n## Estado en SIFER360
 
 El fabricante CGtechs ya está incorporado en el catálogo automático y en el selector de proveedores fiscal, como **CGtechs / Máquina Fiscal CG**. Se deja el SDK vacío y la emisión sin declarar lista hasta obtener documentación/protocolo y validar el simulador.
 
@@ -27,7 +27,7 @@ No reutilizar protocolos HKA, PNP u otro fabricante por similitud. No inventar c
 ## Estado actual
 
 - Catálogo: incorporado.
-- Perfil/selector de fabricante: registrado.
+- Perfil/selector de fabricante: registrado.\n- UI de configuración: CGtechs añadido al selector, catálogo y botones para abrir el portal del fabricante y el portal público del simulador.
 - SDK y protocolo de emisión: pendiente de documentación oficial.
 - Emisión fiscal real: no habilitada ni afirmada.
 - Pruebas físicas: pendientes de equipo CGtechs y simulador oficial.
