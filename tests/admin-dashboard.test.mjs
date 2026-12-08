@@ -6,7 +6,8 @@ import vm from 'node:vm';
 const main = readFileSync(new URL('../public/main.js', import.meta.url), 'utf8');
 const access = readFileSync(new URL('../public/access.js', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');\nconst accessCss = readFileSync(new URL('../public/access.css', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
+const accessCss = readFileSync(new URL('../public/access.css', import.meta.url), 'utf8');
 const dashboard = main.slice(main.indexOf('function showDashboardScreen(){'), main.indexOf('function usersManagementDlg', main.indexOf('function showDashboardScreen(){')));
 
 test('admin login opens business dashboard and header can return to it', () => {
