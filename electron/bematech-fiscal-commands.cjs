@@ -15,8 +15,8 @@ function buildInvoiceCalls(profile,invoice){
   if(!taxCode)throw new Error('Debe configurar el código de alícuota fiscal Bematech programado en el equipo para cada artículo.');
   const qtyNumber=Number(line.quantity),qtyType=Number.isInteger(qtyNumber)?'I':'F',qty=quantity(qtyNumber,qtyType),price=money(line.unitPriceVes,'Precio unitario');
   const discount=Number(line.discountPercent||0);
-  if(!Number.isFinite(discount)||discount<0||discount>99.99)throw new Error('Descuento porcentual inválido (máximo 99,99).');
-  const discountValue=discount.toFixed(2).replace('.',',');
+  if(!Number.isFinite(discount)||discount<0||discount>99.9)throw new Error('Descuento porcentual inválido (máximo 99,9).');
+  const discountValue=discount.toFixed(1).replace('.',',');
   if(discount&&discountValue.length>4)throw new Error('El descuento porcentual excede el formato admitido por BemaFI32.');
   calls.push({method:'Bematech_FI_VendeItem',args:[code,description,taxCode,qtyType,qty,2,price,discount?'%':'$',discount?discountValue:'0000']});
  }
