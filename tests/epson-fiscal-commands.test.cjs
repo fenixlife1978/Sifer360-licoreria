@@ -28,6 +28,8 @@ test('Epson refuses inferred Venezuelan tax mapping and unknown payment code',()
  assert.throws(()=>Epson.buildInvoiceCalls(profile,badDoc),/epsonDocumentType/);
  const badPay={...invoice,payments:[{...invoice.payments[0],epsonPaymentCode:undefined}]};
  assert.throws(()=>Epson.buildInvoiceCalls(profile,badPay),/código fiscal Epson/);
+ const badResponsibility={...invoice,customer:{name:'Cliente',epsonDocumentType:0,epsonResponsibilityId:2}};
+ assert.throws(()=>Epson.buildInvoiceCalls(profile,badResponsibility),/código oficial Epson válido/);
 });
 test('Epson rejects totals mismatch and unapproved models',()=>{
  assert.throws(()=>Epson.buildInvoiceCalls(profile,{...invoice,totals:{totalVes:30}}),/no concilian/);
