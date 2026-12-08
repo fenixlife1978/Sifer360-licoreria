@@ -3,7 +3,6 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const Bematech=require('../electron/bematech-fiscal-commands.cjs');
 const manager=require('../electron/fiscal-printer-manager.cjs');
-const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const profile={provider:'bematech',model:'MP-4200 TH FI',port:'COM4',bematechPaymentLabel:'Dinheiro'};
 const invoice={idempotencyKey:'SIFER-BEMA-01',customer:{rif:'J-12345678-9'},lines:[{code:'A-01',description:'Articulo fiscal',quantity:2,unitPriceVes:12.5,taxRate:16,bematechTaxCode:'T1600'}],totals:{taxableBaseVes:25,totalVes:29},payments:[{id:'cash',amount:29}]};
 test('construye plan de factura Bematech con funciones documentadas y no inventa código de alícuota',()=>{
@@ -24,9 +23,5 @@ test('rechaza varios pagos y pagos que no concilian para cierre resumido',()=>{
  assert.throws(()=>Bematech.buildInvoiceCalls(profile,diff),/no concilia/);
 });
 test('el manager adjunta plan Bematech al puente fiscal local, no marca emisión si falta puente',async()=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sifer-bema-'));
- try{
-  const bridge=path.join(dir,'bridge.exe');fs.writeFileSync(bridge,'not-an-executable-fixture');
-  await assert.rejects(()=>manager.emitInvoice({...profile,enabled:true,bridgePath:bridge},invoice),/Puente fiscal local/);
- }finally{fs.rmSync(dir,{recursive:true,force:true});}
+ await assert.rejects(()=>manager.emitInvoice({...profile,enabled:true},invoice),/Puente fiscal local no encontrado/);
 });
