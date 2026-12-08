@@ -6350,7 +6350,8 @@ async function fiscalPrinterConfigDlg(){
     quorion:{label:'Quorion',files:['QProg.dll']},
     aclas:{label:'Aclas',files:['AclasSDK.dll']},
     pnp:{label:'PNP / Desarrollos PNP',files:['pnpdll.dll','pnpdll64.dll']},
-    hasar:{label:'Hasar',files:[]},\n    cgtechs:{label:'CGtechs / Máquina Fiscal CG',files:[]}
+    hasar:{label:'Hasar',files:[]},
+    cgtechs:{label:'CGtechs / Máquina Fiscal CG',files:[]}
   };
   const readSavedDraft=boxId=>{const saved=(S.cfg.fiscalPrinters&&S.cfg.fiscalPrinters[boxId])||{};return{provider:saved.provider||'hka',catalogDriverId:saved.catalogDriverId||'',model:saved.model||'',port:saved.port||'',diagnosticStatus:saved.diagnosticStatus||'pending',diagnosticAt:saved.diagnosticAt||null,baudRate:saved.baudRate||9600,dataBits:saved.dataBits||8,parity:saved.parity||'none',stopBits:saved.stopBits||1,timeoutMs:saved.timeoutMs||8000,bridgePath:saved.bridgePath||'',sdkPaths:Object.assign({},saved.sdkPaths||{}),enabled:saved.enabled===true};};
   let draft=readSavedDraft(box);
