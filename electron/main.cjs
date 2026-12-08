@@ -2247,7 +2247,7 @@ function registerIpc() {
       hka: 'https://thefactoryhka.com/ve/',
       epson: 'https://epson.com.ve/developers-products',
       quorion: 'https://quorionus.com/downloads/',
-      aclas: 'https://www.aclas.com/'
+      aclas: 'https://www.aclas.com/',\n      cgtechs: 'https://cgtechs.net/',\n      cgtechsSimulator: 'https://www.nubetechno.com.ve/'
     };
     const url = downloads[String(key || '')];
     if (!url) throw new Error('Descarga no reconocida. Solo se permiten portales oficiales incluidos en SIFER360.');
