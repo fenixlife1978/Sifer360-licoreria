@@ -104,11 +104,11 @@ namespace SiferBematechBridge
     {
       var fn=Native.GetDelegate<Native.Status>(lib,"Bematech_FI_RetornoImpressora");
       if(fn==null)return(false,false,"","No existe Bematech_FI_RetornoImpressora.");
-      string ack="",st1="",st2="";
+      short ack=0,st1=0,st2=0;
       int rc=fn(ref ack,ref st1,ref st2);
       bool ok=rc==1;
-      // Treat only an explicit ACK and clear status as ready; vendor state decoding varies by model.
-      bool ready=ok && ack.Trim()=="6" && st1.Trim()=="0" && st2.Trim()=="0";
+      // Manufacturer documents ACK/ST1/ST2 as integer/short outputs; success is 6,0,0.
+      bool ready=ok && ack==6 && st1==0 && st2==0;
       return(ok,ready,ack+"|"+st1+"|"+st2,ok?(ready?"ACK y estados limpios":"Respuesta fiscal no lista: "+ack+"|"+st1+"|"+st2):"Consulta de retorno Bematech falló con código "+rc);
     }
     static string ReadIdentity(IntPtr lib,string name,int capacity)
@@ -130,7 +130,7 @@ namespace SiferBematechBridge
       [UnmanagedFunctionPointer(CallingConvention.StdCall,CharSet=CharSet.Ansi)] public delegate int Abre([MarshalAs(UnmanagedType.VBByRefStr)] ref string doc);
       [UnmanagedFunctionPointer(CallingConvention.StdCall,CharSet=CharSet.Ansi)] public delegate int Vende([MarshalAs(UnmanagedType.VBByRefStr)] ref string code,[MarshalAs(UnmanagedType.VBByRefStr)] ref string desc,[MarshalAs(UnmanagedType.VBByRefStr)] ref string tax,[MarshalAs(UnmanagedType.VBByRefStr)] ref string qtype,[MarshalAs(UnmanagedType.VBByRefStr)] ref string qty,int decimals,[MarshalAs(UnmanagedType.VBByRefStr)] ref string price,[MarshalAs(UnmanagedType.VBByRefStr)] ref string discountType,[MarshalAs(UnmanagedType.VBByRefStr)] ref string discount);
       [UnmanagedFunctionPointer(CallingConvention.StdCall,CharSet=CharSet.Ansi)] public delegate int Fecha([MarshalAs(UnmanagedType.VBByRefStr)] ref string payment,[MarshalAs(UnmanagedType.VBByRefStr)] ref string footer);
-      [UnmanagedFunctionPointer(CallingConvention.StdCall,CharSet=CharSet.Ansi)] public delegate int Status([MarshalAs(UnmanagedType.VBByRefStr)] ref string ack,[MarshalAs(UnmanagedType.VBByRefStr)] ref string st1,[MarshalAs(UnmanagedType.VBByRefStr)] ref string st2);
+      [UnmanagedFunctionPointer(CallingConvention.StdCall,CharSet=CharSet.Ansi)] public delegate int Status(ref short ack,ref short st1,ref short st2);
       [UnmanagedFunctionPointer(CallingConvention.StdCall,CharSet=CharSet.Ansi)] public delegate int Identity(StringBuilder value);
       public static T GetDelegate<T>(IntPtr lib,string name) where T:class { IntPtr p=GetProcAddress(lib,name); return p==IntPtr.Zero?null:Marshal.GetDelegateForFunctionPointer(p,typeof(T)) as T; }
       public static int Abre(IntPtr l,string a){var f=GetDelegate<Abre>(l,"Bematech_FI_AbreCupom");if(f==null)throw new Exception("DLL no exporta AbreCupom.");return f(ref a);}
