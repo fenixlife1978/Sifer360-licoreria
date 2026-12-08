@@ -10,7 +10,7 @@ function buildInvoiceCalls(profile,invoice){
  const customer=invoice.customer||{},customerDoc=clean(customer.rif||customer.document,40);
  const type=Number(customer.epsonDocumentType),responsibility=Number(customer.epsonResponsibilityId);
  if(!Number.isInteger(type)||type<0||type>7)throw new Error('Debe configurar epsonDocumentType según la documentación oficial del país/modelo; no se infiere el tipo de documento venezolano.');
- if(!Number.isInteger(responsibility)||responsibility<0||responsibility>11)throw new Error('Debe configurar epsonResponsibilityId según la documentación oficial del país/modelo; no se infiere la categoría tributaria venezolana.');
+ if(!Number.isInteger(responsibility)||![0,1,3,4,5,6,7,8,9,10,11].includes(responsibility))throw new Error('Debe configurar epsonResponsibilityId con un código oficial Epson válido; 2 no está definido y no se infiere la categoría tributaria venezolana.');
  const calls=[{method:'Conectar',args:[]},{method:'CargarDatosCliente',args:[clean(customer.name||'Consumidor final',80),'','','','',type,customerDoc,responsibility]},{method:'AbrirComprobante',args:[1]}];
  for(const [i,line] of invoice.lines.entries()){
   const description=clean(line.description||line.desc||line.code||('Item '+(i+1)),40);
