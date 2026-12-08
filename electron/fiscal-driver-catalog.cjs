@@ -1,6 +1,7 @@
 'use strict';
 const CATALOG_VERSION='2026.12.07';
 const DRIVERS=Object.freeze([
+ {id:'cgtechs-ve',brand:'CGtechs / Máquina Fiscal CG',models:['Máquina Fiscal CG Serie Profesional (confirmar modelo y firmware exactos)'],architecture:'vendor-sdk',bridgeRequired:true,officialSource:'https://cgtechs.net/',sdkFiles:[],connectionTypes:['vendor-defined','serial','usb-virtual-com'],packageDownload:'request-integration-kit-and-simulator-from-authorized-distributor',verifiedPackage:false},
  {id:'hka-ve',brand:'The Factory HKA',models:['HKA80','HKA112','HKA80PP9','HKA112PP9','Bixolon SRP-350 (fiscal HKA; confirmar variante)'],architecture:'vendor-sdk',bridgeRequired:true,officialSource:'https://thefactoryhka.com/ve/',sdkFiles:['TfhkaNet.dll','tfhkaif.dll','IntTFHKA.exe'],connectionTypes:['serial','usb-virtual-com'],packageDownload:'manual-vendor-download',verifiedPackage:false},
  {id:'bematech-ve',brand:'Bematech',models:['MP-4000 TH FI','MP-4200 TH FI'],architecture:'vendor-sdk',bridgeRequired:true,officialSource:'https://posvenezuela.com/descargas-mp4200/',sdkFiles:['BemaFI32.dll','BemaFI64.dll'],connectionTypes:['serial','usb-virtual-com'],packageDownload:'manual-vendor-download',verifiedPackage:false},
  {id:'epson-fiscal',brand:'Epson Fiscal',models:['Confirmar modelo y país'],architecture:'vendor-sdk',bridgeRequired:true,officialSource:'https://epson.com.ve/developers-products',sdkFiles:['EpsonFiscalInterface.dll'],connectionTypes:['vendor-defined'],packageDownload:'request-vendor-access',verifiedPackage:false},
