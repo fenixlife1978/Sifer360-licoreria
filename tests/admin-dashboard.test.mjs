@@ -44,6 +44,15 @@ test('login recovers keyboard focus after Electron window regains focus without 
   assert.match(access, /user\.setSelectionRange\(user\.value\.length,user\.value\.length\)/);
 });
 
+test('Electron native focus restoration is safely exposed and wired to login-only recovery', () => {
+  assert.match(preload, /onWindowFocusRestored: callback =>/);
+  assert.match(preload, /ipcRenderer\.on\('sifer-window:focus-restored', listener\)/);
+  assert.match(main, /win\.on\('focus', \(\) =>/);
+  assert.match(main, /win\.webContents\.send\('sifer-window:focus-restored'\)/);
+  assert.match(access, /window\.posDesktop\.onWindowFocusRestored\(restoreLoginFocus\)/);
+  assert.match(access, /if\(!document\.body\.classList\.contains\('sa-locked'\)\)return/);
+});
+
 test('dashboard contains requested commercial and financial KPIs', () => {
   assert.match(dashboard, /Ventas del día/);
   assert.match(dashboard, /Ventas del mes/);
