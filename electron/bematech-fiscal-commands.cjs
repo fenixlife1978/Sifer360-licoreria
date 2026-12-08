@@ -1,6 +1,6 @@
 'use strict';
 
-function clean(value,max=120){return String(value==null?'':value).replace(/[\\r\\n\\0]/g,' ').trim().slice(0,max);}
+function clean(value,max=120){return String(value==null?'':value).replaceAll(String.fromCharCode(13),' ').replaceAll(String.fromCharCode(10),' ').replaceAll(String.fromCharCode(0),' ').trim().slice(0,max);}
 function money(value,label){const n=Number(value);if(!Number.isFinite(n)||n<0||n>999999.99)throw new Error(label+' inválido.');return n.toFixed(2).replace('.',',');}
 function quantity(value,type){const n=Number(value);if(!Number.isFinite(n)||n<=0||n>999999)throw new Error('Cantidad Bematech inválida.');return type==='I'?String(n):n.toFixed(3).replace('.',',');}
 function buildInvoiceCalls(profile,invoice){
