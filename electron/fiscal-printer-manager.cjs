@@ -17,8 +17,8 @@ const PROVIDERS = Object.freeze({
   hka:{id:'hka',label:'The Factory HKA',sdkFiles:['TfhkaNet.dll','tfhkaif.dll','IntTFHKA.exe'],sdkGroups:[['TfhkaNet.dll','tfhkaif.dll']],models:['HKA80','HKA112','HKA80PP9','HKA112PP9','HKA CR2050','Bixolon SRP-812','Bixolon SRP-270','Bixolon SRP-350','Dascom Tally','Star Micronics','Citizen','Custom']},
   bematech:{id:'bematech',label:'Bematech',sdkFiles:['BemaFI32.dll','BemaFI64.dll','BemaFI32.ini'],sdkGroups:[['BemaFI32.dll','BemaFI64.dll']],models:['MP-4000 TH FI','MP-4200 TH FI','MP-4000 FI']},
   epson:{id:'epson',label:'Epson Fiscal',sdkFiles:['EpsonFiscalInterface.dll'],sdkGroups:[['EpsonFiscalInterface.dll']],models:['Epson Fiscal compatible (confirmar modelo exacto)']},
-  quorion:{id:'quorion',label:'Quorion',sdkFiles:['QProg.dll'],sdkGroups:[['QProg.dll']],models:['QPrint','CR20']},
-  aclas:{id:'aclas',label:'Aclas',sdkFiles:['AclasSDK.dll'],sdkGroups:[['AclasSDK.dll']],models:['Aclas fiscal compatible (confirmar modelo exacto)']},
+  quorion:{id:'quorion',label:'Quorion',sdkFiles:[],sdkGroups:[],models:['Confirmar modelo fiscal autorizado y SDK específico']},
+  aclas:{id:'aclas',label:'Aclas',sdkFiles:[],sdkGroups:[],models:['Confirmar modelo fiscal autorizado y SDK específico']},
   pnp:{id:'pnp',label:'PNP / Desarrollos PNP',sdkFiles:['pnpdll.dll','pnpdll64.dll'],sdkGroups:[['pnpdll.dll','pnpdll64.dll']],models:['PF-SUNMI','PF-220A','PF-220DA','PF-220II','PF-300A','PF-300II','PF-950A','PF-675A','PFT88A']}
   ,hasar:{id:'hasar',label:'Hasar',sdkFiles:[],sdkGroups:[],models:['Hasar fiscal compatible (confirmar modelo y SDK con distribuidor)']}
 });
