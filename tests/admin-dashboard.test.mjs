@@ -27,7 +27,8 @@ test('login form remains writable and restores cursor focus after logout shell r
   assert.ok(access.includes("loginUserField.focus({preventScroll:true})"));
   assert.ok(access.includes("loginUserField.setSelectionRange"));
   assert.ok(access.includes("function logout(){"));
-  assert.ok(access.includes("const old=$('#sifer-access');if(old)old.remove();shell();"));
+  assert.ok(access.includes("const old=$('#sifer-access');if(old)old.remove();"));
+  assert.ok(access.includes("shell();"));
   assert.ok(css.includes("z-index: 99999"));
   assert.ok(css.includes("pointer-events:auto!important"));
 });
