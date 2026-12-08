@@ -219,6 +219,10 @@ function renderLogin(error=''){
 
   const remember=localStorage.getItem('sifer360_remember_user');
   if(remember)$('#sa-user').value=remember;
+  const loginUserField=$('#sa-user');
+  const loginPasswordField=$('#sa-code');
+  [loginUserField,loginPasswordField].forEach(field=>{field.disabled=false;field.readOnly=false;field.removeAttribute('inert');field.style.pointerEvents='auto';field.style.userSelect='text';});
+  requestAnimationFrame(()=>{if(loginUserField&&loginUserField.isConnected){loginUserField.focus({preventScroll:true});loginUserField.setSelectionRange(loginUserField.value.length,loginUserField.value.length);}});
   const eye=$('#sa-eye');
   eye.onclick=()=>{
     const i=$('#sa-code'),show=i.type==='password';
