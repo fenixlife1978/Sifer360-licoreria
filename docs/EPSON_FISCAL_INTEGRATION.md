@@ -15,3 +15,8 @@ Fuentes oficiales:
 - Tax ID y forma de pago exigen valores explícitos de configuración; no se inferirán a partir de tasas o etiquetas del POS.
 - Número de comprobante se consulta tras cierre; la API descrita no documenta en este plan serial fiscal de máquina. La respuesta no debe marcar emisión completa hasta completar la identidad fiscal requerida por el contrato de SIFER.
 
+
+## Simulador y soporte de integración
+- Epson Argentina confirma que ofrece un simulador para TM-T900FA y FPTerminal para envío de comandos/lectura de respuestas; se solicita por correo a `soporte_sd_argentina@epson.com.ar`. La documentación consultada no confirma que el simulador o firmware argentino sean válidos para Venezuela.
+- FAQ oficial de integradores: https://epson.com.ar/isv/faq
+- Antes de habilitar emisión en producción se debe conseguir SDK/ejemplos autorizados, confirmar modelo/firmware fiscal autorizado para Venezuela y definir lectura verificable de serial fiscal.
