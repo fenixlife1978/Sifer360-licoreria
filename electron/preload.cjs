@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('posDesktop', {
   authHasUsers: () => ipcRenderer.invoke('auth:has-users'),
   authBootstrap: input => ipcRenderer.invoke('auth:bootstrap', input),
   appVersion: () => ipcRenderer.invoke('app:version'),
+  onWindowFocusRestored: callback => { if (typeof callback !== 'function') return () => {}; const listener = () => callback(); ipcRenderer.on('sifer-window:focus-restored', listener); return () => ipcRenderer.removeListener('sifer-window:focus-restored', listener); },
   appUpdateCheck: () => ipcRenderer.invoke('app-update:check'),
   appUpdateInstall: () => ipcRenderer.invoke('app-update:install'),
   onAppUpdateStatus: callback => { if (typeof callback !== 'function') return () => {}; const listener = (_event, payload) => callback(payload); ipcRenderer.on('app-update:status', listener); return () => ipcRenderer.removeListener('app-update:status', listener); },
