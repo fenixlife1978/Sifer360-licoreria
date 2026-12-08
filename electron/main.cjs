@@ -2348,6 +2348,13 @@ function createWindow() {
     }
   });
   win.maximize();
+  // Al volver a la ventana, notificar al renderer para que recupere el foco de entrada
+  // solo cuando esté en el login; no interfiere con campos del POS ni con diálogos activos.
+  win.on('focus', () => {
+    if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+      win.webContents.send('sifer-window:focus-restored');
+    }
+  });
   Menu.setApplicationMenu(null);
   const rendererLog = path.join(app.getPath('userData'), 'renderer-startup.log');
   const logRenderer = (label, details) => {
