@@ -290,7 +290,7 @@ test('POS dialog keeps editable fields interactive and restores focus without un
   assert.match(openWin, /input:not\(\[readonly\]\),select/);
   assert.match(openWin, /f\.focus\(\)/);
   assert.match(openWin, /El backdrop ya bloquea la interacción con el POS/);
-  assert.match(openWin, /appRoot\.inert=false;appRoot\.removeAttribute\('inert'\)/);
+  assert.match(openWin, /if\(appRoot\)appRoot\.inert=false/);\n  assert.match(openWin, /if\(appRoot\)\{appRoot\.removeAttribute\('inert'\)/);
   assert.match(openWin, /if\(appRoot\.style\.pointerEvents==='none'\)appRoot\.style\.pointerEvents='auto'/);
   assert.match(openWin, /bd\.inert=false;bd\.removeAttribute\('inert'\)/);
   assert.doesNotMatch(openWin, /querySelectorAll\('input'\).*disabled=false/);
