@@ -131,7 +131,7 @@ test('la creación de bancos admite saldo inicial y genera un asiento de apertur
 
 test('un error de diálogo no deja el POS globalmente inerte y closeWin siempre restaura la interacción', () => {
   assert.doesNotMatch(pos, /\$\('#win'\)\.inert=true/);
-  assert.match(pos, /function closeWin\(silent\)\{[\s\S]*?const appRoot=\$\('#win'\);[\s\S]*?if\(appRoot\)appRoot\.inert=false/);
+  assert.match(pos, /function closeWin\(silent\)\{[\s\S]*?const appRoot=\$\('#win'\);[\s\S]*?if\(appRoot\)\{appRoot\.inert=false;appRoot\.removeAttribute\('inert'\)/);
   assert.match(pos, /try\{if\(o\.onOpen\)o\.onOpen\(bd\);\}[\s\S]*?catch\(error\)/);
 });
 
