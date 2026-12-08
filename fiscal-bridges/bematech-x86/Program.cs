@@ -40,7 +40,7 @@ namespace SiferBematechBridge
           if (action == "status" || action == "test")
           {
             var status = ReadStatus(lib);
-            if (!status.ok) throw new Exception(status.error);
+            if (!status.ok) throw new Exception(status.message);
             return Reply(new { protocol="sifer-fiscal-bridge/v1", requestId=requestId, ok=true, deviceConnected=true, fiscalReady=status.ready, canEmitFiscalDocuments=status.ready, printerStatus=status.code, message=status.message });
           }
           if (action == "readSerial")
@@ -58,7 +58,7 @@ namespace SiferBematechBridge
           {
             foreach (var item in calls)
             {
-              var call = item as System.Collections.Dictionary<string,object>;
+              var call = item as System.Collections.Generic.Dictionary<string,object>;
               string method = Convert.ToString(call["method"]);
               var args = call["args"] as System.Collections.ArrayList;
               if (method == "Bematech_FI_AbreCupom") couponMayBeOpen = true;
