@@ -19,14 +19,14 @@ test('admin login goes straight to the business dashboard and can return from th
 });
 
 test('login form remains writable and restores cursor focus after logout shell recreation', () => {
-  assert.match(access, /function renderLogin\\(error='?'?\\)/);
-  assert.match(access, /const loginUserField=\\$\\('#sa-user'\\)/);
-  assert.match(access, /field\\.disabled=false;field\\.readOnly=false/);
-  assert.match(access, /loginUserField\\.focus\\(\\{preventScroll:true\\}\\)/);
-  assert.match(access, /loginUserField\\.setSelectionRange/);
-  assert.match(access, /function logout\\(\\)[\\s\\S]{0,650}shell\\(\\);/);
-  assert.match(css, /#sifer-access\\s*\\{[\\s\\S]{0,250}z-index:\\s*99999/);
-  assert.match(css, /#sifer-access #sa-login input:not\\(\\[type=\\"checkbox\\"\\]\\)[\\s\\S]{0,180}pointer-events:\\s*auto/);
+  assert.match(access, /function renderLogin\(error='?'?\)/);
+  assert.match(access, /const loginUserField=\$\('#sa-user'\)/);
+  assert.match(access, /field\.disabled=false;field\.readOnly=false/);
+  assert.match(access, /loginUserField\.focus\(\{preventScroll:true\}\)/);
+  assert.match(access, /loginUserField\.setSelectionRange/);
+  assert.match(access, /function logout\(\)[\s\S]{0,650}shell\(\);/);
+  assert.match(css, /#sifer-access\s*\{[\s\S]{0,250}z-index:\s*99999/);
+  assert.match(css, /#sifer-access #sa-login input:not\(\[type="checkbox"\]\)[\s\S]{0,180}pointer-events:\s*auto/);
 });
 
 test('dashboard contains requested commercial and financial KPIs', () => {
