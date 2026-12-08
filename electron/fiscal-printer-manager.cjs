@@ -8,6 +8,7 @@ const PnpProtocol = require('./pnp-protocol.cjs');
 const PnpSerialTransport = require('./pnp-serial-transport.cjs');
 const FiscalBridgeClient = require('./fiscal-bridge-client.cjs');
 const HKAInvoiceCommands = require('./hka-invoice-commands.cjs');
+const BematechInvoiceCommands = require('./bematech-fiscal-commands.cjs');
 const BinaryArchitecture = require('./binary-architecture.cjs');
 const execFileAsync = promisify(execFile);
 
@@ -207,10 +208,11 @@ async function emitInvoice(profile,invoice,options={}){
     return {ok:true,fiscalDocumentNumber:issued.fiscalDocumentNumber,fiscalSerial:issued.fiscalSerial,authorization:'',raw:issued};
   }
   const hkaCommands=normalized.provider==='hka'?HKAInvoiceCommands.buildInvoiceItemCommands(normalized,invoice):undefined;
+  const bematechCalls=normalized.provider==='bematech'?BematechInvoiceCommands.buildInvoiceCalls(normalized,invoice):undefined;
   // HKA emisión habilitada para prueba con impresora real: el puente fiscal oficial
   // recibe la factura completa y los comandos documentados. Su respuesta se concilia
   // abajo; no se considera emitida si faltan número fiscal o serial de máquina.
-  const response=await runBridge(normalized,'emitInvoice',{...invoice,requestId,...(hkaCommands?{hkaCommands,hkaProtocol:'MIA-CINT-01'}:{})},options);
+  const response=await runBridge(normalized,'emitInvoice',{...invoice,requestId,...(hkaCommands?{hkaCommands,hkaProtocol:'MIA-CINT-01'}:{}),...(bematechCalls?{bematechCalls,bematechSdk:'BemaFI32.dll',bematechProtocol:'BemaFI32-ECF'}:{})},options);
   const fiscalDocumentNumber=cleanText(response.fiscalDocumentNumber||response.documentNumber,80),fiscalSerial=cleanText(response.fiscalSerial||response.serialNumber,100);
   if(!fiscalDocumentNumber||!fiscalSerial)throw new Error('El adaptador no confirmó número de documento fiscal y serial de máquina. No se considera emitida.');
   return{ok:true,fiscalDocumentNumber,fiscalSerial,authorization:cleanText(response.authorization,200),raw:response};
