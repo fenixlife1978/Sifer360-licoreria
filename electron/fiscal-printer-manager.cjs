@@ -213,6 +213,7 @@ async function emitInvoice(profile,invoice,options={}){
   // recibe la factura completa y los comandos documentados. Su respuesta se concilia
   // abajo; no se considera emitida si faltan número fiscal o serial de máquina.
   const response=await runBridge(normalized,'emitInvoice',{...invoice,requestId,...(hkaCommands?{hkaCommands,hkaProtocol:'MIA-CINT-01'}:{}),...(bematechCalls?{bematechCalls,bematechSdk:'BemaFI32.dll',bematechProtocol:'BemaFI32-ECF'}:{})},options);
+  if(response&&response.ok===false){const error=new Error(cleanText(response.error||response.message,500)||'El puente fiscal rechazó la emisión.');error.outcomeUnknown=response.outcomeUnknown===true;error.doNotRetry=response.doNotRetry===true;throw error;}
   const fiscalDocumentNumber=cleanText(response.fiscalDocumentNumber||response.documentNumber,80),fiscalSerial=cleanText(response.fiscalSerial||response.serialNumber,100);
   if(!fiscalDocumentNumber||!fiscalSerial)throw new Error('El adaptador no confirmó número de documento fiscal y serial de máquina. No se considera emitida.');
   return{ok:true,fiscalDocumentNumber,fiscalSerial,authorization:cleanText(response.authorization,200),raw:response};
