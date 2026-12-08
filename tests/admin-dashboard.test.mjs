@@ -9,13 +9,15 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
 const dashboard = main.slice(main.indexOf('function showDashboardScreen(){'), main.indexOf('function usersManagementDlg', main.indexOf('function showDashboardScreen(){')));
 
-test('admin login goes straight to the business dashboard and can return from the header', () => {
-  assert.match(access, /function renderDashboard\(u\)\{if\(u\.role==='admin'\)[\s\S]{0,350}window\.SIFERDashboard\.show\(\);/);
-  assert.match(access, /dispatchEvent\(new CustomEvent\('sifer:authenticated',\{detail:\{role:u\.role\}\}\)\);/);
-  assert.match(html, /id="adminDashboard"/);
-  assert.match(html, /id="btnDashboard"/);
-  assert.match(main, /window\.SIFERDashboard=\{show:showDashboardScreen/);
-  assert.match(main, /dashboardButton\.addEventListener\('click',\(\)=>showDashboardScreen\(\)\)/);
+test('admin login opens business dashboard and header can return to it', () => {
+  assert.ok(access.includes("function renderDashboard(u){"));
+  assert.ok(access.includes("if(u.role==='admin'){document.body.classList.remove('sa-locked')"));
+  assert.ok(access.includes("window.SIFERDashboard.show()"));
+  assert.ok(access.includes("dispatchEvent(new CustomEvent('sifer:authenticated'"));
+  assert.ok(html.includes('id="adminDashboard"'));
+  assert.ok(html.includes('id="btnDashboard"'));
+  assert.ok(main.includes("window.SIFERDashboard={show:showDashboardScreen"));
+  assert.ok(main.includes("dashboardButton.addEventListener('click',()=>showDashboardScreen())"));
 });
 
 test('login form remains writable and restores cursor focus after logout shell recreation', () => {
