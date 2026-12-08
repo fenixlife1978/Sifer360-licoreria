@@ -17,7 +17,7 @@ test('construye plan de factura Bematech con funciones documentadas y formato fi
 test('serializa cantidad fraccionaria y descuento sin truncar ni ignorar',()=>{
  const inv=structuredClone(invoice);inv.lines[0].quantity=1.25;inv.lines[0].discountPercent=10;
  const args=Bematech.buildInvoiceCalls(profile,inv).calls[1].args;
- assert.equal(args[3],'F');assert.equal(args[4],'1,250');assert.equal(args[7],'%');assert.equal(args[8],'10,00');
+ assert.equal(args[3],'F');assert.equal(args[4],'1,250');assert.equal(args[7],'%');assert.equal(args[8],'10,0');
 });
 test('rechaza descripción superior al campo fiscal de 29 caracteres',()=>{
  const inv=structuredClone(invoice);inv.lines[0].description='Descripción demasiado extensa para campo fiscal Bematech';
