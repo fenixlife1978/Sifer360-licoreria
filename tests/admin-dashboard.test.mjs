@@ -36,6 +36,14 @@ test('login form remains writable and restores cursor focus after logout shell r
   assert.ok(accessCss.includes("pointer-events: auto !important"));
 });
 
+test('login recovers keyboard focus after Electron window regains focus without stealing an active field', () => {
+  assert.match(access, /Electron puede devolver el foco nativo a la ventana/);
+  assert.match(access, /window\.addEventListener\('focus',\(\)=>\{/);
+  assert.match(access, /if\(active===user\|\|active===password\)return/);
+  assert.match(access, /requestAnimationFrame\(\(\)=>\{if\(user\.isConnected&&document\.body\.classList\.contains\('sa-locked'\)\)/);
+  assert.match(access, /user\.setSelectionRange\(user\.value\.length,user\.value\.length\)/);
+});
+
 test('dashboard contains requested commercial and financial KPIs', () => {
   assert.match(dashboard, /Ventas del día/);
   assert.match(dashboard, /Ventas del mes/);
