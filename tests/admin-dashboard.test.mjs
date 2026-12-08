@@ -17,7 +17,7 @@ test('admin login goes straight to the business dashboard and can return from th
   assert.match(main, /window\.SIFERDashboard=\{show:showDashboardScreen/);
   assert.match(main, /dashboardButton\.addEventListener\('click',\(\)=>showDashboardScreen\(\)\)/);
 });
-test('dashboard contains requested commercial and financial KPIs', () => {
+\ntest('login form remains writable and restores cursor focus after logout shell recreation', () => {\n  assert.match(access, /function renderLogin\\(error='?'?\\)/);\n  assert.match(access, /const loginUserField=\\$\\('#sa-user'\\)/);\n  assert.match(access, /field\\.disabled=false;field\\.readOnly=false/);\n  assert.match(access, /loginUserField\\.focus\\(\\{preventScroll:true\\}\\)/);\n  assert.match(access, /loginUserField\\.setSelectionRange/);\n  assert.match(access, /function logout\\(\\)[\\s\\S]{0,650}shell\\(\\);/);\n  assert.match(css, /#sifer-access\\s*\\{[\\s\\S]{0,250}z-index:\\s*99999/);\n  assert.match(css, /#sifer-access #sa-login input:not\\(\\[type=\\"checkbox\\"\\]\\)[\\s\\S]{0,180}pointer-events:\\s*auto/);\n});\n\ntest('dashboard contains requested commercial and financial KPIs', () => {
   assert.match(dashboard, /Ventas del día/);
   assert.match(dashboard, /Ventas del mes/);
   assert.match(dashboard, /Total CxC pendiente/);
