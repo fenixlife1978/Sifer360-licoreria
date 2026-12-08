@@ -12,7 +12,8 @@ test('registra las familias fiscales solicitadas y sus SDK esperados', () => {
     if (!['hasar','quorion','aclas'].includes(id)) assert.ok(manager.PROVIDERS[id].sdkFiles.length > 0);
   }
   assert.deepEqual(manager.USB_SERIAL_DRIVERS.map(x => x.id), ['prolific','ftdi','silabs']);
-  assert.deepEqual(manager.PROVIDERS.cgtechs.sdkFiles, [], 'CGtechs requiere protocolo/SDK oficial antes de anunciar emisión lista');\n  assert.deepEqual(manager.PROVIDERS.quorion.sdkFiles, [], 'QProg no se declara SDK fiscal de emisión sin API legal verificada');
+  assert.deepEqual(manager.PROVIDERS.cgtechs.sdkFiles, [], 'CGtechs requiere protocolo/SDK oficial antes de anunciar emisión lista');
+  assert.deepEqual(manager.PROVIDERS.quorion.sdkFiles, [], 'QProg no se declara SDK fiscal de emisión sin API legal verificada');
   assert.deepEqual(manager.PROVIDERS.aclas.sdkFiles, [], 'Aclas requiere identificar SDK oficial según modelo');
   assert.deepEqual(manager.PROVIDERS.pnp.sdkFiles, ['pnpdll.dll','pnpdll64.dll']);
   assert.deepEqual(manager.PROVIDERS.pnp.sdkGroups, [['pnpdll.dll','pnpdll64.dll']]);
