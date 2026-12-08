@@ -19,6 +19,8 @@ jobs:
           package-manager-cache: false
       - name: Install dependencies
         run: npm install
+      - name: POS JavaScript syntax diagnostics
+        run: node --check public/main.js
       - name: Automated tests
         run: npm test
       - name: TypeScript validation
