@@ -11,7 +11,7 @@ function buildInvoiceCalls(profile,invoice){
  for(const [index,line] of invoice.lines.entries()){
   const code=clean(line.code||String(index+1),13),description=clean(line.description||line.desc||code,40);
   if(!description)throw new Error('Descripción fiscal vacía en renglón '+(index+1)+'.');
-  const taxCode=clean(line.bematechTaxCode||line.fiscalRateCode,8);
+  const taxCode=clean(line.bematechTaxCode,8);
   if(!taxCode)throw new Error('Debe configurar el código de alícuota fiscal Bematech programado en el equipo para cada artículo.');
   const qty=quantity(line.quantity),price=money(line.unitPriceVes,'Precio unitario');
   const discount=Number(line.discountPercent||0);
