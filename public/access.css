@@ -33,6 +33,20 @@ body.sa-locked .statusbar {
   visibility: hidden;
 }
 
+/* Recuperación explícita de interacción del formulario al regresar desde logout. */
+#sifer-access #sa-login input:not([type="checkbox"]),
+#sifer-access #sa-bootstrap input {
+  pointer-events: auto !important;
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  caret-color: #133960;
+}
+#sifer-access #sa-login input:disabled,
+#sifer-access #sa-login input[readonly] {
+  opacity: 1;
+  cursor: text;
+}
+
 #sifer-access .sa-windowbar,
 #sifer-access .sa-statusbar {
   display: none !important;
