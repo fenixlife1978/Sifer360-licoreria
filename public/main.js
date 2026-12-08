@@ -6352,12 +6352,12 @@ async function fiscalPrinterConfigDlg(){
     pnp:{label:'PNP / Desarrollos PNP',files:['pnpdll.dll','pnpdll64.dll']},
     hasar:{label:'Hasar',files:[]}
   };
-  const readSavedDraft=boxId=>{const saved=(S.cfg.fiscalPrinters&&S.cfg.fiscalPrinters[boxId])||{};return{provider:saved.provider||'hka',model:saved.model||'',port:saved.port||'',baudRate:saved.baudRate||9600,dataBits:saved.dataBits||8,parity:saved.parity||'none',stopBits:saved.stopBits||1,timeoutMs:saved.timeoutMs||8000,bridgePath:saved.bridgePath||'',sdkPaths:Object.assign({},saved.sdkPaths||{}),enabled:saved.enabled===true};};
+  const readSavedDraft=boxId=>{const saved=(S.cfg.fiscalPrinters&&S.cfg.fiscalPrinters[boxId])||{};return{provider:saved.provider||'hka',catalogDriverId:saved.catalogDriverId||'',model:saved.model||'',port:saved.port||'',diagnosticStatus:saved.diagnosticStatus||'pending',diagnosticAt:saved.diagnosticAt||null,baudRate:saved.baudRate||9600,dataBits:saved.dataBits||8,parity:saved.parity||'none',stopBits:saved.stopBits||1,timeoutMs:saved.timeoutMs||8000,bridgePath:saved.bridgePath||'',sdkPaths:Object.assign({},saved.sdkPaths||{}),enabled:saved.enabled===true};};
   let draft=readSavedDraft(box);
   const drafts={[box]:draft};
   const boxOptions=boxes.map(x=>'<option value="'+esc(x.id)+'" '+(String(x.id)===box?'selected':'')+'>'+esc(x.id)+' — '+esc(x.name||('Caja '+x.id))+'</option>').join('');
   const el=h('<div class="form"><div class="hint"><b>Configuración de impresoras fiscales</b>. Los parámetros se guardan en SQLite y quedan asociados a cada caja. La impresora física y el SDK/puerto COM deben configurarse en el equipo servidor que la tiene conectada. Las cajas cliente envían las facturas por la cola fiscal LAN autenticada.</div><div class="f"><label for="fpCashbox">Caja a configurar</label><select class="fld" id="fpCashbox">'+boxOptions+'</select></div><div class="newgrid">'+
-    '<div class="f"><label for="fpProvider">Fabricante / ecosistema</label><select class="fld" id="fpProvider">'+Object.keys(providerCatalog).map(k=>'<option value="'+k+'" '+(draft.provider===k?'selected':'')+'>'+providerCatalog[k].label+'</option>').join('')+'</select></div>'+
+    '<div class="f"><label for="fpCatalogDriver">Catálogo de drivers y modelos</label><select class="fld" id="fpCatalogDriver"><option value="">Seleccione modelo del catálogo</option></select><button class="btn mini2" id="fpLoadCatalog" type="button">Cargar catálogo integrado</button></div>'+ '<div class="f"><label for="fpProvider">Fabricante / ecosistema</label><select class="fld" id="fpProvider">'+Object.keys(providerCatalog).map(k=>'<option value="'+k+'" '+(draft.provider===k?'selected':'')+'>'+providerCatalog[k].label+'</option>').join('')+'</select></div>'+
     '<div class="f"><label for="fpModel">Modelo exacto</label><input class="fld" id="fpModel" maxlength="120" value="'+esc(draft.model)+'" placeholder="Ej. HKA80, MP-4000 TH FI"></div>'+
     '<div class="f"><label for="fpPort">Puerto USB-Serial / COM</label><input class="fld mono" id="fpPort" list="fpPortList" value="'+esc(draft.port)+'" placeholder="COM4"><datalist id="fpPortList"></datalist></div>'+
     '<div class="f"><label for="fpBaud">Velocidad (baudios)</label><select class="fld" id="fpBaud">'+[9600,19200,38400,57600,115200,230400].map(v=>'<option value="'+v+'" '+(Number(draft.baudRate)===v?'selected':'')+'>'+v+'</option>').join('')+'</select></div>'+
@@ -6374,7 +6374,7 @@ async function fiscalPrinterConfigDlg(){
     '<div class="group" style="border-color:#d7a44b;background:#fff9e9"><b>Importante:</b> la prueba COM solo abre y cierra el puerto. No emite facturas ni modifica la memoria fiscal. No se habilitará emisión fiscal real hasta instalar y validar el adaptador específico del modelo con el fabricante.</div></div>');
   const profile=()=>{
     const provider=$('#fpProvider',el).value;
-    return {provider,model:$('#fpModel',el).value.trim(),port:$('#fpPort',el).value.trim(),baudRate:Number($('#fpBaud',el).value),dataBits:Number($('#fpBits',el).value),parity:$('#fpParity',el).value,stopBits:Number($('#fpStop',el).value),timeoutMs:Number($('#fpTimeout',el).value),bridgePath:$('#fpBridge',el).value.trim(),sdkPaths:Object.assign({},draft.sdkPaths),enabled:$('#fpEnabled',el).checked};
+    return {provider,catalogDriverId:draft.catalogDriverId||'',diagnosticStatus:draft.diagnosticStatus||'pending',diagnosticAt:draft.diagnosticAt||null,model:$('#fpModel',el).value.trim(),port:$('#fpPort',el).value.trim(),baudRate:Number($('#fpBaud',el).value),dataBits:Number($('#fpBits',el).value),parity:$('#fpParity',el).value,stopBits:Number($('#fpStop',el).value),timeoutMs:Number($('#fpTimeout',el).value),bridgePath:$('#fpBridge',el).value.trim(),sdkPaths:Object.assign({},draft.sdkPaths),enabled:$('#fpEnabled',el).checked};
   };
   const drawPendingJobs=()=>{
     const jobs=(S.fiscalPrinterJobs||[]).filter(job=>String(job.cashbox)===String(box)&&['pending','uncertain'].includes(job.status));
@@ -6416,6 +6416,7 @@ async function fiscalPrinterConfigDlg(){
     }catch(e){node.textContent='No se pudieron detectar dispositivos: '+e.message;}
   };
   const applyDraft=()=>{
+    $('#fpCatalogDriver',el).value=draft.catalogDriverId||'';
     $('#fpProvider',el).value=draft.provider;
     $('#fpModel',el).value=draft.model;
     $('#fpPort',el).value=draft.port;
@@ -6429,6 +6430,7 @@ async function fiscalPrinterConfigDlg(){
     drawSdk();
   };
   el.addEventListener('change',e=>{
+    if(e.target.id==='fpCatalogDriver'){const list=window.__SIFER_FISCAL_DRIVER_CATALOG||[];const item=list.find(d=>d.id===e.target.value);if(item){draft.catalogDriverId=item.id;draft.model=(item.models&&item.models[0])||draft.model;const providers={'hka-ve':'hka','bematech-ve':'bematech','epson-fiscal':'epson','quorion-fiscal':'quorion','aclas-fiscal':'aclas','pnp-native':'pnp'};draft.provider=providers[item.id]||draft.provider;applyDraft();}return;}
     if(e.target.id==='fpCashbox'){
       drafts[box]=profile();
       box=String(e.target.value);
@@ -6442,6 +6444,7 @@ async function fiscalPrinterConfigDlg(){
     if(e.target.id==='fpProvider'){draft.provider=e.target.value;drafts[box]=draft;drawSdk();status();}
   });
   el.addEventListener('click',async e=>{
+    if(e.target.id==='fpLoadCatalog'){try{const result=await window.posDesktop.fiscalAutoCatalog();const drivers=result&&result.drivers||[];window.__SIFER_FISCAL_DRIVER_CATALOG=drivers;$('#fpCatalogDriver',el).innerHTML='<option value="">Seleccione modelo del catálogo</option>'+drivers.map(d=>'<option value="'+esc(d.id)+'">'+esc(d.brand)+' — '+esc((d.models||[]).join(', '))+(d.verifiedPackage===false?' · SDK no verificado':'')+'</option>').join('');$('#fpCatalogDriver',el).value=draft.catalogDriverId||'';$('#fpStatus',el).textContent='Catálogo integrado cargado ('+(result.catalogVersion||'versión local')+'). La selección identifica el fabricante/modelo; no certifica el SDK ni autoriza emisión fiscal.';}catch(error){$('#fpStatus',el).textContent='No se pudo cargar el catálogo: '+error.message;}return;}
     if(isLanClient&&(e.target.closest('[data-sdk-file]')||['fpDetect','fpTestPnp','fpTestPort','fpChooseBridge','fpTestBridge'].includes(e.target.id))){msg('La comunicación física y el SDK se administran exclusivamente en el servidor fiscal. En esta terminal solo puede conciliar emisiones pendientes.','bad');return;}
     const sdk=e.target.closest('[data-sdk-file]');
     if(sdk){
@@ -6539,13 +6542,13 @@ async function fiscalPrinterConfigDlg(){
     }
     if(e.target.id==='fpDetect'){await detect();return;}
     if(e.target.id==='fpTestPnp'){
-      try{const r=await window.posDesktop.fiscalPrinterTestPnp(profile());$('#fpStatus',el).textContent='Respuesta PNP recibida. Estado impresora: '+r.printerStatus+' · Estado fiscal: '+r.fiscalStatus+' · Última factura: '+r.currentInvoice+' · Último Z: '+r.lastZ+'. '+r.message;}
-      catch(err){$('#fpStatus',el).textContent=err.message;}
+      try{const r=await window.posDesktop.fiscalPrinterTestPnp(profile());draft.diagnosticStatus='success';draft.diagnosticAt=Date.now();drafts[box]=draft;$('#fpStatus',el).textContent='Respuesta PNP recibida. Estado impresora: '+r.printerStatus+' · Estado fiscal: '+r.fiscalStatus+' · Última factura: '+r.currentInvoice+' · Último Z: '+r.lastZ+'. '+r.message;}
+      catch(err){draft.diagnosticStatus='failed';draft.diagnosticAt=Date.now();drafts[box]=draft;$('#fpStatus',el).textContent=err.message;}
       return;
     }
     if(e.target.id==='fpTestPort'){
-      try{const r=await window.posDesktop.fiscalPrinterTestPort(profile());$('#fpStatus',el).textContent=r.message;}
-      catch(err){$('#fpStatus',el).textContent=err.message;}
+      try{const r=await window.posDesktop.fiscalPrinterTestPort(profile());draft.diagnosticStatus=r&&r.ok?'port-opened':'failed';draft.diagnosticAt=Date.now();drafts[box]=draft;$('#fpStatus',el).textContent=r.message;}
+      catch(err){draft.diagnosticStatus='failed';draft.diagnosticAt=Date.now();drafts[box]=draft;$('#fpStatus',el).textContent=err.message;}
       return;
     }
     if(e.target.id==='fpChooseBridge'){
@@ -6554,8 +6557,8 @@ async function fiscalPrinterConfigDlg(){
       return;
     }
     if(e.target.id==='fpTestBridge'){
-      try{const r=await window.posDesktop.fiscalPrinterTestBridge(profile());$('#fpStatus',el).textContent='Adaptador respondió correctamente: '+JSON.stringify(r);}
-      catch(err){$('#fpStatus',el).textContent='Adaptador no validado: '+err.message;}
+      try{const r=await window.posDesktop.fiscalPrinterTestBridge(profile());draft.diagnosticStatus='bridge-responded';draft.diagnosticAt=Date.now();drafts[box]=draft;$('#fpStatus',el).textContent='Adaptador respondió correctamente: '+JSON.stringify(r);}
+      catch(err){draft.diagnosticStatus='failed';draft.diagnosticAt=Date.now();drafts[box]=draft;$('#fpStatus',el).textContent='Adaptador no validado: '+err.message;}
     }
   });
   const saveFiscalConfig={label:'Guardar configuración',primary:true,fn:async()=>{
@@ -6593,7 +6596,7 @@ function printerSetupWizardDlg(){
     '<div class="group"><b>Detección de dispositivos</b><p class="hint">En Windows se pueden enumerar los puertos COM. La identificación fiscal automática requiere una respuesta válida del protocolo de cada fabricante; no se confundirá un puerto abierto con una impresora fiscal reconocida.</p><button class="btn" type="button" id="printerWizardDetect">Buscar dispositivos conectados</button><div class="hint" id="printerWizardStatus" role="status" aria-live="polite">La búsqueda no enviará comandos fiscales de emisión ni de cierre.</div></div></div>');
   $('#printerWizardDetect',el).addEventListener('click',async()=>{
     const node=$('#printerWizardStatus',el);node.textContent='Consultando dispositivos y puertos COM…';
-    try{if(!window.posDesktop||!window.posDesktop.fiscalPrinterListPorts)throw new Error('La detección requiere la aplicación de escritorio.');const r=await window.posDesktop.fiscalPrinterListPorts();const ports=r.ports||[];const names={prolific:'Prolific PL2303',ftdi:'FTDI VCP',silabs:'Silicon Labs CP210x'};node.textContent=ports.length?'Puertos COM detectados: '+ports.map(p=>p.port+' — '+p.name+' ['+(p.vendorId?'VID '+p.vendorId+(p.productId?'/PID '+p.productId:''):'sin VID/PID')+'; '+(p.driverLabel||names[p.driverId]||'controlador no identificado')+']').join(' · ')+'. El VID/PID y el chipset identifican el adaptador USB, no el modelo fiscal. Confirme la marca/modelo en la etiqueta y configure su SDK oficial antes de habilitar facturación.':' '+(r.message||'No se detectaron impresoras seriales. Puede continuar sin impresora o elegir ticket térmico genérico.');}
+    try{if(!window.posDesktop||!window.posDesktop.fiscalPrinterListPorts)throw new Error('La detección requiere la aplicación de escritorio.');const r=await window.posDesktop.fiscalPrinterListPorts();const ports=r.ports||[];const catalog=window.posDesktop.fiscalAutoCatalog?await window.posDesktop.fiscalAutoCatalog():null;const drivers=catalog&&Array.isArray(catalog.drivers)?catalog.drivers:[];const catalogSummary=drivers.length?' Catálogo de drivers '+catalog.catalogVersion+': '+drivers.map(d=>d.brand+' ('+(d.models||[]).join(', ')+')'+(d.verifiedPackage===false?' · paquete oficial no verificado':'' )).join(' | ')+'.':' Catálogo fiscal no disponible.';const names={prolific:'Prolific PL2303',ftdi:'FTDI VCP',silabs:'Silicon Labs CP210x'};node.textContent=(ports.length?'Puertos COM detectados: '+ports.map(p=>p.port+' — '+p.name+' ['+(p.vendorId?'VID '+p.vendorId+(p.productId?'/PID '+p.productId:''):'sin VID/PID')+'; '+(p.driverLabel||names[p.driverId]||'controlador no identificado')+']').join(' · ')+'. El VID/PID y el chipset identifican el adaptador USB, no el modelo fiscal. Confirme la marca/modelo en la etiqueta y configure su SDK oficial antes de habilitar facturación.':' '+(r.message||'No se detectaron impresoras seriales. Puede continuar sin impresora o elegir ticket térmico genérico.'))+catalogSummary;}
     catch(e){node.textContent=e.message+' Puede continuar con ticket interno o sin impresora.';}
   });
   openWin({title:'Asistente inicial · Impresoras y tickets',w:620,body:el,foot:[{label:'Configurar y continuar',primary:true,fn:async()=>{

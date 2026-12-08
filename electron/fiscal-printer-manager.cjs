@@ -6,6 +6,8 @@ const { spawn, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const PnpProtocol = require('./pnp-protocol.cjs');
 const PnpSerialTransport = require('./pnp-serial-transport.cjs');
+const FiscalBridgeClient = require('./fiscal-bridge-client.cjs');
+const HKAInvoiceCommands = require('./hka-invoice-commands.cjs');
 const BinaryArchitecture = require('./binary-architecture.cjs');
 const execFileAsync = promisify(execFile);
 
@@ -103,22 +105,12 @@ async function testSerialPort(profile,options={}){
     "finally { if($p -and $p.IsOpen){$p.Close();$p.Dispose()} }";
   try{const{stdout}=await exec('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command',script],{windowsHide:true,timeout:p.timeoutMs+3000,maxBuffer:65536});if(!String(stdout).includes('OK'))throw new Error('Windows no confirmó la apertura del puerto.');return{ok:true,port:p.port,baudRate:p.baudRate,message:'Puerto abierto y cerrado correctamente. No se enviaron comandos fiscales.'};}catch(error){throw new Error('No se pudo abrir '+p.port+': '+(error.message||String(error)));}
 }
-function runBridge(profile,action,payload={},options={}){
-  const p=normalizeProfile(profile),bridgePath=p.bridgePath;
-  if(!bridgePath||!fs.existsSync(bridgePath)||!fs.statSync(bridgePath).isFile())throw new Error('No está instalado/configurado el puente fiscal autorizado para este fabricante.');
-  const timeoutMs=options.timeoutMs||p.timeoutMs;
+async function runBridge(profile,action,payload={},options={}){
+  const p=normalizeProfile(profile);
   const request={protocol:'sifer-fiscal-bridge/v1',action,requestId:cleanText(payload.requestId||crypto.randomUUID(),120),config:p,payload};
-  return new Promise((resolve,reject)=>{
-    const child=spawn(bridgePath,[],{windowsHide:true,shell:false,cwd:path.dirname(bridgePath),stdio:['pipe','pipe','pipe']});let stdout='',stderr='',settled=false;
-    const finish=(error,value)=>{if(settled)return;settled=true;clearTimeout(timer);if(error)reject(error);else resolve(value);};
-    const timer=setTimeout(()=>{try{child.kill();}catch{}finish(new Error('Tiempo de espera agotado. El resultado fiscal puede ser incierto; no reintente hasta consultar la impresora.'));},timeoutMs);
-    child.stdout.on('data',chunk=>{stdout+=chunk.toString('utf8');if(stdout.length>1048576){try{child.kill();}catch{}finish(new Error('La respuesta del adaptador excede el límite permitido.'));}});
-    child.stderr.on('data',chunk=>{stderr+=chunk.toString('utf8').slice(0,8000);});
-    child.on('error',error=>finish(error));
-    child.on('close',code=>{if(settled)return;let response;try{response=JSON.parse(stdout.trim());}catch{return finish(new Error('El adaptador fiscal no devolvió JSON válido. '+stderr.slice(0,1000)));}if(code!==0||response.ok!==true)return finish(new Error(cleanText(response.message||stderr||('El adaptador terminó con código '+code),1200)));if(response.protocol!=='sifer-fiscal-bridge/v1')return finish(new Error('Versión de protocolo incompatible del adaptador fiscal.'));finish(null,response);});
-    child.stdin.end(JSON.stringify(request)+'\n');
-  });
+  return FiscalBridgeClient.invoke(p.bridgePath,request,{timeoutMs:options.timeoutMs||p.timeoutMs});
 }
+
 function mapInvoiceToPnp(invoice) {
   const customer = invoice.customer || {};
   const origin = invoice.origin || {};
@@ -214,7 +206,11 @@ async function emitInvoice(profile,invoice,options={}){
     }
     return {ok:true,fiscalDocumentNumber:issued.fiscalDocumentNumber,fiscalSerial:issued.fiscalSerial,authorization:'',raw:issued};
   }
-  const response=await runBridge(normalized,'emitInvoice',{...invoice,requestId},options);
+  const hkaCommands=normalized.provider==='hka'?HKAInvoiceCommands.buildInvoiceItemCommands(normalized,invoice):undefined;
+  // HKA emisión habilitada para prueba con impresora real: el puente fiscal oficial
+  // recibe la factura completa y los comandos documentados. Su respuesta se concilia
+  // abajo; no se considera emitida si faltan número fiscal o serial de máquina.
+  const response=await runBridge(normalized,'emitInvoice',{...invoice,requestId,...(hkaCommands?{hkaCommands,hkaProtocol:'MIA-CINT-01'}:{})},options);
   const fiscalDocumentNumber=cleanText(response.fiscalDocumentNumber||response.documentNumber,80),fiscalSerial=cleanText(response.fiscalSerial||response.serialNumber,100);
   if(!fiscalDocumentNumber||!fiscalSerial)throw new Error('El adaptador no confirmó número de documento fiscal y serial de máquina. No se considera emitida.');
   return{ok:true,fiscalDocumentNumber,fiscalSerial,authorization:cleanText(response.authorization,200),raw:response};
