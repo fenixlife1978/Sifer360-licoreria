@@ -58,3 +58,14 @@ Fuentes de consulta:
 El portal público anuncia el simulador oficial para desarrolladores, pero la página consultada no expone en texto un SDK, API, protocolo, paquete ni documentación de comandos. Se requiere obtener el simulador y su kit de integración directamente del fabricante/distribuidor, con permiso del usuario antes de descargar o ejecutar componentes externos.
 
 No se habilitará emisión real CGtechs hasta validar el protocolo/SDK del proveedor, lectura de estado y serial, confirmación inequívoca del documento fiscal, reconciliación ante timeout y pruebas contra simulador y equipo físico.
+
+
+## Nueva normativa general de facturación — Providencia SNAT/2026/00093
+
+La Providencia Administrativa SNAT/2026/00093 fue publicada en la Gaceta Oficial N.º 43.484 del 21 de octubre de 2026 y regula normas generales y medios para emitir facturas y otros documentos fiscales. Las fuentes de consulta señalan que su entrada en vigor está prevista para el **19 de abril de 2027**. La SNAT/2026/000102 sobre medios digitales y la SNAT/2018/0141 sobre imprentas autorizadas y máquinas fiscales aparecen con vigencia hasta el 18 de abril de 2027 en el compendio consultado.
+
+Fuentes:
+- Índice normativo actualizado: https://www.idynsoft.com/docs/fiscal
+- Gaceta Oficial N.º 43.484, 21/10/2026: https://www.idynsoft.com/docs/fiscal/venezuela/snat-2026-00093-normas-generales-facturacion
+
+**Acción de cumplimiento para SIFER360:** realizar revisión de impacto y adaptar los flujos de facturación antes del 19/04/2027. La derogación de la Providencia 000121 no debe interpretarse como ausencia de normativa general; el sistema debe conservar trazabilidad de documentos, datos fiscales, controles de emisión y mecanismos por tipo de equipo/medio, y revalidarse contra el texto completo de la 000093 y reglas conexas. Esta nota es seguimiento técnico, no dictamen jurídico.
