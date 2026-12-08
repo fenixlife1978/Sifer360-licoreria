@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const main = readFileSync(new URL('../public/main.js', import.meta.url), 'utf8');
 const access = readFileSync(new URL('../public/access.js', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');\nconst accessCss = readFileSync(new URL('../public/access.css', import.meta.url), 'utf8');
 const dashboard = main.slice(main.indexOf('function showDashboardScreen(){'), main.indexOf('function usersManagementDlg', main.indexOf('function showDashboardScreen(){')));
 
 test('admin login opens business dashboard and header can return to it', () => {
@@ -29,8 +29,8 @@ test('login form remains writable and restores cursor focus after logout shell r
   assert.ok(access.includes("function logout(){"));
   assert.ok(access.includes("const old=$('#sifer-access');if(old)old.remove();"));
   assert.ok(access.includes("shell();"));
-  assert.ok(css.includes("z-index: 99999"));
-  assert.ok(css.includes("pointer-events:auto!important"));
+  assert.ok(accessCss.includes("z-index: 99999"));
+  assert.ok(accessCss.includes("pointer-events:auto!important"));
 });
 
 test('dashboard contains requested commercial and financial KPIs', () => {
