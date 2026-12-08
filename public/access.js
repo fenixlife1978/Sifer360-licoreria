@@ -382,13 +382,17 @@ document.addEventListener('DOMContentLoaded',async()=>{
 });
 // Electron puede devolver el foco nativo a la ventana después de minimizarla o volver desde otra app.
 // Solo recuperamos el foco de login si no hay ya un campo activo; nunca robamos el cursor al usuario.
-window.addEventListener('focus',()=>{
+const restoreLoginFocus=()=>{
   if(!document.body.classList.contains('sa-locked'))return;
   const user=$('#sa-user'),password=$('#sa-code'),active=document.activeElement;
   if(!user||!user.isConnected||user.disabled||user.readOnly)return;
   if(active===user||active===password)return;
   requestAnimationFrame(()=>{if(user.isConnected&&document.body.classList.contains('sa-locked')){user.focus({preventScroll:true});try{user.setSelectionRange(user.value.length,user.value.length)}catch(e){}}});
-});
+};
+window.addEventListener('focus',restoreLoginFocus);
+if(window.posDesktop&&typeof window.posDesktop.onWindowFocusRestored==='function'){
+  window.posDesktop.onWindowFocusRestored(restoreLoginFocus);
+}
 window.SIFERAccess={
   logout,roles,applyPermissions,canAccess,requestPin,
   currentUser:()=>{const s=session();return s?{username:s.username,name:s.name,role:s.role,cashbox:s.cashbox}:null},
