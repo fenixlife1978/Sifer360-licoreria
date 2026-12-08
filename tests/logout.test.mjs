@@ -26,3 +26,11 @@ test('login form restores focus and editable state after logout and clears stale
   assert.match(access,/const appRoot=\$\('#win'\);if\(appRoot\)\{appRoot\.inert=false;appRoot\.removeAttribute\('inert'\);appRoot\.style\.pointerEvents='auto'/);
   assert.match(access,/querySelectorAll\('input:not\(\[readonly\]\):not\(\[disabled\]\),textarea:not\(\[readonly\]\):not\(\[disabled\]\),\[contenteditable="true"\]'\)/);
 });
+
+
+test('login recovery clears inherited inert and pointer lock only along login input ancestors',()=>{
+  assert.match(access,/const unlockLoginPath=field=>\{for\(let node=field;node&&node!==root;node=node\.parentElement\)\{node\.inert=false;node\.removeAttribute\('inert'\)/);
+  assert.match(access,/const recoverLoginInput=event=>\{const field=event\.target;if\(field!==loginUserField&&field!==loginPasswordField\)return/);
+  assert.match(access,/loginForm\.addEventListener\('pointerdown',recoverLoginInput,true\)/);
+  assert.match(access,/loginForm\.addEventListener\('focusin',recoverLoginInput,true\)/);
+});
