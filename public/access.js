@@ -222,6 +222,13 @@ function renderLogin(error=''){
   const loginUserField=$('#sa-user');
   const loginPasswordField=$('#sa-code');
   [loginUserField,loginPasswordField].forEach(field=>{field.disabled=false;field.readOnly=false;field.removeAttribute('inert');field.style.pointerEvents='auto';field.style.userSelect='text';});
+  // Si el logout o una transición de ventana dejó una capa del formulario inert,
+  // desbloqueamos únicamente la ruta DOM del login, nunca el POS que queda detrás.
+  const unlockLoginPath=field=>{for(let node=field;node&&node!==root;node=node.parentElement){node.inert=false;node.removeAttribute('inert');if(node.style.pointerEvents==='none')node.style.pointerEvents='auto';}};
+  unlockLoginPath(loginUserField);unlockLoginPath(loginPasswordField);
+  const recoverLoginInput=event=>{const field=event.target;if(field!==loginUserField&&field!==loginPasswordField)return;if(!field.isConnected)return;field.disabled=false;field.readOnly=false;field.removeAttribute('inert');field.style.pointerEvents='auto';field.style.userSelect='text';unlockLoginPath(field);};
+  const loginForm=$('#sa-login');
+  if(loginForm){loginForm.addEventListener('pointerdown',recoverLoginInput,true);loginForm.addEventListener('focusin',recoverLoginInput,true);}
   requestAnimationFrame(()=>{if(loginUserField&&loginUserField.isConnected){loginUserField.focus({preventScroll:true});loginUserField.setSelectionRange(loginUserField.value.length,loginUserField.value.length);}});
   const eye=$('#sa-eye');
   eye.onclick=()=>{
