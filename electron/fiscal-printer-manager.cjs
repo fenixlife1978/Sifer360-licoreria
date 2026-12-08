@@ -9,6 +9,7 @@ const PnpSerialTransport = require('./pnp-serial-transport.cjs');
 const FiscalBridgeClient = require('./fiscal-bridge-client.cjs');
 const HKAInvoiceCommands = require('./hka-invoice-commands.cjs');
 const BematechInvoiceCommands = require('./bematech-fiscal-commands.cjs');
+const EpsonInvoiceCommands = require('./epson-fiscal-commands.cjs');
 const BinaryArchitecture = require('./binary-architecture.cjs');
 const execFileAsync = promisify(execFile);
 
@@ -209,10 +210,11 @@ async function emitInvoice(profile,invoice,options={}){
   }
   const hkaCommands=normalized.provider==='hka'?HKAInvoiceCommands.buildInvoiceItemCommands(normalized,invoice):undefined;
   const bematechCalls=normalized.provider==='bematech'?BematechInvoiceCommands.buildInvoiceCalls(normalized,invoice):undefined;
+  const epsonCalls=normalized.provider==='epson'?EpsonInvoiceCommands.buildInvoiceCalls(normalized,invoice):undefined;
   // HKA emisión habilitada para prueba con impresora real: el puente fiscal oficial
   // recibe la factura completa y los comandos documentados. Su respuesta se concilia
   // abajo; no se considera emitida si faltan número fiscal o serial de máquina.
-  const response=await runBridge(normalized,'emitInvoice',{...invoice,requestId,...(hkaCommands?{hkaCommands,hkaProtocol:'MIA-CINT-01'}:{}),...(bematechCalls?{bematechCalls,bematechSdk:'BemaFI32.dll',bematechProtocol:'BemaFI32-ECF'}:{})},options);
+  const response=await runBridge(normalized,'emitInvoice',{...invoice,requestId,...(hkaCommands?{hkaCommands,hkaProtocol:'MIA-CINT-01'}:{}),...(bematechCalls?{bematechCalls,bematechSdk:'BemaFI32.dll',bematechProtocol:'BemaFI32-ECF'}:{}),...(epsonCalls?{epsonCalls,epsonSdk:'EpsonFiscalInterface.dll',epsonProtocol:'EpsonFiscalInterface-01.09.00'}:{})},options);
   if(response&&response.ok===false){const error=new Error(cleanText(response.error||response.message,500)||'El puente fiscal rechazó la emisión.');error.outcomeUnknown=response.outcomeUnknown===true;error.doNotRetry=response.doNotRetry===true;throw error;}
   const fiscalDocumentNumber=cleanText(response.fiscalDocumentNumber||response.documentNumber,80),fiscalSerial=cleanText(response.fiscalSerial||response.serialNumber,100);
   if(!fiscalDocumentNumber||!fiscalSerial)throw new Error('El adaptador no confirmó número de documento fiscal y serial de máquina. No se considera emitida.');
