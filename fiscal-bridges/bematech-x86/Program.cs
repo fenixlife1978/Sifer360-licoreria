@@ -128,15 +128,15 @@ namespace SiferBematechBridge
       [DllImport("kernel32",SetLastError=true,CharSet=CharSet.Unicode)] public static extern IntPtr LoadLibrary(string file);
       [DllImport("kernel32",SetLastError=true)] public static extern bool FreeLibrary(IntPtr module);
       [DllImport("kernel32",CharSet=CharSet.Ansi,SetLastError=true)] static extern IntPtr GetProcAddress(IntPtr module,string name);
-      [UnmanagedFunctionPointer(CallingConvention.StdCall,CharSet=CharSet.Ansi)] public delegate int Abre([MarshalAs(UnmanagedType.VBByRefStr)] ref string doc);
-      [UnmanagedFunctionPointer(CallingConvention.StdCall,CharSet=CharSet.Ansi)] public delegate int Vende([MarshalAs(UnmanagedType.VBByRefStr)] ref string code,[MarshalAs(UnmanagedType.VBByRefStr)] ref string desc,[MarshalAs(UnmanagedType.VBByRefStr)] ref string tax,[MarshalAs(UnmanagedType.VBByRefStr)] ref string qtype,[MarshalAs(UnmanagedType.VBByRefStr)] ref string qty,int decimals,[MarshalAs(UnmanagedType.VBByRefStr)] ref string price,[MarshalAs(UnmanagedType.VBByRefStr)] ref string discountType,[MarshalAs(UnmanagedType.VBByRefStr)] ref string discount);
-      [UnmanagedFunctionPointer(CallingConvention.StdCall,CharSet=CharSet.Ansi)] public delegate int Fecha([MarshalAs(UnmanagedType.VBByRefStr)] ref string payment,[MarshalAs(UnmanagedType.VBByRefStr)] ref string footer);
+      [UnmanagedFunctionPointer(CallingConvention.StdCall,CharSet=CharSet.Ansi)] public delegate int AbreFn([MarshalAs(UnmanagedType.VBByRefStr)] ref string doc);
+      [UnmanagedFunctionPointer(CallingConvention.StdCall,CharSet=CharSet.Ansi)] public delegate int VendeFn([MarshalAs(UnmanagedType.VBByRefStr)] ref string code,[MarshalAs(UnmanagedType.VBByRefStr)] ref string desc,[MarshalAs(UnmanagedType.VBByRefStr)] ref string tax,[MarshalAs(UnmanagedType.VBByRefStr)] ref string qtype,[MarshalAs(UnmanagedType.VBByRefStr)] ref string qty,int decimals,[MarshalAs(UnmanagedType.VBByRefStr)] ref string price,[MarshalAs(UnmanagedType.VBByRefStr)] ref string discountType,[MarshalAs(UnmanagedType.VBByRefStr)] ref string discount);
+      [UnmanagedFunctionPointer(CallingConvention.StdCall,CharSet=CharSet.Ansi)] public delegate int FechaFn([MarshalAs(UnmanagedType.VBByRefStr)] ref string payment,[MarshalAs(UnmanagedType.VBByRefStr)] ref string footer);
       [UnmanagedFunctionPointer(CallingConvention.StdCall,CharSet=CharSet.Ansi)] public delegate int Status(ref short ack,ref short st1,ref short st2);
       [UnmanagedFunctionPointer(CallingConvention.StdCall,CharSet=CharSet.Ansi)] public delegate int Identity(StringBuilder value);
       public static T GetDelegate<T>(IntPtr lib,string name) where T:class { IntPtr p=GetProcAddress(lib,name); return p==IntPtr.Zero?null:Marshal.GetDelegateForFunctionPointer(p,typeof(T)) as T; }
-      public static int Abre(IntPtr l,string a){var f=GetDelegate<Abre>(l,"Bematech_FI_AbreCupom");if(f==null)throw new Exception("DLL no exporta AbreCupom.");return f(ref a);}
-      public static int Vende(IntPtr l,string a,string b,string c,string d,string e,int f,string g,string h,string i){var x=GetDelegate<Vende>(l,"Bematech_FI_VendeItem");if(x==null)throw new Exception("DLL no exporta VendeItem.");return x(ref a,ref b,ref c,ref d,ref e,f,ref g,ref h,ref i);}
-      public static int Fecha(IntPtr l,string a,string b){var f=GetDelegate<Fecha>(l,"Bematech_FI_FechaCupomResumido");if(f==null)throw new Exception("DLL no exporta FechaCupomResumido.");return f(ref a,ref b);}
+      public static int Abre(IntPtr l,string a){var f=GetDelegate<AbreFn>(l,"Bematech_FI_AbreCupom");if(f==null)throw new Exception("DLL no exporta AbreCupom.");return f(ref a);}
+      public static int Vende(IntPtr l,string a,string b,string c,string d,string e,int f,string g,string h,string i){var x=GetDelegate<VendeFn>(l,"Bematech_FI_VendeItem");if(x==null)throw new Exception("DLL no exporta VendeItem.");return x(ref a,ref b,ref c,ref d,ref e,f,ref g,ref h,ref i);}
+      public static int Fecha(IntPtr l,string a,string b){var f=GetDelegate<FechaFn>(l,"Bematech_FI_FechaCupomResumido");if(f==null)throw new Exception("DLL no exporta FechaCupomResumido.");return f(ref a,ref b);}
     }
   }
 }
