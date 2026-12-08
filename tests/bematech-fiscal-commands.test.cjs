@@ -38,7 +38,7 @@ test('el manager adjunta plan Bematech al puente fiscal local, no marca emisión
 });
 
 test('limpia controles de texto sin borrar ceros de código fiscal',()=>{
- const inv=structuredClone(invoice);inv.lines[0].description='Item\\nFiscal';inv.lines[0].bematechTaxCode='T1600';
+ const inv=structuredClone(invoice);inv.lines[0].description='Item\nFiscal';inv.lines[0].bematechTaxCode='T1600';
  const args=Bematech.buildInvoiceCalls(profile,inv).calls[1].args;
  assert.equal(args[1],'Item Fiscal');assert.equal(args[2],'T1600');
 });
