@@ -31,7 +31,7 @@ test('login form remains writable and restores cursor focus after logout shell r
   assert.ok(access.includes("const old=$('#sifer-access');if(old)old.remove();"));
   assert.ok(access.includes("shell();"));
   assert.ok(accessCss.includes("z-index: 99999"));
-  assert.ok(accessCss.includes("pointer-events:auto!important"));
+  assert.ok(accessCss.includes("pointer-events: auto !important"));
 });
 
 test('dashboard contains requested commercial and financial KPIs', () => {
