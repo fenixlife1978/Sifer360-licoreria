@@ -8,6 +8,7 @@ Fuentes oficiales:
 
 ## Estado
 - Plan de comandos y validaciones POS: implementados.
+- El manual 01.09.00 lista API para conectar, configurar puerto/velocidad, cliente, apertura, ítems, pagos, cierre, consulta de número de comprobante y estado. No se encontró en el API citado una función de lectura de serial de máquina; el contrato de SIFER exige serial fiscal verificado antes de declarar una emisión exitosa. La consulta de versión de equipo no equivale al serial.
 - SDK DLL y bridge nativo invocador: pendiente; el plan se adjunta a la solicitud bridge, pero no existe aún un ejecutor Epson que llame a cada API documentada.
 - No se considera lista para emitir ni hardware validado.
 - El manual citado es interfaz fiscal argentina; no se deben asumir códigos de IVA, documento/RIF, pago, tipo de factura o estado fiscal venezolanos. Se requiere homologación oficial específica del modelo/país y pruebas en equipo real.
