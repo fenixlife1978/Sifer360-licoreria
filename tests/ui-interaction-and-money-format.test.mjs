@@ -10,7 +10,7 @@ test('modal close restores app interaction and removes orphaned backdrops',()=>{
   const end=main.indexOf('\nfunction ask(',start);
   assert.ok(start>=0&&end>start,'closeWin exists');
   const close=main.slice(start,end);
-  assert.match(close,/if\(appRoot\)appRoot\.inert=false/);
+  assert.match(close,/if\(appRoot\)\{appRoot\.inert=false;appRoot\.removeAttribute\('inert'\);if\(appRoot\.style\.pointerEvents==='none'\)appRoot\.style\.pointerEvents='auto';\}/);
   assert.match(close,/document\.querySelectorAll\('\.backdrop'\)\.forEach\(el=>el\.remove\(\)\)/);
   assert.match(close,/session&&session\.role!=='cajero'.*cashier-pending/);
 });
