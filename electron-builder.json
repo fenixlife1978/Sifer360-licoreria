@@ -7,7 +7,7 @@
   "files": [
     "dist/**/*",
     "electron/**/*",
-    "package.json",
+    "package.json"
   ],
   "win": {
     "target": [
