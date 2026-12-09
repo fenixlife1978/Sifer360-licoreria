@@ -10,16 +10,12 @@ const { ensureServerCertificate, createPinnedAgent, retrievePeerCertificate, ver
 const { applyIncomingEvents } = require('./lan-event-store.cjs');
 const { mergeStateRecords } = require('./lan-state-merge.cjs');
 const { openOrRecoverDatabase } = require('./sqlite-recovery.cjs');
-const { applyAccountingMigration } = require('./accounting-migrations.cjs');
 const { isLanAddress, assertLanHost } = require('./lan-address.cjs');
 const { hasValidBearerToken } = require('./lan-auth.cjs');
 const { allocateCashboxSequence: allocateCashboxSequenceDurable } = require('./cashbox-sequence.cjs');
 const { getCashboxSequenceMinimum } = require('./cashbox-sequence-minimum.cjs');
 const { migrateCashboxSequenceCategories } = require('./cashbox-sequence-migration.cjs');
 const { createPasswordHash, verifyPassword, normalizeLegacyUser, publicUser } = require('./auth-credentials.cjs');
-const { createAccountingSessionGuard } = require('./accounting-auth.cjs');
-const { assertAccountingSettingsChange, assertAccountingPeriodChange, assertAccountingPeriodCanClose, assertAccountingPeriodWritable } = require('./accounting-policy.cjs');
-const { buildAccountingSourceEvents } = require('../src/accounting/source-events.cjs');
 const FiscalPrinterManager = require('./fiscal-printer-manager.cjs');
 const FiscalAutoSetup = require('./fiscal-auto-setup-service.cjs');
 const { createGoogleDriveBackup } = require('./google-drive-backup.cjs');
@@ -276,10 +272,6 @@ function all(sql, params = []) {
     while (stmt.step()) rows.push(stmt.getAsObject());
     return rows;
   } finally { stmt.free(); }
-}
-function persistAccountingDb(snapshot) {
-  try { persistDb(); }
-  catch (error) { restoreDatabaseSnapshot(snapshot); throw error; }
 }
 function initializeSchema() {
   db.run(`
