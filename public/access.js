@@ -26,9 +26,12 @@ async function login(username,password){
   return res.user;
 }
 async function refreshUsers(){
-  const s=session();
-  if(!s||!s.token)return [];
-  usersCache=await listUsersWith(s.token);
+  const s=session(),b=backend();
+  if(!s||!s.token)throw new Error('Sesión de administrador no válida para consultar usuarios.');
+  if(!b||typeof b.authListUsers!=='function')throw new Error('SQLite no ofrece el servicio de listado de usuarios.');
+  const rows=await b.authListUsers(s.token);
+  if(!Array.isArray(rows))throw new Error('SQLite devolvió una respuesta inválida al consultar usuarios.');
+  usersCache=rows;
   return usersCache;
 }
 async function requestPin(reason){
@@ -405,7 +408,7 @@ window.SIFERAccess={
   patchSession:patch=>{const s=session();if(!s)return null;const next=Object.assign({},s,patch);saveSession(next);return next},
   getUsers:()=>usersCache.slice(),
   refreshUsers,
-  saveUser:async user=>{const s=session();if(!s||!s.token)throw new Error('Sesión no válida.');await backend().authSaveUser(s.token,user);await refreshUsers();return true;},
+  saveUser:async user=>{const s=session(),b=backend();if(!s||!s.token)throw new Error('Sesión no válida.');if(!b||typeof b.authSaveUser!=='function')throw new Error('SQLite no ofrece el servicio de guardado de usuarios.');const result=await b.authSaveUser(s.token,user);if(!result||result.ok!==true||!result.user)throw new Error('SQLite no confirmó la creación/actualización del usuario.');const rows=await refreshUsers();const saved=rows.find(row=>String(row.username||'').toLowerCase()===String(user.username||'').toLowerCase());if(!saved)throw new Error('SQLite respondió éxito, pero el usuario no aparece en el listado persistido.');if(saved.role!==user.role||String(saved.name||'')!==String(user.name||'')||String(saved.cashbox||'')!==String(user.cashbox||''))throw new Error('SQLite guardó datos distintos a los solicitados; revise el usuario antes de continuar.');return {ok:true,user:saved};},
   deleteUser:async username=>{const s=session();if(!s||!s.token)throw new Error('Sesión no válida.');await backend().authDeleteUser(s.token,username);await refreshUsers();return true;}
 };
 })();
