@@ -929,10 +929,6 @@ function registerNetworkIpc() {
     return { ok: true, state: result.state, role: 'client', updatedAt: result.updatedAt };
   });
 }
-function loadAccountingEngine() {
-  if (!accountingEngineModule) accountingEngineModule = await import('../src/accounting/engine.mjs');
-  return accountingEngineModule;
-}
 function insertJournalEntry(entry) {
   run(`INSERT INTO journal_entries(id,source_type,source_id,entry_date,period_id,functional_currency,presentation_currency,exchange_rate_id,exchange_rate_numerator,exchange_rate_denominator,exchange_rate_type,exchange_rate_source,presentation_debit_minor,presentation_credit_minor,rule_version,description,status,debit_minor,credit_minor,created_at,created_by,approved_at,approved_by,posted_at,posted_by,reverses_entry_id)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
