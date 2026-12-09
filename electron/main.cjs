@@ -1243,7 +1243,7 @@ function registerAccountingIpc() {
   registerAccountingHandler('accounting:close-period', (event, input = {}) => {
     assertTrustedAccountingSender(event);
     const actor = accountingActor(input);
-    if (actor.actorRole !== 'contador') throw new Error('El cierre de períodos está reservado al perfil Contador.');
+    if (actor.actorRole !== 'contador') throw new Error('El módulo de Contabilidad fue retirado del sistema.');
     const periodId = String(input.periodId || '').trim();
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(periodId)) throw new Error('Identificador de período inválido.');
     const snapshot = db.export();
@@ -1405,7 +1405,7 @@ function registerAccountingIpc() {
   registerAccountingHandler('accounting:approve-journal-entry', async (event, input = {}) => {
     assertTrustedAccountingSender(event);
     const actor=accountingActor(input);
-    if(actor.actorRole!=='contador')throw new Error('La aprobación de asientos está reservada al perfil Contador.');
+    if(actor.actorRole!=='contador')throw new Error('El módulo de Contabilidad fue retirado del sistema.');
     const entry=accountingJournalWithLines(String(input.entryId||''));
     if(!entry)throw new Error('El asiento no existe.');
     if(entry.createdBy===actor.actorId)throw new Error('El creador del asiento no puede aprobar su propio asiento.');
@@ -1427,7 +1427,7 @@ function registerAccountingIpc() {
   registerAccountingHandler('accounting:post-journal-entry', async (event, input = {}) => {
     assertTrustedAccountingSender(event);
     const actor=accountingActor(input);
-    if(actor.actorRole!=='contador')throw new Error('La contabilización está reservada al perfil Contador.');
+    if(actor.actorRole!=='contador')throw new Error('El módulo de Contabilidad fue retirado del sistema.');
     const entry=accountingJournalWithLines(String(input.entryId||''));
     if(!entry)throw new Error('El asiento no existe.');
     const periodRow=one('SELECT id,start_date AS startDate,end_date AS endDate,status FROM accounting_periods WHERE id=?',[entry.periodId]);
@@ -1465,7 +1465,7 @@ function registerAccountingIpc() {
   registerAccountingHandler('accounting:create-reversal-draft', async (event, input = {}) => {
     assertTrustedAccountingSender(event);
     const actor=accountingActor(input);
-    if(actor.actorRole!=='contador')throw new Error('La creación de reversos está reservada al perfil Contador.');
+    if(actor.actorRole!=='contador')throw new Error('El módulo de Contabilidad fue retirado del sistema.');
     const original=accountingJournalWithLines(String(input.entryId||''));
     if(!original||original.status!=='posted')throw new Error('Solo se puede reversar un asiento contabilizado.');
     const reason=String(input.reason||'').trim().slice(0,500);
@@ -1529,7 +1529,7 @@ function registerAccountingIpc() {
   registerAccountingHandler('accounting:create-fixed-asset', async (event, input = {}) => {
     assertTrustedAccountingSender(event);
     const actor=accountingActor(input);
-    if(actor.actorRole!=='contador')throw new Error('El alta de activos fijos está reservada al perfil Contador.');
+    if(actor.actorRole!=='contador')throw new Error('El módulo de Contabilidad fue retirado del sistema.');
     const settings=one('SELECT accounting_framework,functional_currency,monetary_decimals FROM accounting_settings WHERE id=1');
     if(!settings||!settings.accounting_framework||!settings.functional_currency)throw new Error('Configura primero la base contable y la moneda funcional.');
     const assetCode=String(input.assetCode||'').trim().toUpperCase();
@@ -1577,7 +1577,7 @@ function registerAccountingIpc() {
   registerAccountingHandler('accounting:generate-asset-depreciation-drafts', async (event, input = {}) => {
     assertTrustedAccountingSender(event);
     const actor=accountingActor(input);
-    if(actor.actorRole!=='contador')throw new Error('La depreciación de activos fijos está reservada al perfil Contador.');
+    if(actor.actorRole!=='contador')throw new Error('El módulo de Contabilidad fue retirado del sistema.');
     const periodId=String(input.periodId||'').trim();
     if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(periodId))throw new Error('Selecciona un período AAAA-MM válido.');
     const period=one('SELECT id,start_date AS startDate,end_date AS endDate,status FROM accounting_periods WHERE id=?',[periodId]);
