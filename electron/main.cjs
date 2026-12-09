@@ -2311,7 +2311,7 @@ function registerNetworkIpc() {
       persistMutation(() => {
         run('INSERT INTO app_state(id,payload,updated_at) VALUES(1,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=CURRENT_TIMESTAMP', [JSON.stringify(merged)]);
       });
-      return { ok: true, state: merged, role: 'server', accountingEventsCaptured: 0, updatedAt: new Date().toISOString() };
+      return { ok: true, state: merged, role: 'server', updatedAt: new Date().toISOString() };
     }
     if (networkConfig.role !== 'client') return { ok: false, state, role: 'standalone', message: 'Esta caja no está conectada a un servidor.' };
     if (!networkConfig.host || !networkConfig.token || !networkConfig.serverCert) throw new Error('Cliente LAN desconectado. No se usará SQLite local como autoridad; vuelva a emparejar con el servidor.');
