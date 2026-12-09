@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const main=readFileSync(new URL('../public/main.js',import.meta.url),'utf8');
+const access=readFileSync(new URL('../public/access.js',import.meta.url),'utf8');
+
+test('la interfaz no ofrece módulo contabilidad ni acceso por rol contador',()=>{
+  assert.doesNotMatch(main,/data-tab="contabilidad">Contabilidad VEN-NIF/);
+  assert.doesNotMatch(main,/\['contabilidad','Contabilidad'/);
+  assert.doesNotMatch(access,/contador:\s*\{/);
+  assert.doesNotMatch(access,/u\.role==='contador'/);
+  assert.doesNotMatch(main,/\['admin','contador'\]/);
+  assert.match(main,/const roleOptions=\[\['admin','Administrador'\],\['cajero','Cajero'\]\]/);
+});
+
+test('guardar usuario usa servicio autenticado SQLite y muestra resultado o error visible',()=>{
+  const dialog=main.slice(main.indexOf('function usersManagementDlg'),main.indexOf('function cashboxesManagementDlg'));
+  assert.match(dialog,/await window\.SIFERAccess\.saveUser\(\{username,name,role,cashbox,password:code\}\)/);
+  assert.match(dialog,/await window\.SIFERAccess\.refreshUsers\(\)/);
+  assert.match(dialog,/Usuario guardado correctamente en SQLite/);
+  assert.match(dialog,/No se guardó el usuario:/);
+  assert.match(dialog,/finally\{button\.disabled=false;\}/);
+  assert.doesNotMatch(dialog,/window\.SIFERAccess\.setUsers/);
+});
+
+test('scripts de acceso y POS conservan sintaxis JavaScript válida',()=>{
+  assert.doesNotThrow(()=>new vm.Script(main,{filename:'public/main.js'}));
+  assert.doesNotThrow(()=>new vm.Script(access,{filename:'public/access.js'}));
+});
