@@ -9,7 +9,7 @@ const PLANS_URL = CRM_BASE_URL + '/comprar?productId=prod-sifer360-licoreria';
 const ACTIVATION_URL = CRM_BASE_URL + '/api/activations';
 const TELEMETRY_URL = CRM_BASE_URL + '/api/analytics/events';
 const TRIAL_MS = 120 * 60 * 60 * 1000;
-const APP_VERSION = '1.1.14';
+const APP_VERSION = '1.1.16';
 const LICENSE_PUBLIC_KEY_PEM = '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAMK05zLaqyrSkJ/eti0YVq/NLGFmjTJc+T66yKYskEi8=\n-----END PUBLIC KEY-----\n';
 
 function createLicensing(options = {}) {
@@ -49,7 +49,7 @@ function createLicensing(options = {}) {
   }
 
   function telemetry(eventType, extra = {}) {
-    if (!state) return Promise.resolve(false);
+    if (!state || state.telemetryEnabled !== true) return Promise.resolve(false);
     const sessionId = crypto.createHash('sha256').update(state.installationId).digest('hex').slice(0, 48);
     const payload = {
       product_code: PRODUCT_CODE,
@@ -77,7 +77,7 @@ function createLicensing(options = {}) {
     const loaded = load();
     if (loaded) {
       state = loaded;
-      if (state.telemetryEnabled !== true) state.telemetryEnabled = true;
+      if (typeof state.telemetryEnabled !== 'boolean') state.telemetryEnabled = true;
       if (typeof state.firstLaunchTelemetrySent !== 'boolean') state.firstLaunchTelemetrySent = false;
       if (typeof state.installTelemetrySent !== 'boolean') state.installTelemetrySent = false;
       persist();
