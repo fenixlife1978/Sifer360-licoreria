@@ -277,14 +277,6 @@ function all(sql, params = []) {
     return rows;
   } finally { stmt.free(); }
 }
-function insertAccountingSourceEvents(events) {
-  for (const event of events || []) {
-    run(`INSERT OR IGNORE INTO accounting_source_events
-      (event_id,source_type,source_id,event_type,occurred_at,payload_hash,payload_json,processing_status)
-      VALUES(?,?,?,?,?,?,?,'pending')`,
-      [event.eventId,event.sourceType,event.sourceId,event.eventType,event.occurredAt,event.payloadHash,event.payloadJson]);
-  }
-}
 function persistAccountingDb(snapshot) {
   try { persistDb(); }
   catch (error) { restoreDatabaseSnapshot(snapshot); throw error; }
@@ -1529,7 +1521,6 @@ if (!hasSingleInstanceLock) {
     licensing = createLicensing({ app, safeStorage, shell });
     await licensing.initialize();
     registerIpc();
-    registerAccountingIpc();
     registerNetworkIpc();
     if (networkConfig.role === 'server') { try { await startLanServer(networkConfig.port); } catch (error) { throw new Error('No se pudo reanudar el servidor LAN. SIFER no iniciará en modo local para evitar crear una base de datos paralela. ' + (error && error.message ? error.message : String(error))); } }
     createWindow();
