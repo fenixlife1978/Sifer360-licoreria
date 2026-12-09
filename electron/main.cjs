@@ -624,11 +624,9 @@ async function startLanServer(requestedPort) {
         if (body.expectedHash !== currentHash) return sendJson(res, 409, { error: 'La base central cambió desde la última lectura. Recargue los datos del servidor antes de volver a guardar.', conflict: true, stateHash: currentHash });
         const current = existing ? JSON.parse(existing.payload) : {};
         const merged = mergeStateRecords(current, incoming);
-        const accountingEvents = buildAccountingSourceEvents(current, merged, { deviceId: String(body.deviceId) });
         const eventId = String(body.deviceId) + '-' + crypto.createHash('sha256').update(JSON.stringify(incoming)).digest('hex');
         persistMutation(() => {
           run('INSERT INTO app_state(id,payload,updated_at) VALUES(1,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=CURRENT_TIMESTAMP', [JSON.stringify(merged)]);
-          insertAccountingSourceEvents(accountingEvents);
           run('INSERT OR IGNORE INTO network_sync_events(event_id,device_id,created_at,payload) VALUES(?,?,?,?)', [eventId, String(body.deviceId), new Date().toISOString(), JSON.stringify({ state: incoming })]);
         });
         const savedRow = one('SELECT payload FROM app_state WHERE id=1');
@@ -925,12 +923,10 @@ function registerNetworkIpc() {
       const row = one('SELECT payload FROM app_state WHERE id=1');
       const previous = row ? JSON.parse(row.payload) : {};
       const merged = mergeStateRecords(previous, state);
-      const accountingEvents = buildAccountingSourceEvents(previous, merged, { deviceId: networkConfig.deviceId });
       persistMutation(() => {
         run('INSERT INTO app_state(id,payload,updated_at) VALUES(1,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=CURRENT_TIMESTAMP', [JSON.stringify(merged)]);
-        insertAccountingSourceEvents(accountingEvents);
       });
-      return { ok: true, state: merged, role: 'server', accountingEventsCaptured: accountingEvents.length, updatedAt: new Date().toISOString() };
+      return { ok: true, state: merged, role: 'server', accountingEventsCaptured: 0, updatedAt: new Date().toISOString() };
     }
     if (networkConfig.role !== 'client') return { ok: false, state, role: 'standalone', message: 'Esta caja no está conectada a un servidor.' };
     if (!networkConfig.host || !networkConfig.token || !networkConfig.serverCert) throw new Error('Cliente LAN desconectado. No se usará SQLite local como autoridad; vuelva a emparejar con el servidor.');
@@ -1261,11 +1257,9 @@ function registerIpc() {
     const payload = JSON.stringify(state);
     const currentRow = one('SELECT payload FROM app_state WHERE id=1');
     const previousState = currentRow ? JSON.parse(currentRow.payload) : {};
-    const accountingEvents = buildAccountingSourceEvents(previousState, state, { deviceId: networkConfig.deviceId });
     // El estado comercial y sus eventos contables se guardan juntos; no se confirma uno sin el otro.
     persistMutation(() => {
       run('INSERT INTO app_state(id,payload,updated_at) VALUES(1,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=CURRENT_TIMESTAMP', [payload]);
-      insertAccountingSourceEvents(accountingEvents);
     });
     clearTimeout(saveTimer);
     saveTimer = null;
