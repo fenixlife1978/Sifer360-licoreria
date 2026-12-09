@@ -28,7 +28,7 @@ test('legacy user normalization validates and preserves account fields for migra
 });
 
 test('legacy user normalization rejects unknown roles and missing credentials', () => {
-  assert.throws(() => normalizeLegacyUser({ username: 'x', role: 'root', code: 'secret' }), /Rol heredado/);
+  assert.throws(() => normalizeLegacyUser({ username: 'x', role: 'root', code: 'secret' }), /perfil retirado o inválido/);
   assert.throws(() => normalizeLegacyUser({ username: 'x', role: 'admin' }), /credencial/);
   assert.throws(() => normalizeLegacyUser({ username: '../x', role: 'admin', code: 'secret' }), /Nombre de usuario/);
 });
