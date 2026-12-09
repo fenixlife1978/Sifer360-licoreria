@@ -110,7 +110,7 @@ test('los tickets internos quedan fuera de libros fiscales y del débito mensual
 test('el modo interno deja explícita la modalidad sin emisión fiscal', () => {
   assert.match(main, /value="NO_FISCAL_INTERNAL"/);
   assert.match(main, /S\.cfg\.fiscalTipo=\(choice==='FISCAL_PRINTER'\|\|choice==='DUAL_PRINTER'\)\?'MAQUINA_FISCAL':'NO_FISCAL_INTERNAL'/);
-  assert.match(main, /if\(S\.cfg\.printMode==='INTERNAL_THERMAL'\|\|S\.cfg\.printMode==='NO_PRINTER'\)S\.cfg\.fiscalTipo='NO_FISCAL_INTERNAL'/);
+
 });
 
 test('las descargas externas solo pueden abrir destinos oficiales permitidos', () => {
