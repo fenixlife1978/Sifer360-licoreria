@@ -377,7 +377,7 @@ function initializeSchema() {
     CREATE TABLE IF NOT EXISTS app_users (
       username TEXT PRIMARY KEY COLLATE NOCASE,
       name TEXT NOT NULL,
-      role TEXT NOT NULL CHECK (role IN ('admin','cajero','contador')),
+      role TEXT NOT NULL CHECK (role IN ('admin','cajero')),
       cashbox TEXT NOT NULL DEFAULT '—',
       password_hash TEXT NOT NULL,
       active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
@@ -385,6 +385,8 @@ function initializeSchema() {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     CREATE INDEX IF NOT EXISTS idx_app_users_role_active ON app_users(role, active);
+    // Desactivar y convertir registros heredados de contador: el perfil ya no existe y no debe conservar acceso.
+    run("UPDATE app_users SET active=0,role='cajero',cashbox='01',updated_at=CURRENT_TIMESTAMP WHERE role='contador'");
     CREATE TABLE IF NOT EXISTS cashbox_sequences (
       cashbox_id TEXT NOT NULL,
       operation_type TEXT NOT NULL,
@@ -2038,7 +2040,7 @@ function registerIpc() {
     const role = String(input.role || '').trim().toLowerCase();
     const cashbox = String(input.cashbox || '—').trim();
     const password = typeof input.password === 'string' ? input.password : '';
-    if (!/^[a-zA-Z0-9._-]{1,64}$/.test(username) || !name || name.length > 120 || !['admin','cajero','contador'].includes(role) || cashbox.length > 40) throw new Error('Datos de usuario inválidos.');
+    if (!/^[a-zA-Z0-9._-]{1,64}$/.test(username) || !name || name.length > 120 || !['admin','cajero'].includes(role) || cashbox.length > 40) throw new Error('Datos de usuario inválidos.');
     if (role === 'cajero' && ['—','Todas','SIN-ASIGNAR'].includes(cashbox)) throw new Error('Todo cajero debe tener una caja asignada.');
     const existing = one('SELECT username,password_hash FROM app_users WHERE username=? COLLATE NOCASE', [username]);
     if (!existing && !password) throw new Error('La contraseña es obligatoria para crear un usuario.');
