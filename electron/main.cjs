@@ -2319,17 +2319,6 @@ function registerNetworkIpc() {
     return { ok: true, state: result.state, role: 'client', updatedAt: result.updatedAt };
   });
 }
-function insertJournalEntry(entry) {
-  run(`INSERT INTO journal_entries(id,source_type,source_id,entry_date,period_id,functional_currency,presentation_currency,exchange_rate_id,exchange_rate_numerator,exchange_rate_denominator,exchange_rate_type,exchange_rate_source,presentation_debit_minor,presentation_credit_minor,rule_version,description,status,debit_minor,credit_minor,created_at,created_by,approved_at,approved_by,posted_at,posted_by,reverses_entry_id)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [entry.id,entry.sourceType,entry.sourceId,entry.entryDate,entry.periodId,entry.currency,entry.presentationCurrency||entry.currency,
-      entry.exchangeRateId||null,entry.exchangeRateNumerator||1,entry.exchangeRateDenominator||1,entry.exchangeRateType||null,entry.exchangeRateSource||null,
-      entry.presentationDebitMinor??entry.debitMinor,entry.presentationCreditMinor??entry.creditMinor,
-      entry.ruleVersion,entry.description,entry.status,entry.debitMinor,entry.creditMinor,entry.createdAt,entry.createdBy,entry.approvedAt,entry.approvedBy,entry.postedAt,entry.postedBy,entry.reversesEntryId]);
-  entry.lines.forEach((line,index)=>run('INSERT INTO journal_lines(id,entry_id,line_no,account_code,debit_minor,credit_minor,presentation_debit_minor,presentation_credit_minor,description,third_party_id,cost_center) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-    [crypto.randomUUID(),entry.id,index+1,line.accountCode,line.debitMinor,line.creditMinor,line.presentationDebitMinor??line.debitMinor,line.presentationCreditMinor??line.creditMinor,line.description||'',line.thirdPartyId||null,line.costCenter||null]));
-}
-
 function formatAccountingRate(numerator, denominator) {
   const n=BigInt(numerator), d=BigInt(denominator);
   if(n<=0n||d<=0n)return '—';
