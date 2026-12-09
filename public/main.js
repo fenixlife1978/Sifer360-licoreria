@@ -7182,7 +7182,7 @@ function seniatSudebanDlg(initialTab){
     else if(activeTab==='pagoSeniat')content.innerHTML=drawPagoSeniat();
     else if(activeTab==='config')content.innerHTML=drawConfig();
     
-    const filter=$('#snFilterBar',el);if(filter)filter.style.display=activeTab==='contabilidad'?'none':'';
+    const filter=$('#snFilterBar',el);if(filter)filter.style.display='';
     updateFoot();
     
   };
