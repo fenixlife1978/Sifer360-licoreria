@@ -30,7 +30,7 @@ test('la migración de usuarios heredados solo se ejecuta como bootstrap y no so
 });
 
 test('la gestión posterior de usuarios exige sesión administrativa y usa operaciones SQLite específicas', () => {
-  assert.match(pos, /authSaveUser\(authSession\.authToken/);
+  assert.match(pos,/await window\.SIFERAccess\.saveUser\(\{username,name,role,cashbox,password:code\}\)/);
   assert.match(pos, /authDeleteUser\(authSession\.authToken/);
   assert.match(electron, /requireAuthSession\(token, true\)/);
   assert.match(electron, /session\.user = \{ \.\.\.session\.user, name, role, cashbox \}/);
