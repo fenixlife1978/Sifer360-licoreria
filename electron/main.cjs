@@ -1030,7 +1030,7 @@ function assertTrustedAccountingSender(event) {
   }
 }
 function accountingActor(input) {
-  return requireAccountingSession(String(input && input.token || ''), { allowedRoles: ['admin', 'contador'] });
+  return requireAccountingSession(String(input && input.token || ''), { allowedRoles: ['admin'] });
 }
 function isValidIsoDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return false;
@@ -1082,7 +1082,7 @@ function formatAccountingRate(numerator, denominator) {
 function registerAccountingIpc() {
   registerAccountingHandler('accounting:get-settings', (event, token) => {
     assertTrustedAccountingSender(event);
-    requireAccountingSession(token, { allowedRoles: ['admin', 'contador'] });
+    requireAccountingSession(token, { allowedRoles: ['admin'] });
     return one('SELECT accounting_framework AS accountingFramework,functional_currency AS functionalCurrency,presentation_currency AS presentationCurrency,monetary_decimals AS monetaryDecimals,automation_mode AS automationMode,policy_version AS policyVersion,updated_at AS updatedAt,updated_by AS updatedBy FROM accounting_settings WHERE id=1');
   });
   registerAccountingHandler('accounting:save-settings', (event, input = {}) => {
@@ -1124,7 +1124,7 @@ function registerAccountingIpc() {
   });
   registerAccountingHandler('accounting:get-profile', (event, token) => {
     assertTrustedAccountingSender(event);
-    requireAccountingSession(token, { allowedRoles: ['admin', 'contador'] });
+    requireAccountingSession(token, { allowedRoles: ['admin'] });
     return one('SELECT * FROM fiscal_entity_profile WHERE id=1');
   });
   registerAccountingHandler('accounting:save-profile', (event, input = {}) => {
@@ -1166,7 +1166,7 @@ function registerAccountingIpc() {
   });
   registerAccountingHandler('accounting:list-source-events', (event, token) => {
     assertTrustedAccountingSender(event);
-    requireAccountingSession(token, { allowedRoles: ['admin', 'contador'] });
+    requireAccountingSession(token, { allowedRoles: ['admin'] });
     return all(`SELECT event_id AS eventId,source_type AS sourceType,source_id AS sourceId,event_type AS eventType,
       occurred_at AS occurredAt,processing_status AS processingStatus,error_message AS errorMessage,payload_json AS payloadJson
       FROM accounting_source_events ORDER BY occurred_at DESC LIMIT 100`).map(row => {
@@ -1198,7 +1198,7 @@ function registerAccountingIpc() {
   });
   registerAccountingHandler('accounting:source-event-summary', (event, token) => {
     assertTrustedAccountingSender(event);
-    requireAccountingSession(token, { allowedRoles: ['admin', 'contador'] });
+    requireAccountingSession(token, { allowedRoles: ['admin'] });
     const rows = all('SELECT processing_status AS status,COUNT(*) AS total FROM accounting_source_events GROUP BY processing_status');
     const summary = { pending: 0, processed: 0, rejected: 0, needs_review: 0, total: 0 };
     for (const row of rows) { summary[row.status] = Number(row.total); summary.total += Number(row.total); }
@@ -1206,7 +1206,7 @@ function registerAccountingIpc() {
   });
   registerAccountingHandler('accounting:list-periods', (event, token) => {
     assertTrustedAccountingSender(event);
-    requireAccountingSession(token, { allowedRoles: ['admin', 'contador'] });
+    requireAccountingSession(token, { allowedRoles: ['admin'] });
     return all('SELECT id,label,start_date AS startDate,end_date AS endDate,status,closed_at AS closedAt,closed_by AS closedBy FROM accounting_periods ORDER BY start_date');
   });
   registerAccountingHandler('accounting:save-period', (event, input = {}) => {
@@ -1292,7 +1292,7 @@ function registerAccountingIpc() {
 
   registerAccountingHandler('accounting:list-journal-entries', (event, token) => {
     assertTrustedAccountingSender(event);
-    requireAccountingSession(token, { allowedRoles: ['admin', 'contador'] });
+    requireAccountingSession(token, { allowedRoles: ['admin'] });
     return all(`SELECT id,source_type AS sourceType,source_id AS sourceId,entry_date AS entryDate,period_id AS periodId,
       functional_currency AS currency,presentation_currency AS presentationCurrency,
       exchange_rate_numerator AS exchangeRateNumerator,exchange_rate_denominator AS exchangeRateDenominator,
@@ -1303,7 +1303,7 @@ function registerAccountingIpc() {
   });
   registerAccountingHandler('accounting:list-exchange-rates', (event, token) => {
     assertTrustedAccountingSender(event);
-    requireAccountingSession(token, { allowedRoles: ['admin', 'contador'] });
+    requireAccountingSession(token, { allowedRoles: ['admin'] });
     return all(`SELECT id,rate_date AS rateDate,from_currency AS fromCurrency,to_currency AS toCurrency,
       rate_numerator AS rateNumerator,rate_denominator AS rateDenominator,rate_type AS rateType,
       source_name AS sourceName,source_reference AS sourceReference,recorded_at AS recordedAt,recorded_by AS recordedBy
@@ -1313,7 +1313,7 @@ function registerAccountingIpc() {
   });
   registerAccountingHandler('accounting:get-trial-balance', (event, token) => {
     assertTrustedAccountingSender(event);
-    requireAccountingSession(token, { allowedRoles: ['admin', 'contador'] });
+    requireAccountingSession(token, { allowedRoles: ['admin'] });
     return all(`SELECT a.code,a.name,a.account_type AS accountType,a.normal_balance AS normalBalance,
       COALESCE(SUM(CASE WHEN j.status IN ('posted','reversed') THEN l.debit_minor ELSE 0 END),0) AS debitMinor,
       COALESCE(SUM(CASE WHEN j.status IN ('posted','reversed') THEN l.credit_minor ELSE 0 END),0) AS creditMinor,
@@ -1492,7 +1492,7 @@ function registerAccountingIpc() {
   });
   registerAccountingHandler('accounting:list-accounts', (event, token) => {
     assertTrustedAccountingSender(event);
-    requireAccountingSession(token, { allowedRoles: ['admin', 'contador'] });
+    requireAccountingSession(token, { allowedRoles: ['admin'] });
     return all(`SELECT code,parent_code AS parentCode,name,account_type AS accountType,normal_balance AS normalBalance,
       accepts_posting AS acceptsPosting,active,framework_scope AS frameworkScope,updated_at AS updatedAt
       FROM chart_of_accounts ORDER BY code`);
@@ -1500,7 +1500,7 @@ function registerAccountingIpc() {
 
   registerAccountingHandler('accounting:list-asset-acquisition-entries', (event, token) => {
     assertTrustedAccountingSender(event);
-    requireAccountingSession(token, { allowedRoles: ['admin', 'contador'] });
+    requireAccountingSession(token, { allowedRoles: ['admin'] });
     return all(`SELECT DISTINCT j.id,j.entry_date AS entryDate,j.description
       FROM journal_entries j JOIN journal_lines l ON l.entry_id=j.id
       JOIN chart_of_accounts a ON a.code=l.account_code
@@ -1510,7 +1510,7 @@ function registerAccountingIpc() {
   });
   registerAccountingHandler('accounting:list-fixed-assets', (event, token) => {
     assertTrustedAccountingSender(event);
-    requireAccountingSession(token, { allowedRoles: ['admin', 'contador'] });
+    requireAccountingSession(token, { allowedRoles: ['admin'] });
     return all(`SELECT a.id,a.asset_code AS assetCode,a.name,a.description,a.acquisition_date AS acquisitionDate,
       a.available_for_use_date AS availableForUseDate,a.depreciation_start_month AS depreciationStartMonth,
       a.cost_minor AS costMinor,a.residual_minor AS residualMinor,a.useful_life_months AS usefulLifeMonths,
@@ -1680,7 +1680,7 @@ function registerAccountingIpc() {
   });
   registerAccountingHandler('accounting:list-automation-rules', (event, token) => {
     assertTrustedAccountingSender(event);
-    requireAccountingSession(token, { allowedRoles: ['admin', 'contador'] });
+    requireAccountingSession(token, { allowedRoles: ['admin'] });
     return all(`SELECT id,source_type AS sourceType,event_action AS eventAction,amount_path AS amountPath,
       currency_path AS currencyPath,debit_account_code AS debitAccountCode,credit_account_code AS creditAccountCode,
       description_template AS descriptionTemplate,exchange_rate_type AS exchangeRateType,lines_json AS linesJson,rule_version AS ruleVersion,
