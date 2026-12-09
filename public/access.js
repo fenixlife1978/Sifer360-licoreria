@@ -284,11 +284,11 @@ function renderLogin(error=''){
   };
 }
 
-function canAccess(module,u){const user=u||(()=>{try{return JSON.parse(sessionStorage.getItem(SESSION)||'null')}catch{return null}})();const allow={admin:['pos','nueva','buscar','cliente','suspender','recuperar','descuento','quitar','inventario','conteo','kardex','compras','cxc','cxp','divisas','cashea','ventas','cortez','seniat','contabilidad','documentos','basedatos','tasa','usuarios','cajas'],cajero:['nueva','buscar','cliente','suspender','recuperar','descuento','quitar','ventas','cortez','tasa','salidas'],contador:['seniat','contabilidad','compras','inventario','cxc','cxp','kardex','libroInventario']};return !!user&&(allow[user.role]||[]).includes(module)}
+function canAccess(module,u){const user=u||(()=>{try{return JSON.parse(sessionStorage.getItem(SESSION)||'null')}catch{return null}})();const allow={admin:['pos','nueva','buscar','cliente','suspender','recuperar','descuento','quitar','inventario','conteo','kardex','compras','cxc','cxp','divisas','cashea','ventas','cortez','seniat','contabilidad','documentos','basedatos','tasa','usuarios','cajas'],cajero:['nueva','buscar','cliente','suspender','recuperar','descuento','quitar','ventas','cortez','tasa','salidas']};return !!user&&(allow[user.role]||[]).includes(module)}
 function applyPermissions(u){
- const allow={admin:['pos','nueva','buscar','cliente','suspender','recuperar','descuento','quitar','inventario','conteo','kardex','compras','cxc','cxp','divisas','cashea','ventas','cortez','seniat','contabilidad','documentos','basedatos','tasa','usuarios','cajas'],cajero:['nueva','buscar','cliente','suspender','recuperar','descuento','quitar','ventas','cortez','tasa','salidas'],contador:['seniat','contabilidad','compras','inventario','cxc','cxp','kardex','libroInventario']};
+ const allow={admin:['pos','nueva','buscar','cliente','suspender','recuperar','descuento','quitar','inventario','conteo','kardex','compras','cxc','cxp','divisas','cashea','ventas','cortez','seniat','contabilidad','documentos','basedatos','tasa','usuarios','cajas'],cajero:['nueva','buscar','cliente','suspender','recuperar','descuento','quitar','ventas','cortez','tasa','salidas']};
  const cashier=u&&u.role==='cajero';
- const accountant=u&&u.role==='contador';
+ const accountant=false;
  document.body.classList.toggle('cashier-mode',cashier);
  document.body.classList.toggle('accountant-mode',accountant);
  
