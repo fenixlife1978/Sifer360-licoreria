@@ -7181,10 +7181,9 @@ function seniatSudebanDlg(initialTab){
     else if(activeTab==='retenciones')content.innerHTML=drawRetenciones();
     else if(activeTab==='pagoSeniat')content.innerHTML=drawPagoSeniat();
     else if(activeTab==='config')content.innerHTML=drawConfig();
-    
+    else content.innerHTML='<div class="hint">Sección no disponible.</div>';
     const filter=$('#snFilterBar',el);if(filter)filter.style.display='';
     updateFoot();
-    
   };
 
   const updateFoot=()=>{
