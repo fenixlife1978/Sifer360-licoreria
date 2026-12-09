@@ -21,7 +21,7 @@ test('guardar usuario usa servicio autenticado SQLite y muestra resultado o erro
   const dialog=main.slice(main.indexOf('function usersManagementDlg'),main.indexOf('function cashboxesManagementDlg'));
   assert.match(dialog,/await window\.SIFERAccess\.saveUser\(\{username,name,role,cashbox,password:code\}\)/);
   assert.match(dialog,/await window\.SIFERAccess\.refreshUsers\(\)/);
-  assert.match(dialog,/clear\(\);draw\(\);status\.textContent='Usuario guardado correctamente en SQLite\.'/);
+  assert.match(dialog,/clear\(\);draw\(\);status\.textContent='✓ Usuario .*guardado y verificado en SQLite/);
   assert.match(dialog,/No se guardó el usuario:/);
   assert.match(dialog,/finally\{button\.disabled=false;\}/);
   const saveHandler=dialog.slice(dialog.indexOf("$('#uaSave',el).addEventListener('click',async()=>{"),dialog.indexOf("$('#uaClear',el).addEventListener('click',clear);"));
