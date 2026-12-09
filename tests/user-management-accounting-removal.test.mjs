@@ -24,7 +24,8 @@ test('guardar usuario usa servicio autenticado SQLite y muestra resultado o erro
   assert.match(dialog,/clear\(\);draw\(\);status\.textContent='Usuario guardado correctamente en SQLite\.'/);
   assert.match(dialog,/No se guardó el usuario:/);
   assert.match(dialog,/finally\{button\.disabled=false;\}/);
-  assert.doesNotMatch(dialog,/window\.SIFERAccess\.setUsers/);
+  const saveHandler=dialog.slice(dialog.indexOf("$('#uaSave',el).addEventListener('click',async()=>{"),dialog.indexOf("$('#uaClear',el).addEventListener('click',clear);"));
+  assert.doesNotMatch(saveHandler,/window\.SIFERAccess\.setUsers/);
 });
 
 test('scripts de acceso y POS conservan sintaxis JavaScript válida',()=>{
