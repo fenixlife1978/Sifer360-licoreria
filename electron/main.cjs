@@ -1255,7 +1255,7 @@ function registerIpc() {
     });
     clearTimeout(saveTimer);
     saveTimer = null;
-    return { ok: true, durable: 'sqlite-file', accountingEventsCaptured: accountingEvents.length };
+    return { ok: true, durable: 'sqlite-file', accountingEventsCaptured: 0 };
   });
   ipcMain.handle('posdb:list-documents', async (_e, filter = {}) => {
     if (networkConfig.role === 'client') {
