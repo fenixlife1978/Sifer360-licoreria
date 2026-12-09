@@ -38,7 +38,7 @@ function normalizeLegacyUser(user) {
   const password = typeof user.code === 'string' ? user.code : '';
   if (!/^[a-zA-Z0-9._-]{1,64}$/.test(username)) throw new Error('Nombre de usuario heredado inválido.');
   if (!name || name.length > 120) throw new Error('Nombre de usuario heredado inválido.');
-  if (!['admin', 'cajero', 'contador'].includes(role)) throw new Error('Rol heredado no reconocido para ' + username + '.');
+  if (!['admin', 'cajero'].includes(role)) throw new Error('El usuario heredado tiene un perfil retirado o inválido. Debe recrearse con Administrador o Cajero.');
   if (!password || password.length > 1024) throw new Error('No se puede migrar la credencial heredada de ' + username + '.');
   if (cashbox.length > 40) throw new Error('Caja heredada inválida para ' + username + '.');
   return { username, name, role, cashbox, password };
