@@ -55,35 +55,6 @@ autoUpdater.on('update-downloaded', info => { updateDownloaded = true; broadcast
 autoUpdater.on('error', error => broadcastAppUpdate('error', { message: String(error && error.message || error).slice(0, 500) }));
 const authSessions = new Map();
 const loginAttempts = new Map();
-const requireAccountingSession = createAccountingSessionGuard({
-  sessions: authSessions,
-  findActiveUser: username => one('SELECT username,name,role,cashbox,active FROM app_users WHERE username=? COLLATE NOCASE AND active=1', [username])
-});
-const ACCOUNTING_READ_CHANNELS = new Set([
-  'accounting:get-settings','accounting:get-profile','accounting:list-source-events',
-  'accounting:source-event-summary','accounting:list-periods','accounting:list-journal-entries',
-  'accounting:list-exchange-rates','accounting:get-trial-balance','accounting:list-accounts',
-  'accounting:list-automation-rules','accounting:list-fixed-assets','accounting:list-asset-acquisition-entries','accounting:get-general-ledger','accounting:get-financial-statements'
-]);
-const accountingIpcHandlers = new Map();
-function registerAccountingHandler(channel, handler) {
-  accountingIpcHandlers.set(channel, handler);
-  ipcMain.handle(channel, async (event, ...args) => {
-    if (networkConfig.role === 'client') {
-      const filteredRead = ['accounting:get-general-ledger','accounting:get-financial-statements'].includes(channel);
-      const payload = filteredRead
-        ? (args[0] && typeof args[0] === 'object' && !Array.isArray(args[0]) ? args[0] : {})
-        : ACCOUNTING_READ_CHANNELS.has(channel)
-          ? { token: String(args[0] || '') }
-          : (args[0] && typeof args[0] === 'object' && !Array.isArray(args[0]) ? args[0] : {});
-      const response = await clientApi('/api/accounting/' + encodeURIComponent(channel.slice('accounting:'.length)), {
-        method: 'POST', body: JSON.stringify(payload), timeoutMs: 15000
-      });
-      return response.result;
-    }
-    return handler(event, ...args);
-  });
-}
 const initSqlJs = require('sql.js');
 
 let db;
