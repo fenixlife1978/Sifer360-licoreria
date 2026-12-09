@@ -2319,27 +2319,6 @@ function registerNetworkIpc() {
     return { ok: true, state: result.state, role: 'client', updatedAt: result.updatedAt };
   });
 }
-function loadAccountingEngine() {
-  if (!accountingEngineModule) accountingEngineModule = await import('../src/accounting/engine.mjs');
-  return accountingEngineModule;
-}
-function accountingJournalWithLines(entryId) {
-  const row = one('SELECT * FROM journal_entries WHERE id=?', [entryId]);
-  if (!row) return null;
-  const lines = all('SELECT account_code AS accountCode,debit_minor AS debitMinor,credit_minor AS creditMinor,presentation_debit_minor AS presentationDebitMinor,presentation_credit_minor AS presentationCreditMinor,description,third_party_id AS thirdPartyId,cost_center AS costCenter FROM journal_lines WHERE entry_id=? ORDER BY line_no', [entryId]).map(line => ({...line,debitMinor:Number(line.debitMinor),creditMinor:Number(line.creditMinor),presentationDebitMinor:line.presentationDebitMinor==null?null:Number(line.presentationDebitMinor),presentationCreditMinor:line.presentationCreditMinor==null?null:Number(line.presentationCreditMinor)}));
-  return {
-    id:row.id,sourceType:row.source_type,sourceId:row.source_id,entryDate:row.entry_date,periodId:row.period_id,
-    currency:row.functional_currency,presentationCurrency:row.presentation_currency||row.functional_currency,
-    exchangeRateId:row.exchange_rate_id||null,exchangeRateNumerator:Number(row.exchange_rate_numerator||1),
-    exchangeRateDenominator:Number(row.exchange_rate_denominator||1),exchangeRateType:row.exchange_rate_type||null,
-    exchangeRateSource:row.exchange_rate_source||null,presentationDebitMinor:row.presentation_debit_minor==null?null:Number(row.presentation_debit_minor),
-    presentationCreditMinor:row.presentation_credit_minor==null?null:Number(row.presentation_credit_minor),
-    ruleVersion:row.rule_version,description:row.description,status:row.status,
-    debitMinor:Number(row.debit_minor),creditMinor:Number(row.credit_minor),createdAt:row.created_at,createdBy:row.created_by,
-    approvedAt:row.approved_at,approvedBy:row.approved_by,postedAt:row.posted_at,postedBy:row.posted_by,
-    reversesEntryId:row.reverses_entry_id,lines
-  };
-}
 function insertJournalEntry(entry) {
   run(`INSERT INTO journal_entries(id,source_type,source_id,entry_date,period_id,functional_currency,presentation_currency,exchange_rate_id,exchange_rate_numerator,exchange_rate_denominator,exchange_rate_type,exchange_rate_source,presentation_debit_minor,presentation_credit_minor,rule_version,description,status,debit_minor,credit_minor,created_at,created_by,approved_at,approved_by,posted_at,posted_by,reverses_entry_id)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
