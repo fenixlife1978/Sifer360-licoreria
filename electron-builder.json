@@ -8,7 +8,6 @@
     "dist/**/*",
     "electron/**/*",
     "package.json",
-    "src/accounting/**/*"
   ],
   "win": {
     "target": [
