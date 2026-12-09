@@ -241,7 +241,7 @@ test('los guardados SQLite locales revierten el cambio en memoria si falla la pe
 
 test('la sincronización iniciada por el servidor guarda el estado POS en una mutación durable SQLite sin dependencias contables', () => {
   const start = electron.indexOf("ipcMain.handle('network:sync-now'");
-  const end = electron.indexOf("\\n  ipcMain.handle(", start + 1);
+  const end = electron.indexOf("\n  ipcMain.handle(", start + 1);
   const handler = electron.slice(start, end < 0 ? electron.length : end);
   assert.match(handler, /const merged = mergeStateRecords\(previous, state\)/);
   assert.match(handler, /persistMutation\(\(\) => \{/);
