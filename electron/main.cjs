@@ -655,26 +655,7 @@ async function startLanServer(requestedPort) {
         return sendJson(res, 200, { ok: true, state: merged, stateHash: statePayloadHash(savedRow && savedRow.payload), serverDeviceId: networkConfig.deviceId, updatedAt: new Date().toISOString() });
       } catch (error) { return sendJson(res, 400, { error: error.message || 'Error sincronizando' }); }
     }
-    if (url.pathname.startsWith('/api/accounting/') && req.method === 'POST') {
-      try {
-        const operation = decodeURIComponent(url.pathname.slice('/api/accounting/'.length));
-        const channel = 'accounting:' + operation;
-        const handler = accountingIpcHandlers.get(channel);
-        if (!handler) return sendJson(res, 404, { error: 'Operación contable no encontrada.' });
-        const payload = await readBody(req);
-        if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return sendJson(res, 400, { error: 'Solicitud contable inválida.' });
-        const senderUrl = app.isPackaged ? 'file:///sifer/dist/index.html' : 'http://localhost:3000';
-        const sender = { senderFrame: { url: senderUrl } };
-        const result = ACCOUNTING_READ_CHANNELS.has(channel)
-          ? await handler(sender, String(payload.token || ''))
-          : await handler(sender, payload);
-        return sendJson(res, 200, { ok: true, result });
-      } catch (error) {
-        const message = error && error.message ? error.message : 'No se pudo ejecutar la operación contable.';
-        const status = /sesión|autenticad/i.test(message) ? 401 : /rol|autorizad/i.test(message) ? 403 : 400;
-        return sendJson(res, status, { error: message });
-      }
-    }
+
     if (url.pathname === '/api/sync/state' && req.method === 'GET') {
       const row = one('SELECT payload FROM app_state WHERE id=1');
       return sendJson(res, 200, { ok: true, state: row ? JSON.parse(row.payload) : null, stateHash: statePayloadHash(row && row.payload), serverDeviceId: networkConfig.deviceId, updatedAt: new Date().toISOString() });
