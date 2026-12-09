@@ -46,7 +46,7 @@ test('el inicio de sesión de escritorio autentica contra SQLite y restaura sesi
 });
 
 test('la gestión de usuarios persiste cambios y bajas en SQLite', () => {
-  assert.match(ui, /authSaveUser\(authSession\.authToken,\{username,name,role,cashbox,password:code\}\)/);
+  assert.match(ui,/await window\.SIFERAccess\.saveUser\(\{username,name,role,cashbox,password:code\}\)/);
   assert.match(ui, /authDeleteUser\(authSession\.authToken,u\)/);
 });
 
