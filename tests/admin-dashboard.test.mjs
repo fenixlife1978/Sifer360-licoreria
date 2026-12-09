@@ -322,3 +322,16 @@ test('ajustes de inventario incluyen entrada, salida, colaboración, consumo pro
   assert.match(adjustment, /addKardex\(\{ts,code:p\.code,type:concept,dir,doc:/);
   assert.match(adjustment, /SQLite no confirmó el ajuste/);
 });
+
+test('SQLite permite crear varios usuarios y actualizar sin duplicar por capitalización; solo admin y cajero', () => {
+  const saveStart = electron.indexOf("ipcMain.handle('auth:save-user'");
+  const saveEnd = electron.indexOf("ipcMain.handle('auth:delete-user'", saveStart);
+  const save = electron.slice(saveStart, saveEnd);
+  assert.match(save, /\['admin','cajero'\]/);
+  assert.match(save, /SELECT username,password_hash FROM app_users WHERE username=\? COLLATE NOCASE/);
+  assert.match(save, /const canonicalUsername = existing \? existing\.username : username/);
+  assert.match(save, /if\(existing\) run\('UPDATE app_users SET name=\?,role=\?,cashbox=\?,password_hash=\?,active=1/);
+  assert.match(save, /else run\('INSERT INTO app_users\(username,name,role,cashbox,password_hash,active\) VALUES\(\?,\?,\?,\?,\?,1\)'/);
+  assert.doesNotMatch(save, /ON CONFLICT\(username\) DO UPDATE/);
+  assert.match(electron, /role NOT IN \('admin','cajero'\)/);
+});
