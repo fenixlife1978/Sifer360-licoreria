@@ -146,13 +146,16 @@ test('revoked or product-mismatched licenses are blocked when CRM responds 403',
   } finally { f.cleanup(); }
 });
 
-test('telemetry is always automatic and plans open the isolated SIFER360 purchase page', async () => {
+test('telemetry defaults on, respects opt-out, and plans open the isolated SIFER360 purchase page', async () => {
   const f = fixture();
   try {
     await f.licensing.initialize();
+    assert.equal(f.licensing.status().telemetryEnabled, true);
     await f.licensing.setTelemetryEnabled(false);
+    assert.equal(f.licensing.status().telemetryEnabled, false);
+    const telemetryBefore = f.calls.filter(call => call.body && call.body.event_type).length;
     await f.licensing.activate('SIC-ABCD1234-EF567890-12345678');
-    assert.equal(f.calls.some(call => call.body && call.body.event_type === 'license_activated'), true);
+    assert.equal(f.calls.filter(call => call.body && call.body.event_type).length, telemetryBefore);
     await f.licensing.openPlans();
     assert.equal(f.calls.some(call => call.url === 'https://crm-sicoven.vercel.app/comprar?productId=prod-sifer360-licoreria'), true);
   } finally { f.cleanup(); }
