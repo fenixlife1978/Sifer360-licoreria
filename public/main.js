@@ -7946,7 +7946,7 @@ function usersManagementDlg(editUsername){
       await window.SIFERAccess.saveUser({username,name,role,cashbox,password:code});
       users=await window.SIFERAccess.refreshUsers();
       if(activeUser().username===username){const sess=Object.assign({},activeUser(),{name,role,cashbox});sessionStorage.setItem('sifer360_session_v1',JSON.stringify(sess));if(role==='admin'&&!cashbox||cashbox==='—'){sessionStorage.removeItem('sifer360_active_box');localStorage.removeItem('sifer360_active_box');}else{const ctx=Object.assign({},JSON.parse(localStorage.getItem('sifer360_active_box')||'{}'),{username,name,role,cashbox});sessionStorage.setItem('sifer360_active_box',JSON.stringify(ctx));localStorage.setItem('sifer360_active_box',JSON.stringify(ctx));}}
-      status.textContent='Usuario guardado correctamente en SQLite.';clear();draw();
+      clear();draw();status.textContent='Usuario guardado correctamente en SQLite.';
     }catch(error){status.textContent='No se guardó el usuario: '+((error&&error.message)||String(error));}
     finally{button.disabled=false;}
   });
