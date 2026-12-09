@@ -112,13 +112,13 @@
     telemetry.className = "telemetry";
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
-    checkbox.checked = current ? current.telemetryEnabled === true : false;
+    checkbox.checked = current ? current.telemetryEnabled === true : true;
     checkbox.addEventListener("change", async () => {
       try { await api().licenseSetTelemetry(checkbox.checked); }
       catch (e) { showError(e && e.message ? e.message : "No se pudo guardar la preferencia de telemetría."); }
     });
     const telemetryText = document.createElement("span");
-    telemetryText.textContent = "Enviar estadísticas técnicas anónimas al CRM: aperturas, versión, prueba y eventos de licencia. No se envían ventas, inventario, caja, clientes ni datos contables.";
+    telemetryText.textContent = "Telemetría técnica activada por defecto. Desmarca para desactivarla: envía eventos de producto (aperturas, versión, prueba y licencia), nunca ventas, inventario, caja, clientes ni datos contables.";
     telemetry.append(checkbox, telemetryText);
     dialog.appendChild(telemetry);
 
