@@ -340,8 +340,8 @@ function initializeSchema() {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     CREATE INDEX IF NOT EXISTS idx_app_users_role_active ON app_users(role, active);
-    // Desactivar y convertir registros heredados de contador: el perfil ya no existe y no debe conservar acceso.
-    run("UPDATE app_users SET active=0,role='cajero',cashbox='01',updated_at=CURRENT_TIMESTAMP WHERE role='contador'");
+    // Desactivar perfiles heredados no admitidos y evitar que recuperen permisos al iniciar.
+    run("UPDATE app_users SET active=0,role='cajero',cashbox='01',updated_at=CURRENT_TIMESTAMP WHERE role NOT IN ('admin','cajero')");
     CREATE TABLE IF NOT EXISTS cashbox_sequences (
       cashbox_id TEXT NOT NULL,
       operation_type TEXT NOT NULL,
@@ -1043,10 +1043,13 @@ function registerIpc() {
     if (!existing && !password) throw new Error('La contraseña es obligatoria para crear un usuario.');
     if (password.length > 1024) throw new Error('La contraseña supera el límite permitido.');
     const passwordHash = password ? await createPasswordHash(password) : existing.password_hash;
-    persistMutation(() => run(
-      'INSERT INTO app_users(username,name,role,cashbox,password_hash,active) VALUES(?,?,?,?,?,1) ON CONFLICT(username) DO UPDATE SET name=excluded.name,role=excluded.role,cashbox=excluded.cashbox,password_hash=excluded.password_hash,active=1,updated_at=CURRENT_TIMESTAMP',
-      [username,name,role,cashbox,passwordHash]
-    ));
+    // Actualiza usando la clave canónica existente cuando se escribe con distinta capitalización.
+    // Evita duplicados en SQLite (UNIQUE username es sensible a mayúsculas en esta tabla).
+    const canonicalUsername = existing ? existing.username : username;
+    persistMutation(() => {
+      if (existing) run('UPDATE app_users SET name=?,role=?,cashbox=?,password_hash=?,active=1,updated_at=CURRENT_TIMESTAMP WHERE username=?', [name,role,cashbox,passwordHash,canonicalUsername]);
+      else run('INSERT INTO app_users(username,name,role,cashbox,password_hash,active) VALUES(?,?,?,?,?,1)', [canonicalUsername,name,role,cashbox,passwordHash]);
+    });
     for (const [sessionToken, session] of authSessions) {
       if (session.user.username.toLowerCase() !== username.toLowerCase()) continue;
       if (sessionToken === String(token)) {
