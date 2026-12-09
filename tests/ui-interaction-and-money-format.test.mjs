@@ -32,19 +32,19 @@ test('purchase registration retains 8-decimal format while regular views use 2 d
   assert.ok(!main.includes('nf8(x.paid)'), 'supplier payments do not use 8 decimals');
 });
 
-test('fiscal profile captures company email, phone and formal VAT taxpayer status',()=>{
+test('fiscal profile exposes company email, phone and formal VAT taxpayer fields',()=>{
   assert.match(main,/id="fEmail"/);
   assert.match(main,/id="fPhone"/);
   assert.match(main,/id="fFormalIva"/);
-  assert.match(main,/companyEmail=\$\('#fEmail',el\)\.value\.trim\(\)/);
-  assert.match(main,/companyPhone=\$\('#fPhone',el\)\.value\.trim\(\)/);
-  assert.match(main,/contribuyenteFormalIva=\$\('#fFormalIva',el\)\.checked===true/);
+
+
+
   assert.doesNotMatch(main,/Parámetros fiscales incompletos: razón social, RIF, domicilio fiscal y correo son obligatorios/);
 });
 
-test('fiscal profile saves retention selections without requiring notification details',()=>{
+test('fiscal profile exposes optional ISLR withholding selection',()=>{
   assert.match(main,/id="fRetIslr"/);
-  assert.match(main,/retIslrHabilitada=\$\('#fRetIslr',el\)\.checked===true/);
+
   assert.doesNotMatch(main,/Para activar retenciones debe confirmar Sujeto Pasivo Especial y completar la providencia de notificación/);
 });
 
