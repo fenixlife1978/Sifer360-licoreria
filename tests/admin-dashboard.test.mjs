@@ -298,3 +298,27 @@ test('POS dialog keeps editable fields interactive and restores focus without un
   assert.match(main, /if\(\/INPUT\|SELECT\|TEXTAREA\/\.test\(tag\)\)return/);
   assert.match(main, /input:not\(\[readonly\]\)/);
 });
+
+
+test('la gestión de usuarios confirma el guardado en SQLite y permite compartir caja entre usuarios', () => {
+  const start = main.indexOf('function usersManagementDlg');
+  const end = main.indexOf('function cashboxesManagementDlg', start);
+  const users = main.slice(start, end);
+  assert.match(users, /id="uaSave" type="button"/);
+  assert.match(users, /role="status" aria-live="polite"/);
+  assert.match(users, /await window\.SIFERAccess\.saveUser\(/);
+  assert.match(users, /await window\.SIFERAccess\.refreshUsers\(\)/);
+  assert.match(users, /Usuario .*guardado y verificado en SQLite/);
+  assert.doesNotMatch(users, /ya está asignada a otro usuario/);
+});
+
+test('ajustes de inventario incluyen entrada, salida, colaboración, consumo propio y donación con motivo obligatorio editable', () => {
+  const start = main.indexOf('function inventoryAdjustmentDlg()');
+  const end = main.indexOf('function conteoDlg(', start);
+  const adjustment = main.slice(start, end);
+  for (const concept of ['ENTRADA_AJUSTE','SALIDA_AJUSTE','COLABORACION','CONSUMO_PROPIO','DONACION']) assert.ok(adjustment.includes(concept), 'Falta concepto '+concept);
+  assert.match(adjustment, /textarea class="fld" id="ixReason"[^>]*maxlength="500"/);
+  assert.match(adjustment, /if\(!reason\)\{msg\('El motivo\/detalle editable es obligatorio\.'/);
+  assert.match(adjustment, /addKardex\(\{ts,code:p\.code,type:concept,dir,doc:/);
+  assert.match(adjustment, /SQLite no confirmó el ajuste/);
+});
