@@ -6631,7 +6631,7 @@ function fiscalSaleData(sale){
 }
 
 function seniatSudebanDlg(initialTab){
-  if(!['admin','contador'].includes(activeUser().role)){msg('Tu perfil no tiene autorización para abrir el módulo Fiscal.','bad');return;}
+  if(!['admin'].includes(activeUser().role)){msg('Tu perfil no tiene autorización para abrir el módulo Fiscal.','bad');return;}
   let activeTab=initialTab||'resumen';
   let curPeriod='mes'; /* 'quincena1' | 'quincena2' | 'mes' | 'todo' */
   let qText='';
@@ -7154,7 +7154,7 @@ function seniatSudebanDlg(initialTab){
   };
   const drawAccountingTab=()=>{
     const user=activeUser()||{};
-    const canEdit=['admin','contador'].includes(String(user.role||''));
+    const canEdit=['admin'].includes(String(user.role||''));
     return '<div class="form" style="gap:14px">'+
       '<div class="hint"><b>Configuración contable en SQLite local o servidor LAN.</b> No se selecciona automáticamente la moneda funcional ni el marco contable. La elección debe documentarla y aprobarla el contador. Esta pantalla no activa todavía asientos automáticos del POS.</div>'+
       (!window.posDesktop?'<div class="hint bad">Esta configuración solo está disponible en la aplicación de escritorio SQLite.</div>':'')+
@@ -7311,7 +7311,7 @@ function seniatSudebanDlg(initialTab){
       if(ledgerAccount){const selected=ledgerAccount.value;ledgerAccount.innerHTML='<option value="">Seleccionar cuenta imputable</option>'+accounts.filter(a=>Number(a.acceptsPosting)===1).map(a=>'<option value="'+esc(a.code)+'">'+esc(a.code+' · '+a.name)+'</option>').join('');if(selected)ledgerAccount.value=selected;}
       renderAccountingJournalLines();
       const list=$('#accPeriodsList',el);
-      const canClosePeriods=String((activeUser()||{}).role||'')==='contador';
+      const canClosePeriods=false;
       if(list)list.innerHTML=periods.length?'<div class="gridwrap"><table class="grid"><thead><tr><th>Período</th><th>Desde</th><th>Hasta</th><th>Estado</th><th>Acción</th></tr></thead><tbody>'+periods.map(p=>'<tr><td>'+esc(p.label)+'</td><td>'+esc(p.startDate)+'</td><td>'+esc(p.endDate)+'</td><td>'+esc(p.status==='closed'?'Cerrado':'Abierto')+'</td><td>'+(p.status==='open'&&canClosePeriods?'<button class="btn mini" data-close-accounting-period="'+esc(p.id)+'">Cerrar período</button>':'—')+'</td></tr>').join('')+'</tbody></table></div>':'Todavía no hay períodos contables definidos.';
       const usableAccounts=accounts.filter(a=>Number(a.active)===1&&Number(a.acceptsPosting)===1&&(a.frameworkScope==='both'||a.frameworkScope===settings?.accountingFramework));
       const ruleAccountOptions='<option value="">Seleccionar cuenta imputable</option>'+usableAccounts.map(a=>'<option value="'+esc(a.code)+'">'+esc(a.code+' · '+a.name)+'</option>').join('');
@@ -7320,7 +7320,7 @@ function seniatSudebanDlg(initialTab){
       if(automationNode)automationNode.innerHTML=automationRules.length?'<div class="gridwrap"><table class="grid"><thead><tr><th>Operación</th><th>Importe / renglones</th><th>Debe</th><th>Haber</th><th>Versión</th><th>Estado</th></tr></thead><tbody>'+automationRules.map(rule=>{let count=0;try{count=JSON.parse(rule.linesJson||'[]').length;}catch{}return '<tr><td>'+esc(rule.sourceType)+' / '+esc(rule.eventAction)+'</td><td class="mono">'+esc(count?count+' renglones':rule.amountPath)+'</td><td>'+esc(rule.debitAccountCode)+'</td><td>'+esc(rule.creditAccountCode)+'</td><td>v'+esc(rule.ruleVersion)+'</td><td>'+esc(rule.status==='active'?'Activa':'Retirada')+'</td></tr>';}).join('')+'</tbody></table></div>':'Todavía no hay reglas. Crea una regla por cada tipo de operación que quieras contabilizar.';
       const accountList=$('#accAccountsList',el);
       if(accountList)accountList.innerHTML=accounts.length?'<div class="hint">'+accounts.length+' cuentas registradas</div><div class="gridwrap"><table class="grid"><thead><tr><th>Código</th><th>Cuenta</th><th>Padre</th><th>Clasificación</th><th>Saldo normal</th><th>Uso</th><th>Estado</th></tr></thead><tbody>'+accounts.map(a=>'<tr><td>'+esc(a.code)+'</td><td>'+esc(a.name)+'</td><td>'+esc(a.parentCode||'—')+'</td><td>'+esc(({asset:'Activo',liability:'Pasivo',equity:'Patrimonio',income:'Ingreso',expense:'Gasto',memorandum:'Orden'})[a.accountType]||a.accountType)+'</td><td>'+esc(a.normalBalance==='debit'?'Debe':'Haber')+'</td><td>'+esc(Number(a.acceptsPosting)?'Contabilizable':'Agrupación')+'</td><td>'+esc(Number(a.active)?'Activa':'Inactiva')+'</td></tr>').join('')+'</tbody></table></div>':'Todavía no hay cuentas. Carga el plan aprobado antes de generar asientos.';
-      const canReviewJournals=String((activeUser()||{}).role||'')==='contador';
+      const canReviewJournals=false;
       const journalNode=$('#accJournalEntries',el);
       const journalStatus={draft:'Borrador',approved:'Aprobado',posted:'Contabilizado',reversed:'Reversado'};
       if(journalNode)journalNode.innerHTML=journalEntries.length?'<div class="gridwrap"><table class="grid"><thead><tr><th>Fecha</th><th>Asiento</th><th>Descripción</th><th>Período</th><th>Debe ('+esc(settings?.functionalCurrency||'')+')</th><th>Haber ('+esc(settings?.functionalCurrency||'')+')</th><th>Debe ('+esc(settings?.presentationCurrency||'')+')</th><th>Haber ('+esc(settings?.presentationCurrency||'')+')</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>'+journalEntries.map(entry=>{
@@ -7343,7 +7343,7 @@ function seniatSudebanDlg(initialTab){
       const summaryNode=$('#accSourceSummary',el);
       if(summaryNode)summaryNode.textContent='Total: '+sourceSummary.total+' · Pendientes: '+sourceSummary.pending+' · Revisión: '+sourceSummary.needs_review+' · Procesados: '+sourceSummary.processed+' · Rechazados: '+sourceSummary.rejected;
       const eventsNode=$('#accSourceEvents',el);
-      if(eventsNode)eventsNode.innerHTML=sourceEvents.length?'<div class="gridwrap"><table class="grid"><thead><tr><th>Fecha</th><th>Origen</th><th>Operación</th><th>Estado</th><th>Acción</th></tr></thead><tbody>'+sourceEvents.slice(0,40).map(item=>'<tr><td>'+esc(item.occurredAt)+'</td><td>'+esc(item.sourceType)+' / '+esc(item.sourceId)+'</td><td>'+esc(item.payload?.action||item.eventType.split('.')[0])+'</td><td>'+esc(({pending:'Pendiente',processed:'Procesado',needs_review:'Revisión',rejected:'Rechazado'})[item.processingStatus]||item.processingStatus)+(item.errorMessage?' · '+esc(item.errorMessage):'')+'</td><td>'+(['pending','needs_review'].includes(item.processingStatus)&&item.payload?.action==='created'&&['admin','contador'].includes(String((activeUser()||{}).role||''))?' <button class="btn mini primary" data-generate-source-draft="'+esc(item.eventId)+'">Crear borrador</button>':'')+(item.processingStatus==='pending'&&['admin','contador'].includes(String((activeUser()||{}).role||''))?' <button class="btn mini" data-source-event-review="'+esc(item.eventId)+'">Marcar revisión</button>':'')+'</td></tr>').join('')+'</tbody></table></div>':'No hay operaciones capturadas todavía.';
+      if(eventsNode)eventsNode.innerHTML=sourceEvents.length?'<div class="gridwrap"><table class="grid"><thead><tr><th>Fecha</th><th>Origen</th><th>Operación</th><th>Estado</th><th>Acción</th></tr></thead><tbody>'+sourceEvents.slice(0,40).map(item=>'<tr><td>'+esc(item.occurredAt)+'</td><td>'+esc(item.sourceType)+' / '+esc(item.sourceId)+'</td><td>'+esc(item.payload?.action||item.eventType.split('.')[0])+'</td><td>'+esc(({pending:'Pendiente',processed:'Procesado',needs_review:'Revisión',rejected:'Rechazado'})[item.processingStatus]||item.processingStatus)+(item.errorMessage?' · '+esc(item.errorMessage):'')+'</td><td>'+(['pending','needs_review'].includes(item.processingStatus)&&item.payload?.action==='created'&&['admin'].includes(String((activeUser()||{}).role||''))?' <button class="btn mini primary" data-generate-source-draft="'+esc(item.eventId)+'">Crear borrador</button>':'')+(item.processingStatus==='pending'&&['admin'].includes(String((activeUser()||{}).role||''))?' <button class="btn mini" data-source-event-review="'+esc(item.eventId)+'">Marcar revisión</button>':'')+'</td></tr>').join('')+'</tbody></table></div>':'No hay operaciones capturadas todavía.';
     }catch(error){msg('No se pudo leer la configuración contable: '+(error.message||error),'bad');}
   };
   const fmtJournalMinor=(value,decimals)=>{
@@ -7353,7 +7353,7 @@ function seniatSudebanDlg(initialTab){
   const accountingSessionToken=()=>String((activeUser()||{}).authToken||'');
   const accountingActorInput=()=>{
     const user=activeUser()||{};
-    if(!['admin','contador'].includes(String(user.role||'')))throw new Error('Solo Administrador o Contador puede modificar esta configuración.');
+    if(!['admin'].includes(String(user.role||'')))throw new Error('Solo Administrador o Contador puede modificar esta configuración.');
     const token=accountingSessionToken();
     if(!token)throw new Error('La sesión autenticada no está disponible. Cierra sesión y vuelve a ingresar.');
     return {token};
@@ -7851,7 +7851,7 @@ function cashboxList(){
 function persistCashboxes(boxes){localStorage.setItem(BOXES_STORAGE_KEY,JSON.stringify(boxes));}
 function showPosScreen(){
   const session=activeUser();
-  if(session.role==='contador'){window.SIFERAccountantDashboard.show();return;}
+  if(false){window.SIFERAccountantDashboard.show();return;}
   if(session.role==='cajero'){
     const opening=readActiveOpening();
     if(!opening||opening.status!=='abierta'||String(opening.cashbox)!==currentCaja()||String(opening.username||'')!==String(session.username||'')){
@@ -7870,7 +7870,7 @@ function showPosScreen(){
 function showDashboardScreen(){
   const dashboardUser=activeUser();
   if(dashboardUser.username)try{localStorage.setItem('sifer360_last_module_v1:'+dashboardUser.username,'dashboard');}catch(e){}
-  if(dashboardUser.role==='contador'){window.SIFERAccountantDashboard.show();return;}
+  if(false){window.SIFERAccountantDashboard.show();return;}
   const d=$('#adminDashboard'),main=$('.main'),left=$('.left');
   if(!d||!main)return;
   if(left)left.hidden=true; // Ocultar toda el área de venta; la cabecera y la toolbar están fuera de .main y permanecen visibles.
@@ -8037,7 +8037,7 @@ window.SIFERAccountingBridge={getState:()=>S,save:()=>save(),setAccounting:async
 /* ---------- menús y barra de herramientas ---------- */
 const focusEntry=()=>$('#entry').focus();
 function openAccountingModule(){
- if(!['admin','contador'].includes(activeUser().role)){msg('Tu perfil no tiene autorización para abrir Contabilidad.','bad');return;}
+ if(!['admin'].includes(activeUser().role)){msg('Tu perfil no tiene autorización para abrir Contabilidad.','bad');return;}
  seniatSudebanDlg('contabilidad');
 }
 const MENUS={
@@ -8775,7 +8775,7 @@ function wire(){
     const b=e.target.closest('[data-tb]');if(!b)return;
     const user=activeUser();
     if(user.username)try{localStorage.setItem('sifer360_last_module_v1:'+user.username,b.dataset.tb);}catch(err){}
-    const t=TB.find(x=>x[0]===b.dataset.tb);if(t){if(!window.SIFERAccess||!window.SIFERAccess.canAccess||!window.SIFERAccess.canAccess(b.dataset.tb,user)){msg('Tu perfil no tiene autorización para abrir este módulo.','bad');return;}if($('#adminDashboard')&&!$('#adminDashboard').hidden&&user.role!=='contador')showPosScreen();t[3]();}
+    const t=TB.find(x=>x[0]===b.dataset.tb);if(t){if(!window.SIFERAccess||!window.SIFERAccess.canAccess||!window.SIFERAccess.canAccess(b.dataset.tb,user)){msg('Tu perfil no tiene autorización para abrir este módulo.','bad');return;}if($('#adminDashboard')&&!$('#adminDashboard').hidden&&true)showPosScreen();t[3]();}
   });
   document.addEventListener('pointerdown',e=>{
     if(menuEl&&!e.target.closest('.menu')&&!e.target.closest('#btnMenu'))closeMenu();
@@ -8785,7 +8785,7 @@ function wire(){
   document.addEventListener('keydown',e=>{
     if(W){if(e.key==='Escape'){e.preventDefault();closeWin();}return;}
     if(e.key==='Escape'&&menuEl){closeMenu();if($('#btnMenu'))$('#btnMenu').focus();return;}
-    if(fk[e.key]){e.preventDefault();const session=activeUser();if(session.role==='contador'&&!['F1','F8','F10'].includes(e.key)){msg('El perfil contador solo tiene acceso al módulo Fiscal y Contabilidad.','bad');return;}closeMenu();fk[e.key]();return;}
+    if(fk[e.key]){e.preventDefault();const session=activeUser();if(false&&!['F1','F8','F10'].includes(e.key)){msg('El perfil contador solo tiene acceso al módulo Fiscal y Contabilidad.','bad');return;}closeMenu();fk[e.key]();return;}
     const tag=document.activeElement?document.activeElement.tagName:'';
     if(/INPUT|SELECT|TEXTAREA/.test(tag))return;
     if(e.key==='Delete'){e.preventDefault();removeSel();}
