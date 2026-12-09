@@ -3250,10 +3250,10 @@ function comprasDlg(initialTab){
         id:retDoc,ts,periodo,docDate,docDateTs,cashbox:purchaseAdminBox,sequence:retSeq,supplier:Object.assign({},sup),purchaseNo:no,docProv,
         ctrlProv:comp.ctrlProv,docType:'01',operationType:'C',documentTotal:total,exempt:0,base,iva,pct:retPct,rate:purchaseRate,
         retainedUsd:retUsd,retainedBs:retBs,
-        estado:'Pendiente de revisión del contador',declarada:false,pagada:false,comprobanteEntregado:false,observaciones:''
+        estado:'Pendiente de revisión del asesor tributario',declarada:false,pagada:false,comprobanteEntregado:false,observaciones:''
       });
     }
-    if(retIslrUsd>0){const retDoc=periodoRetencion+pad(retIslrSeq,8);comp.retIslrDoc=retDoc;if(!Array.isArray(S.retencionesIslr))S.retencionesIslr=[];S.retencionesIslr.push({id:retDoc,ts,periodo:periodoRetencion,cashbox:purchaseAdminBox,sequence:retIslrSeq,supplier:Object.assign({},sup),purchaseNo:no,docProv,base:retIslrBase,pct:retIslrRate,rate:purchaseRate,retainedUsd:retIslrUsd,retainedBs:retIslrBs,estado:'Pendiente de revisión del contador',declarada:false,pagada:false,comprobanteEntregado:false,observaciones:''});}
+    if(retIslrUsd>0){const retDoc=periodoRetencion+pad(retIslrSeq,8);comp.retIslrDoc=retDoc;if(!Array.isArray(S.retencionesIslr))S.retencionesIslr=[];S.retencionesIslr.push({id:retDoc,ts,periodo:periodoRetencion,cashbox:purchaseAdminBox,sequence:retIslrSeq,supplier:Object.assign({},sup),purchaseNo:no,docProv,base:retIslrBase,pct:retIslrRate,rate:purchaseRate,retainedUsd:retIslrUsd,retainedBs:retIslrBs,estado:'Pendiente de revisión del asesor tributario',declarada:false,pagada:false,comprobanteEntregado:false,observaciones:''});}
     S.purchases.push(comp);
     if(payableTotal-effPaid>=0.01){
       const cxpId='CXP-'+String(purchaseAdminBox).replace(/\W/g,'')+'-'+pad(cxpNo,6);
@@ -5878,7 +5878,7 @@ function exportLibroComprasCsv(purchases){
   });
   const csv=BOM+[headers.map(cell).join(';')].concat(rows).join('\r\n');
   downloadBlob('Libro_Compras_SENIAT_'+(S.cfg.rif||'SIN_RIF')+'_'+new Date().toISOString().slice(0,10)+'.csv',csv,'text/csv;charset=utf-8;');
-  msg('Libro de Compras exportado con los datos documentales registrados. Verifique el formato oficial vigente con su contador antes de declarar.');
+  msg('Libro de Compras exportado con los datos documentales registrados. Verifique el formato oficial vigente con su asesor tributario antes de declarar.');
 }
 
 function exportIgtfCsv(sales){
@@ -6106,7 +6106,7 @@ function newRetencionIvaDlg(onDone){
   '<div class="cierre" style="margin-top:6px">'+
     '<table class="sumt" id="retPreviewTable"><tbody></tbody></table>'+
   '</div>'+
-  '<p class="hint">Borrador de apoyo y trazabilidad para revisión del contador. Referencia normativa: Providencia Administrativa SNAT/2025/000054. Este POS no declara, no paga ni certifica por sí mismo la retención ante el SENIAT; el contador debe validar datos, excepciones y formalidades antes de emitir o declarar.</p></div>');
+  '<p class="hint">Borrador de apoyo y trazabilidad para revisión del asesor tributario. Referencia normativa: Providencia Administrativa SNAT/2025/000054. Este POS no declara, no paga ni certifica por sí mismo la retención ante el SENIAT; el asesor tributario debe validar datos, excepciones y formalidades antes de emitir o declarar.</p></div>');
 
   const upd=()=>{
     const base=pn($('#retBase',el).value);
@@ -6161,10 +6161,10 @@ function newRetencionIvaDlg(onDone){
           retainedBs:retBs
         };
         if(!S.retencionesIva)S.retencionesIva=[];
-        retEntry.estado='Borrador para revisión del contador';retEntry.declarada=false;retEntry.pagada=false;retEntry.comprobanteEntregado=false;retEntry.observaciones='Registro interno del POS; validar antes de emitir/declarar ante SENIAT.';
+        retEntry.estado='Borrador para revisión del asesor tributario';retEntry.declarada=false;retEntry.pagada=false;retEntry.comprobanteEntregado=false;retEntry.observaciones='Registro interno del POS; validar antes de emitir/declarar ante SENIAT.';
         S.retencionesIva.push(retEntry);
         const persisted=await save();if(!persisted||!persisted.ok){S.retencionesIva=S.retencionesIva.filter(x=>x!==retEntry);msg('SQLite no confirmó la retención; no se registró definitivamente.','bad');return false;}
-        msg('Registro de retención guardado como borrador para revisión del contador.');
+        msg('Registro de retención guardado como borrador para revisión del asesor tributario.');
         if(onDone)onDone();
         printComprobanteRetencion(retEntry);
         return false;
@@ -7173,7 +7173,7 @@ function seniatSudebanDlg(initialTab){
     }else if(activeTab==='compras'){
       footL.innerHTML='<button class="btn mini2" id="btnExpC">Exportar Libro CSV</button>';
     }else if(activeTab==='bancarias'){
-      footL.innerHTML='<span class="hint">Registro auxiliar no gravable; conservar soportes y revisión del contador.</span>';
+      footL.innerHTML='<span class="hint">Registro auxiliar no gravable; conservar soportes y revisión del asesor tributario.</span>';
     }else if(activeTab==='inventario'){
       footL.innerHTML='<button class="btn mini2" id="btnExpInv">Exportar vista CSV</button><button class="btn mini2" id="btnPrintInv">Imprimir vista</button>';
     }else if(activeTab==='igtf'){
