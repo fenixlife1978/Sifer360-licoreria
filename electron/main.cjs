@@ -1031,7 +1031,7 @@ function registerIpc() {
     return all('SELECT username,name,role,cashbox FROM app_users WHERE active=1 ORDER BY username');
   });
   ipcMain.handle('auth:save-user', async (_event, token, input = {}) => {
-    requireAuthSession(token, true);
+    const actor = requireAuthSession(token, true);
     const username = String(input.username || '').trim();
     const name = String(input.name || '').trim();
     const role = String(input.role || '').trim().toLowerCase();
@@ -1039,6 +1039,7 @@ function registerIpc() {
     const password = typeof input.password === 'string' ? input.password : '';
     if (!/^[a-zA-Z0-9._-]{1,64}$/.test(username) || !name || name.length > 120 || !['admin','cajero'].includes(role) || cashbox.length > 40) throw new Error('Datos de usuario inválidos.');
     if (role === 'cajero' && ['—','Todas','SIN-ASIGNAR'].includes(cashbox)) throw new Error('Todo cajero debe tener una caja asignada.');
+    if (username.toLowerCase() === actor.username.toLowerCase() && role !== 'admin') throw new Error('No puede retirar el rol Administrador de su propia sesión. Cree otro administrador antes de cambiar su perfil.');
     const existing = one('SELECT username,password_hash FROM app_users WHERE username=? COLLATE NOCASE', [username]);
     if (!existing && !password) throw new Error('La contraseña es obligatoria para crear un usuario.');
     if (password.length > 1024) throw new Error('La contraseña supera el límite permitido.');
