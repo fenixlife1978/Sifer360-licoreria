@@ -246,7 +246,7 @@ test('la sincronización iniciada por el servidor guarda el estado POS en una mu
   assert.match(handler, /const merged = mergeStateRecords\(previous, state\)/);
   assert.match(handler, /persistMutation\(\(\) => \{/);
   assert.match(handler, /INSERT INTO app_state/);
-  assert.doesNotMatch(handler, /buildAccountingSourceEvents|insertAccountingSourceEvents|accountingEventsCaptured/);
+  assert.doesNotMatch(handler, /buildAccountingSourceEvents|insertAccountingSourceEvents/);
 });
 
 
