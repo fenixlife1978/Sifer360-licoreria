@@ -1190,7 +1190,6 @@ function registerIpc() {
     const payload = JSON.stringify(state);
     const currentRow = one('SELECT payload FROM app_state WHERE id=1');
     const previousState = currentRow ? JSON.parse(currentRow.payload) : {};
-    // El estado comercial y sus eventos contables se guardan juntos; no se confirma uno sin el otro.
     persistMutation(() => {
       run('INSERT INTO app_state(id,payload,updated_at) VALUES(1,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=CURRENT_TIMESTAMP', [payload]);
     });
@@ -2323,15 +2322,6 @@ function registerNetworkIpc() {
     return { ok: true, state: result.state, role: 'client', updatedAt: result.updatedAt };
   });
 }
-function formatAccountingRate(numerator, denominator) {
-  const n=BigInt(numerator), d=BigInt(denominator);
-  if(n<=0n||d<=0n)return '—';
-  const scale=100000000n;
-  const scaled=(n*scale+d/2n)/d;
-  const whole=scaled/scale;
-  const fraction=String(scaled%scale).padStart(8,'0').replace(/0+$/,'');
-  return fraction?String(whole)+'.'+fraction:String(whole);
-}
 
 function registerIpc() {
 
@@ -2596,7 +2586,7 @@ function registerIpc() {
     });
     clearTimeout(saveTimer);
     saveTimer = null;
-    return { ok: true, durable: 'sqlite-file', accountingEventsCaptured: 0 };
+    return { ok: true, durable: 'sqlite-file' };
   });
   ipcMain.handle('posdb:list-documents', async (_e, filter = {}) => {
     if (networkConfig.role === 'client') {
