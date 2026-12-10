@@ -36,7 +36,7 @@ test('import writes operational products and Kardex opening movements but does n
 
 test('fiscal opening audit requires document references and caps supported quantities at available physical stock',()=>{
   assert.match(main,/function fiscalOpeningDlg\(\)/);
-  assert.match(main,/!\['admin'\]\.includes\(\(activeUser\(\)\|\|\{\}\)\.role\)/);
+  assert.match(main,/\(activeUser\(\)\|\|\{\}\)\.role!=='admin'/);
   assert.match(main,/item\.qty>available\+1e-9\|\|!item\.document/);
   assert.match(main,/type:'APERTURA_FISCAL_INICIAL',dir:'IN'/);
   assert.match(main,/El inventario operativo permaneció intacto/);
