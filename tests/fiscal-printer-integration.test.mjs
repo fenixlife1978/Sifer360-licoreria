@@ -145,3 +145,14 @@ test('el asistente inicial no reaparece al iniciar sesión si SQLite ya contiene
   assert.match(handler,/S\.cfg\.printMode==='NOT_CONFIGURED'/);
   assert.match(main,/if\(\['FISCAL_PRINTER','DUAL_PRINTER','INTERNAL_THERMAL','NO_PRINTER','LEGACY'\]\.includes\(S\.cfg\.printMode\)\)S\.cfg\.printSetupCompleted=true/);
 });
+
+
+test('la modalidad elegida en el asistente se recuerda tras cerrar sesión y volver a iniciar', () => {
+  assert.match(main, /PRINTER_SETUP_KEY='sifer360_printer_setup_mode_v1'/);
+  assert.match(main, /localStorage\.getItem\(PRINTER_SETUP_KEY\)/);
+  assert.match(main, /localStorage\.setItem\(PRINTER_SETUP_KEY,choice\)/);
+  const setupSave = main.indexOf('const persisted=await save();', main.indexOf('function printerSetupWizardDlg'));
+  const localPersist = main.indexOf('localStorage.setItem(PRINTER_SETUP_KEY,choice)', setupSave);
+  assert.ok(setupSave >= 0 && localPersist > setupSave, 'el marcador local solo se escribe después de confirmar el guardado SQLite');
+  assert.match(main, /const configured=\['FISCAL_PRINTER','DUAL_PRINTER','INTERNAL_THERMAL','NO_PRINTER','LEGACY'\]\.includes\(S\.cfg\.printMode\)\|\|S\.cfg\.printSetupCompleted===true/);
+});
