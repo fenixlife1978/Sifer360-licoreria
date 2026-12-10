@@ -72,7 +72,7 @@ test('cashier can register justified collaboration, own consumption and donation
   assert.match(main,/COLABORACION/);
   assert.match(main,/CONSUMO_PROPIO/);
   assert.match(main,/DONACION/);
-  assert.match(main,/if\(qty>Number\(p\.stock\)\)/);
+  assert.match(main,/if\(dir==='OUT'&&qty>Number\(p\.stock\)\)/);
   assert.match(main,/if\(!reason\)/);
   assert.match(main,/p\.stock=after/);
   assert.match(main,/addKardex\(\{ts,code:p\.code,type:concept,dir,cashbox:currentCaja\(\)/);
