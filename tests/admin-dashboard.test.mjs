@@ -336,5 +336,5 @@ test('SQLite permite crear varios usuarios y actualizar sin duplicar por capital
   assert.doesNotMatch(save, /ON CONFLICT\(username\) DO UPDATE/);
   assert.match(save, /username\.toLowerCase\(\) === actor\.username\.toLowerCase\(\) && role !== 'admin'/);
   assert.match(electronMain, /role TEXT NOT NULL CHECK \(role IN \('admin','cajero'\)\)/);
-  assert.match(electronMain, /UPDATE app_users SET active=0,role='cajero',cashbox='01',updated_at=CURRENT_TIMESTAMP WHERE role NOT IN \\('admin','cajero'\\)/);
+  assert.match(electronMain, /UPDATE app_users SET active=0,role='cajero',cashbox='01',updated_at=CURRENT_TIMESTAMP WHERE role NOT IN \('admin','cajero'\)/);
 });
