@@ -87,7 +87,7 @@ test('administrator has user and cashbox management modules in the toolbar', () 
 });
 
 test('cashiers and administrators cannot share a box assignment; admins need an assigned and open box to charge', () => {
-  assert.match(main, /if\(loginUser\.role==='admin'\'\)\{[\s\S]{0,250}currentCaja\(\)==='SIN-ASIGNAR'/);
+  assert.match(main, /if\(loginUser\.role==='admin'\)\{[\s\S]{0,250}currentCaja\(\)==='SIN-ASIGNAR'/);
   assert.match(main, /Abra primero el turno de su caja desde Reporte Z antes de cobrar/);
   assert.match(main, /No se puede deshabilitar una caja con turno abierto/);
 });
