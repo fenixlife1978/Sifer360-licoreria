@@ -64,7 +64,7 @@ test('fiscal setup no longer prepopulates fake notification, control, printer or
 });
 
 test('fiscal profile can be saved partially without mandatory RIF validation',()=>{
-  assert.match(main,/Perfil fiscal editable por etapas/);
+  assert.match(main,/id="fEmail"/);\n  assert.match(main,/id="fPhone"/);\n  assert.match(main,/id="fFormalIva"/);
   assert.doesNotMatch(main,/Parámetros fiscales incompletos: razón social/);
   assert.doesNotMatch(main,/RIF debe tener formato venezolano válido/);
 });
