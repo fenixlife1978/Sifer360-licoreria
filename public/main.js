@@ -3292,6 +3292,16 @@ function comprasDlg(initialTab){
 }
 
 /* ---------- MÓDULO DE CUENTAS POR COBRAR (CxC) ---------- */
+function printCxcPaymentReceipt(item,payments){
+  const rows=Array.isArray(payments)?payments:[payments];
+  const first=rows[0]||{},totalUsd=r2(rows.reduce((sum,p)=>sum+Number(p.amountUsd||0),0)),totalBs=r2(rows.reduce((sum,p)=>sum+Number(p.amountBs||0),0));
+  const receiptNo=first.receiptNo||first.id||'RECIBO';
+  const w=window.open('','_blank','width=420,height=700');
+  if(!w){msg('El cobro quedó guardado, pero el navegador bloqueó la ventana del recibo. Puede reimprimirlo desde el historial de abonos.','bad');return false;}
+  const line=(label,value)=>'<div style="display:flex;justify-content:space-between;gap:12px"><span>'+esc(label)+'</span><b>'+esc(value)+'</b></div>';
+  w.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Recibo '+esc(receiptNo)+'</title><style>body{font:12px monospace;max-width:320px;margin:16px auto;color:#111}h2,p{text-align:center}hr{border:0;border-top:1px dashed #555;margin:10px 0}.total{font-size:16px;font-weight:bold}</style></head><body><h2>'+esc(S.cfg.empresa)+'</h2><p>RECIBO DE ABONO / LIQUIDACIÓN CxC</p><hr>'+line('Recibo Nº',receiptNo)+line('Fecha',fmtDT(first.ts||Date.now()))+line('Caja',currentCaja())+line('Cajero',currentCajero())+line('Cliente',item.client.name)+line('RIF / C.I.',item.client.rif)+line('Documento',item.doc)+'<hr>'+rows.map(p=>line(p.method||'Método',usd(p.amountUsd||0)+' / '+bsf(p.amountBs||0))).join('')+'<hr>'+line('TOTAL RECIBIDO',usd(totalUsd))+'<div class="total">'+line('EQUIVALENTE Bs.',bsf(totalBs))+'</div>'+line('Saldo pendiente',usd(Math.max(0,Number(item.total||0)-Number(item.paid||0))))+'<hr><p>Conserve este comprobante.</p><script>window.onload=()=>window.print()<\/script></body></html>');
+  w.document.close();return true;
+}
 function cxcDlg(selId){
   const cashierMode=activeUser().role==='cajero';
   let fState='PEND', fQ='', curId=selId||null, payMode='SINGLE';
@@ -3534,7 +3544,7 @@ function cxcDlg(selId){
       item.paid=r2(item.paid+amt);
       item.payments=item.payments||[];
       item.payments.push({
-        id:movementId,cashbox:currentCaja(),cashboxSequence:movementNo,
+        id:movementId,receiptNo:'REC-'+movementId,receiptIssuedAt:Date.now(),cashbox:currentCaja(),cashboxSequence:movementNo,
         ts:Date.now(),method:m.name,cur:m.cur,
         amountUsd:amt,amountBs:r2(amt*S.cfg.rate),
         ref:$('#abRef',el).value.trim(),
@@ -3543,7 +3553,9 @@ function cxcDlg(selId){
       const persisted=await save();
       if(!persisted||!persisted.ok){restoreStateSnapshotIfNeeded(persisted,rollbackState);draw();renderStatus();msg('SQLite/servidor no confirmó el cobro; se mostró el último estado durable disponible.','bad');return;}
       draw();renderStatus();
-      msg('Abono de '+usd(amt)+' registrado en '+item.doc+' ('+item.client.name+').');
+      const savedPayment=item.payments[item.payments.length-1];
+      msg('Abono de '+usd(amt)+' registrado en '+item.doc+' ('+item.client.name+'). Recibo '+savedPayment.receiptNo+'.');
+      printCxcPaymentReceipt(item,savedPayment);
       return;
     }
     if(e.target.id==='abSaveMixBtn'){
@@ -3565,7 +3577,7 @@ function cxcDlg(selId){
         const st=mixState[m.id];
         const tag=active.length>1?'[Mixto '+(idx+1)+'/'+active.length+'] ':'';
         item.payments.push({
-          id:movementId+'-'+pad(idx+1,2),movementId,cashbox:box,cashboxSequence:movementNo,paymentPart:idx+1,
+          id:movementId+'-'+pad(idx+1,2),movementId,receiptNo:'REC-'+movementId,receiptIssuedAt:ts,cashbox:box,cashboxSequence:movementNo,paymentPart:idx+1,
           ts,
           method:tag+m.name,
           cur:m.cur,
@@ -3578,8 +3590,10 @@ function cxcDlg(selId){
       item.paid=r2(Math.min(item.total,item.paid+totalMix));
       const persisted=await save();
       if(!persisted||!persisted.ok){restoreStateSnapshotIfNeeded(persisted,rollbackState);draw();renderStatus();msg('SQLite/servidor no confirmó el cobro mixto; se mostró el último estado durable disponible.','bad');return;}
+      const receiptPayments=item.payments.filter(p=>p.movementId===movementId);
       resetMix();draw();renderStatus();
-      msg('Cobro mixto por '+usd(totalMix)+' ('+active.length+' métodos) registrado en '+item.doc+'.');
+      msg('Cobro mixto por '+usd(totalMix)+' ('+active.length+' métodos) registrado en '+item.doc+'. Recibo REC-'+movementId+'.');
+      printCxcPaymentReceipt(item,receiptPayments);
     }
   });
 
