@@ -137,3 +137,11 @@ test('la configuración fiscal incluye descargas Bematech separadas para MP-4000
   assert.match(main, /data-fiscal-download="bematechMP4200"/);
   assert.match(main, /DLL y driver Bematech MP-4200/);
 });
+
+
+test('el asistente inicial no reaparece al iniciar sesión si SQLite ya contiene una modalidad válida',()=>{
+  const handler=main.slice(main.indexOf("window.addEventListener('sifer:authenticated'"),main.indexOf('async function installDownloadedUpdate'));
+  assert.match(handler,/\['FISCAL_PRINTER','DUAL_PRINTER','INTERNAL_THERMAL','NO_PRINTER','LEGACY'\]\.includes\(S\.cfg\.printMode\)/);
+  assert.match(handler,/S\.cfg\.printMode==='NOT_CONFIGURED'/);
+  assert.match(main,/if\(\['FISCAL_PRINTER','DUAL_PRINTER','INTERNAL_THERMAL','NO_PRINTER','LEGACY'\]\.includes\(S\.cfg\.printMode\)\)S\.cfg\.printSetupCompleted=true/);
+});
