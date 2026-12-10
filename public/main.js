@@ -3,7 +3,7 @@
 'use strict';
 
 /* ---------- utilidades ---------- */
-const IVA=0.16, IGTF=0.03, KEY='sifer360-licoreria-v1';
+const IVA=0.16, IGTF=0.03, KEY='sifer360-licoreria-v1', PRINTER_SETUP_KEY='sifer360_printer_setup_mode_v1';
 const $=(s,r=document)=>r.querySelector(s);
 const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
 const r2=n=>Math.round((n+Number.EPSILON)*100)/100;
@@ -723,6 +723,8 @@ function load(){
     if(!d||d.v!==1||!Array.isArray(d.products)||!d.cfg)return false;
     const seedMap={};SEED.forEach(sp=>{seedMap[sp.code]=sp;});
     S.cfg=Object.assign(S.cfg,d.cfg);
+    // Recupera la modalidad inicial desde el marcador local si una restauración/importación dejó cfg incompleto.
+    try{const printerMode=localStorage.getItem(PRINTER_SETUP_KEY);if(S.cfg.printMode==='NOT_CONFIGURED'&&['FISCAL_PRINTER','DUAL_PRINTER','INTERNAL_THERMAL','NO_PRINTER'].includes(printerMode)){S.cfg.printMode=printerMode;S.cfg.printSetupCompleted=true;S.cfg.fiscalTipo=(printerMode==='FISCAL_PRINTER'||printerMode==='DUAL_PRINTER')?'MAQUINA_FISCAL':'NO_FISCAL_INTERNAL';}}catch(e){}
     // Una modalidad válida guardada equivale a completar el asistente inicial.
     // Corrige bases antiguas donde printMode persistió sin su bandera auxiliar.
     if(['FISCAL_PRINTER','DUAL_PRINTER','INTERNAL_THERMAL','NO_PRINTER','LEGACY'].includes(S.cfg.printMode))S.cfg.printSetupCompleted=true;
