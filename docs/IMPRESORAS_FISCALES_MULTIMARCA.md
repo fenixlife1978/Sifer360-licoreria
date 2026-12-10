@@ -63,7 +63,7 @@ Debe devolver por stdout una sola línea JSON, con código de salida cero:
 }
 ~~~
 
-Para la acción `status`, el puente debe consultar el dispositivo físico y devolver `deviceConnected: true`, `fiscalReady: true` y `canEmitFiscalDocuments: true` solo cuando las tres condiciones estén verificadas en el equipo. Estos indicadores son obligatorios para habilitar la **emisión fiscal**; no condicionan el acceso al módulo de Contabilidad ni a las operaciones internas del POS. Para `emitInvoice`, el puente debe ser idempotente por `requestId`, validar los límites del equipo y devolver el número real asignado por la máquina. Nunca debe simular una emisión exitosa ni imprimir un ticket comercial como sustituto de un documento fiscal.
+Para la acción `status`, el puente debe consultar el dispositivo físico y devolver `deviceConnected: true`, `fiscalReady: true` y `canEmitFiscalDocuments: true` solo cuando las tres condiciones estén verificadas en el equipo. Estos indicadores son obligatorios para habilitar la **emisión fiscal**; no condicionan las operaciones internas del POS. Para `emitInvoice`, el puente debe ser idempotente por `requestId`, validar los límites del equipo y devolver el número real asignado por la máquina. Nunca debe simular una emisión exitosa ni imprimir un ticket comercial como sustituto de un documento fiscal.
 
 Los SDK y protocolos de cada familia tienen APIs distintas. No se debe fabricar un puente genérico que envíe tramas inventadas a todos los modelos. Las familias distintas de PNP requieren puentes específicos construidos con el SDK/manual original. La ruta PNP usa el protocolo serial nativo v5.4; aun así, cada modelo y firmware debe validarse físicamente antes de considerarlo compatible.
 
@@ -153,13 +153,13 @@ La pantalla fiscal ofrece destinos cerrados para PNP (DLL 32/64 bits y protocolo
 
 Los documentos con `docType: TICKET-INTERNO` o `documentMode: INTERNAL_THERMAL/NO_PRINTER` se conservan en el historial de ventas, inventario, caja y reportes comerciales. Se excluyen del Libro de Ventas Fiscal, de los resúmenes de documentos fiscales y del débito mensual de IVA. No reciben número de control fiscal, serial de máquina ni número fiscal simulado. Los documentos heredados sin modalidad explícita conservan el tratamiento anterior para no alterar registros históricos.
 
-## Contabilidad restaurada y separación del hardware fiscal
+## Separación entre emisión fiscal y operaciones internas
 
-El módulo original de Contabilidad VEN-NIF está restaurado en la aplicación, con su dashboard de contador, estilos, catálogo predeterminado de cuentas y persistencia en el snapshot SQLite. El acceso contable está autorizado por rol (Administrador/Contador) y **no requiere una impresora fiscal conectada**. El libro diario, mayor, balance, plan de cuentas y consultas contables pueden utilizarse en instalaciones sin hardware fiscal.
+SIFER360 Licorería no incluye módulo contable ni perfil de contador. La conexión de una impresora fiscal no condiciona las ventas internas, inventario, caja ni reportes comerciales.
 
-La validación de impresora se aplica exclusivamente al flujo de emisión de documentos fiscales. Antes de transmitir una factura, el adaptador debe confirmar dispositivo conectado, estado fiscal listo y capacidad real de emitir. La ausencia de impresora no bloquea la contabilidad, ventas internas, inventario, caja ni reportes comerciales. Los tickets internos no se convierten en documentos fiscales y no reciben numeración fiscal simulada.
+La validación de impresora se aplica exclusivamente al flujo de emisión de documentos fiscales. Antes de transmitir una factura, el adaptador debe confirmar dispositivo conectado, estado fiscal listo y capacidad real de emitir. La ausencia de impresora no bloquea ventas internas, inventario, caja ni reportes comerciales. Los tickets internos no se convierten en documentos fiscales y no reciben numeración fiscal simulada.
 
-Para PNP, la validación previa a la emisión se realiza mediante el protocolo serial nativo v5.4 y confirmación del serial de máquina. No se exige una DLL puente externa para esta ruta nativa. Para otros fabricantes continúa siendo obligatoria la confirmación explícita del adaptador correspondiente. La compatibilidad física de cada modelo se mantiene pendiente hasta disponer del equipo para su aceptación; esta limitación no impide utilizar el módulo contable.
+Para PNP, la validación previa a la emisión se realiza mediante el protocolo serial nativo v5.4 y confirmación del serial de máquina. No se exige una DLL puente externa para esta ruta nativa. Para otros fabricantes continúa siendo obligatoria la confirmación explícita del adaptador correspondiente. La compatibilidad física de cada modelo se mantiene pendiente hasta disponer del equipo para su aceptación; 
 
 ## Comunicación fiscal PNP nativa v5.4
 
