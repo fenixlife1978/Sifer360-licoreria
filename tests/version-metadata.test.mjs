@@ -47,7 +47,7 @@ test('v1.1.16 conserva SQLite como autoridad y permite solo respaldos cifrados o
   assert.match(preload, /appVersion: \(\) => ipcRenderer.invoke\('app:version'\)/);
   assert.match(renderer, /appVersionLabel='v'/);
   assert.match(renderer, /Versión instalada:/);
-  assert.match(renderer, /Perfil fiscal editable por etapas/);
+  assert.doesNotMatch(renderer, /Perfil fiscal editable por etapas/);
   assert.doesNotMatch(renderer, /Parámetros fiscales incompletos: razón social/);
   assert.match(main, /createGoogleDriveBackup/);
   assert.match(main, /backup:run-now/);
