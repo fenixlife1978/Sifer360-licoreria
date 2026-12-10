@@ -154,5 +154,6 @@ test('la modalidad elegida en el asistente se recuerda tras cerrar sesión y vol
   const setupSave = main.indexOf('const persisted=await save();', main.indexOf('function printerSetupWizardDlg'));
   const localPersist = main.indexOf('localStorage.setItem(PRINTER_SETUP_KEY,choice)', setupSave);
   assert.ok(setupSave >= 0 && localPersist > setupSave, 'el marcador local solo se escribe después de confirmar el guardado SQLite');
-  assert.match(main, /const configured=\['FISCAL_PRINTER','DUAL_PRINTER','INTERNAL_THERMAL','NO_PRINTER','LEGACY'\]\.includes\(S\.cfg\.printMode\)\|\|S\.cfg\.printSetupCompleted===true/);
+  assert.match(main, /const configured=S&&S\.cfg&&\['FISCAL_PRINTER','DUAL_PRINTER','INTERNAL_THERMAL','NO_PRINTER','LEGACY'\]\.includes\(S\.cfg\.printMode\)/);
+  assert.match(main, /if\(event\.detail&&event\.detail\.role==='admin'&&S&&S\.cfg&&!configured&&S\.cfg\.printMode==='NOT_CONFIGURED'\)/);
 });

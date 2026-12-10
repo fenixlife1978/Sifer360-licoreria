@@ -239,7 +239,7 @@ test('los guardados SQLite locales revierten el cambio en memoria si falla la pe
   assert.match(electron, /persistMutation\(\(\) => run\('DELETE FROM fiscal_documents/);
 });
 
-test('la sincronización iniciada por el servidor guarda el estado POS en una mutación durable SQLite sin dependencias contables', () => {
+test('la sincronización iniciada por el servidor guarda el estado POS en una mutación durable SQLite sin dependencias de módulos opcionales', () => {
   const start = electron.indexOf("ipcMain.handle('network:sync-now'");
   const end = electron.indexOf("\n  ipcMain.handle(", start + 1);
   const handler = electron.slice(start, end < 0 ? electron.length : end);

@@ -4,7 +4,7 @@ SIFER360-LICORERÍA debe actualizar el programa sin borrar ni reinicializar info
 
 ## Datos protegidos
 
-Toda actualización debe conservar la base SQLite y sus registros: ventas, compras, inventario, clientes, proveedores, caja, cuentas por cobrar y pagar, documentos fiscales, usuarios, permisos, configuración, auditoría, contabilidad, períodos, asientos, activos y cualquier dato operativo agregado por versiones posteriores.
+Toda actualización debe conservar la base SQLite y sus registros: ventas, compras, inventario, clientes, proveedores, caja, cuentas por cobrar y pagar, documentos fiscales, usuarios, permisos, configuración, auditoría y cualquier dato operativo agregado por versiones posteriores.
 
 ## Reglas obligatorias
 

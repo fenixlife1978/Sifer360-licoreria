@@ -13,8 +13,6 @@ Primera versión pública del sistema de punto de venta y gestión comercial de 
 - Registro de compras de mercancía con separación de documentos fiscales y no fiscales.
 - Retenciones visibles y cálculo del saldo real de Cuentas por Pagar.
 - Actualización de precios sugeridos mediante el motor de precios configurado en cada producto.
-- Contabilidad VEN-NIF restaurada, con persistencia SQLite y acceso por roles Administrador/Contador.
-- Contabilidad disponible aunque no haya impresora fiscal conectada.
 - Endurecimiento de operaciones LAN, cola durable y secuencias independientes por caja.
 - Transporte fiscal PNP nativo con pruebas automatizadas de protocolo y conciliación.
 

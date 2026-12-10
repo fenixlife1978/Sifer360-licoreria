@@ -9,7 +9,7 @@ Antes de actuar, confirmar repositorio, rama, entorno y alcance solicitado. No a
 ## 1. Arquitectura obligatoria
 
 - La base operativa es **SQLite local exclusivamente**.
-- La nube nunca puede ser la única base de datos ni la fuente de verdad. Ninguna base remota (Postgres, MySQL, MongoDB, Supabase, Neon, Firebase o cualquier servicio gestionado) puede sustituir a la SQLite local para ventas, inventario, caja, compras, CxC, CxP, tributos o contabilidad: esas operaciones se confirman y persisten en la SQLite del equipo servidor antes de cualquier envío externo.
+- La nube nunca puede ser la única base de datos ni la fuente de verdad. Ninguna base remota (Postgres, MySQL, MongoDB, Supabase, Neon, Firebase o cualquier servicio gestionado) puede sustituir a la SQLite local para ventas, inventario, caja, compras, CxC, CxP, tributos: esas operaciones se confirman y persisten en la SQLite del equipo servidor antes de cualquier envío externo.
 - No incorporar sincronización de operaciones por Internet. La única comunicación operativa entre equipos es dentro de la red local (LAN) del establecimiento. Se permiten únicamente tres servicios externos auxiliares, siempre opcionales y nunca autoridad de datos: activación/validación de licencias, telemetría activada por defecto con opción de desactivación y respaldo cifrado en la cuenta Google Drive del administrador. Ninguno puede participar en las lecturas/escrituras del POS ni convertirse en fuente operativa.
 - Si un servicio externo (licencias, telemetría o Drive) no responde, la caja debe seguir operando con la SQLite local dentro del margen offline autorizado y mostrar el estado con claridad; nunca perder ni sobrescribir operaciones por falta de conexión.
 - El licenciamiento sí puede usar un servicio propio (por ejemplo CRM-SICOVEN) para activar y firmar tokens, pero la licencia debe validarse también offline con el token firmado y un margen configurable. La telemetría está activada por defecto en instalaciones nuevas y puede desactivarse desde la configuración. Debe respetar el estado de exclusión (opt-out) en cada evento y no puede incluir datos personales identificables, importes ni contenido de la base. En instalaciones existentes, preservar la preferencia de telemetría del usuario; si no existe preferencia guardada, activar por defecto.
@@ -50,26 +50,21 @@ Antes de actuar, confirmar repositorio, rama, entorno y alcance solicitado. No a
 
 ## 1.3. Licenciamiento, telemetría y servicios auxiliares
 
-- El licenciamiento (prueba de 120 horas, activación y token offline) es parte del producto y puede contactar al servicio de licencias del fabricante. Ese servicio nunca almacena la operación comercial, fiscal ni contable del cliente.
+- El licenciamiento (prueba de 120 horas, activación y token offline) es parte del producto y puede contactar al servicio de licencias del fabricante. Ese servicio nunca almacena la operación comercial, fiscal ni operativa o fiscal del cliente.
 - La validación de licencia debe tolerar falta de Internet durante el margen offline; un fallo de red no puede bloquear una caja que ya está autorizada. El bloqueo solo procede cuando el token firmado venció, fue revocado o la prueba terminó.
 - La telemetría está activada por defecto sin solicitar consentimiento previo; debe existir una opción visible para desactivarla y respetar inmediatamente esa preferencia. Se limita a eventos de producto (inicio, activación, expiración de prueba, comprobación de licencia y errores técnicos acotados). No envía ventas, inventario, clientes, RIF, importes ni credenciales.
 - Google Drive es solo destino de copias cifradas; jamás base operativa ni requisito para operar.
 - Ninguno de estos servicios puede implementarse sobre Vercel ni depender de su hosting, funciones o checks. Un backend de licencias alojado en Vercel no es aceptable para este producto.
 - Ante cualquier fallo de estos servicios, la prioridad es preservar la operación local y la integridad de la SQLite; se informa el problema y se ofrece reintentar, nunca se borran ni se reinicializan datos.
 
-## 2. Alcance funcional integral comercial, fiscal y contable
+## 2. Alcance funcional comercial, administrativo y fiscal
 
-SIFER360-LICORERÍA es un sistema de gestión integral para una licorería. El alcance incluye los procesos comerciales, administrativos, fiscales, contables y de control necesarios para operar el establecimiento de forma coordinada.
+SIFER360-LICORERÍA es un sistema de gestión comercial, administrativa y fiscal para una licorería. No incluye módulo contable, libro diario/mayor, plan de cuentas, asientos, estados financieros ni perfil de contador.
 
 - **Operación comercial:** ventas/POS, cajas, compras, recepción de mercancía, inventario, movimientos, conteos, proveedores, clientes, cuentas por cobrar, cuentas por pagar, precios, costos, devoluciones, anulaciones y reportes operativos.
 - **Fiscalidad venezolana:** configuración fiscal, IVA, IGTF, retenciones, documentos y comprobantes, libros fiscales, reportes tributarios y trazabilidad de productos alcohólicos, licencias y soportes cuando corresponda. Las reglas deben ser configurables, versionadas y aplicables según la condición real del contribuyente, operación y vigencia normativa.
-- **Contabilidad general VEN-NIF:** marco VEN-NIF aplicable (PYME o GE según corresponda), plan de cuentas, períodos, diario, mayor, asientos manuales y automáticos, ajustes, reclasificaciones, reversos, balance de comprobación y estados financieros.
-- **Contabilidad bimonetaria:** moneda funcional y de presentación, tasas documentadas, conversión, diferencias de cambio y trazabilidad de importes originales y presentados.
-- **Activos y obligaciones:** activos fijos, altas, bajas, mejoras, depreciación/amortización, pasivos y provisiones cuando correspondan al negocio y al marco contable aplicable.
-- **Integración:** las ventas, compras, inventario, caja, cuentas por cobrar/pagar, tributos, retenciones y demás eventos operativos deben poder alimentar la contabilidad mediante reglas configurables, auditables e idempotentes. Ningún evento debe generar un asiento duplicado ni contabilizarse sin validar período, cuentas, importes y estado del documento.
-- La contabilidad no sustituye ni altera los documentos operativos ni los cálculos fiscales. Los registros contables deben conservar referencia al documento y evento de origen; las correcciones se hacen mediante reversos o ajustes trazables, nunca borrando historia.
-- Mantener separación de funciones y permisos: el perfil Fiscal accede a las herramientas fiscales autorizadas; el perfil Contador accede a las funciones contables autorizadas; Administrador gestiona configuración y permisos según el modelo de seguridad. Ningún rol debe obtener privilegios por datos enviados desde el renderer.
-- Los reportes comerciales y fiscales consolidados pueden agrupar datos de todas las cajas cuando su finalidad lo requiera, sin mezclar consecutivos ni atribución de operaciones. La contabilidad consolidada debe preservar el origen por caja, usuario, documento y período.
+- Mantener separación de funciones y permisos: Administrador gestiona configuración y permisos; Cajero accede únicamente a las funciones operativas autorizadas. No existe perfil Contador ni perfil contable.
+- Los reportes comerciales y fiscales consolidados pueden agrupar datos de todas las cajas cuando su finalidad lo requiera, sin mezclar consecutivos ni atribución de operaciones. Los reportes comerciales y fiscales deben preservar el origen por caja, usuario, documento y período.
 - Las funciones pueden implementarse por fases, pero todas las áreas anteriores forman parte del alcance y de la arquitectura objetivo. Una fase incompleta debe identificarse como pendiente; no se debe declarar completo el sistema ni ocultar módulos excluidos.
 
 ## 3. Integridad operativa y trazabilidad
@@ -79,10 +74,10 @@ SIFER360-LICORERÍA es un sistema de gestión integral para una licorería. El a
 - Ante una discrepancia, explicar el problema y ofrecer una acción segura. Bloquear únicamente cuando continuar pueda duplicar, perder o corromper datos, o cuando exista una obligación legal indispensable.
 - No insertar datos demostrativos en instalaciones reales. Usar fixtures, bases temporales o entornos aislados para pruebas.
 - No presentar como verificada una obligación fiscal, tasa o regla normativa sin confirmar su vigencia y aplicabilidad en fuentes oficiales.
-- Los procesos contables automáticos deben ser transaccionales, idempotentes y reversibles mediante asientos de ajuste/reverso; deben conservar regla aplicada, versión, evento de origen y actor responsable.
+- Los procesos de caja, inventario y fiscalidad deben ser transaccionales, idempotentes y auditables; deben conservar regla aplicada, versión, evento de origen y actor responsable.
 - Las fechas, monedas, tasas y redondeos deben tener reglas explícitas y pruebas de límites; no usar números de punto flotante binario para importes monetarios cuando se requiera exactitud.
 
-## 4. Pruebas operativas, fiscales y contables
+## 4. Pruebas operativas y fiscales
 
 Verificar, según el alcance del cambio:
 
@@ -90,10 +85,8 @@ Verificar, según el alcance del cambio:
 2. Aperturas, movimientos, cierres Z y aislamiento por caja.
 3. Consecutivos independientes y atómicos por caja y tipo de operación.
 4. IVA, IGTF, retenciones, libros fiscales, comprobantes y trazabilidad alcohólica, sin alterar documentos de origen.
-5. Plan de cuentas, períodos, asientos balanceados, aprobación, contabilización, reversos, diario, mayor, balance de comprobación y estados financieros.
 6. Conversión bimonetaria, tasas históricas, diferencias de cambio y redondeos.
 7. Activos fijos, altas/bajas, depreciación/amortización y sus asientos.
-8. Integración de eventos comerciales/fiscales a contabilidad: idempotencia, concurrencia, reversos y ausencia de duplicados.
 9. Persistencia, recuperación y consistencia después de reiniciar la aplicación y el equipo servidor.
 10. Acceso LAN autenticado, autorización por rol, concurrencia y rechazo de operaciones no confirmadas por el servidor.
 11. Seguridad IPC: token ausente, inválido, vencido o revocado; usuario desactivado; rol falsificado; remitente no confiable y separación de funciones.
@@ -113,7 +106,7 @@ Verificar, según el alcance del cambio:
 ## Política de almacenamiento y respaldos (vigente)
 
 - SQLite local es la fuente primaria y autoritativa de datos operativos. Cada operación debe confirmarse y persistirse localmente antes de cualquier sincronización o respaldo remoto.
-- Google Drive es un destino secundario y opcional de copias de seguridad; nunca es requisito para iniciar, operar, vender, facturar, contabilizar o restaurar la operación local.
+- Google Drive es un destino secundario y opcional de copias de seguridad; nunca es requisito para iniciar, operar, vender, facturar, restaurar la operación local.
 - Cuando el usuario configure un correo y complete la autorización OAuth de Google Drive, habilitar respaldos remotos automáticos hacia la cuenta autorizada. La mera presencia de una dirección de correo no sustituye la autorización OAuth ni concede acceso a Drive.
 - Sin correo configurado, sin autorización, o ante fallos de red/Drive, el sistema continúa operando localmente y conserva los respaldos locales. Los envíos pendientes se encolan y reintentan al recuperar conectividad.
 - Los respaldos remotos no pueden sobrescribir ni modificar automáticamente la base local. Toda restauración debe ser explícita, validar integridad, versión, empresa/instalación y fecha, y ofrecer confirmación antes de reemplazar datos.

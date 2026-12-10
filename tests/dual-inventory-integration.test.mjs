@@ -36,7 +36,7 @@ test('operational/fiscal inventory transaction matrix is documented without pret
  assert.match(doc,/Compra sin factura fiscal/);
  assert.match(doc,/ticket no fiscal/i);
  assert.match(doc,/No se presume que todo el stock operativo sea fiscal/);
- assert.match(doc,/no equivale por sí solo al libro contable VEN-NIF/);
+ assert.match(doc,/no equivale al Libro de Inventarios mercantil ni a una declaración SENIAT/);
 });
 
 test('purchase void prevalidates physical/fiscal balances and restores the SQLite snapshot on failure',()=>{
@@ -52,7 +52,7 @@ test('fiscal purchase and sale reversals target each original fiscal event and a
  assert.match(pos,/const physicalRequired=new Map\(\)/);
  assert.match(pos,/pLines\.map\(\(l,lineIndex\)=>/);
  assert.match(pos,/PURCHASE-[\s\S]*?lineIndex,type:'COMPRA_FISCAL'/);
- assert.ok(pos.includes("sale.accountingSourceId+':'+p.code+':'+lineIndex"));
+ assert.ok(pos.includes("sale.operationSourceId+':'+p.code+':'+lineIndex"));
  assert.ok(pos.includes("movements.filter(m=>String(m.sourceId||'')===purchaseSourceId&&m.type==='COMPRA_FISCAL')"));
  assert.ok(pos.includes("movements.filter(m=>String(m.sourceId||'')===sourceId&&m.type==='VENTA_FISCAL')"));
 });

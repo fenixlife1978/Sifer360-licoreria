@@ -62,7 +62,7 @@ test('compras fiscales alimentan el libro fiscal; compras no fiscales no lo alim
 
 test('ventas fiscales validan saldo fiscal antes de emitir y solo esas ventas descuentan el libro fiscal', () => {
   assert.match(source, /const fiscalCheck=window\.SIFERInventoryLedgers&&window\.SIFERInventoryLedgers\.canApplyFiscalSale\(S,fiscalSaleLines\)/);
-  assert.match(source, /if\(fiscalQty>1e-9\)window\.SIFERInventoryLedgers\.applyFiscalMovement\(S,\{eventId:sale\.accountingSourceId\+':'.*?type:'VENTA_FISCAL',dir:'OUT'/);
+  assert.match(source, /if\(fiscalQty>1e-9\)window\.SIFERInventoryLedgers\.applyFiscalMovement\(S,\{eventId:sale\.operationSourceId\+':'.*?type:'VENTA_FISCAL',dir:'OUT'/);
   assert.match(source, /baseQty=lineBaseQty\(l\),fiscalQty=hybridMode\?Number\(hybridPlan\.fiscalQtyByLine\[lineIndex\]\|\|0\):\(fiscalLineIndexes\.has\(lineIndex\)\?baseQty:0\)/);
   assert.match(source, /p\.stock=Math\.max\(0,r2\(p\.stock-baseQty\)\);/);
 });
