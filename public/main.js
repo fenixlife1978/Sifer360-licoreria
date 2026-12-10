@@ -1360,14 +1360,14 @@ function inventoryAdjustmentDlg(){
     const p=prod(selected);$('#ixStock',el).innerHTML=p?'<div class="kpi"><span>Existencia actual</span><b>'+fq(p.stock)+' '+esc(p.unit||'und')+'</b></div><div class="kpi"><span>CPP unitario</span><b>'+usd(p.cost)+'</b></div>':'';
   };
   $('#ixProduct',el).addEventListener('change',e=>{selected=e.target.value;fill();});
-  $('#ixConcept',el).addEventListener('change',e=>{const c=concepts.find(x=>x.id===e.target.value);if(c){$('#ixDirection',el).value=c.dir;$('#ixDirection',el).disabled=!['ENTRADA_AJUSTE','SALIDA_AJUSTE','SOBRANTE'].includes(c.id);}});
+  $('#ixConcept',el).addEventListener('change',e=>{const c=concepts.find(x=>x.id===e.target.value);if(c){$('#ixDirection',el).value=c.dir;$('#ixDirection',el).disabled=true;}});
   fill();
   openWin({title:'Ajustes · Entradas, salidas y consumo',w:700,body:el,foot:[{label:'Cancelar'},{label:'Registrar ajuste en Kardex',primary:true,fn:async()=>{
     const p=prod($('#ixProduct',el).value),qty=pn($('#ixQty',el).value),concept=$('#ixConcept',el).value,dir=$('#ixDirection',el).value,reason=$('#ixReason',el).value.trim();
     if(!p){msg('Seleccione un producto válido.','bad');return false;}
     if(!(qty>0)){msg('La cantidad debe ser mayor que cero.','bad');return false;}
     if(!['IN','OUT'].includes(dir)){msg('Seleccione entrada o salida válida.','bad');return false;}
-    const selectedConcept=concepts.find(x=>x.id===concept);if(!selectedConcept){msg('Seleccione un motivo de ajuste válido.','bad');return false;}if(!['ENTRADA_AJUSTE','SALIDA_AJUSTE','SOBRANTE'].includes(concept)&&dir!==selectedConcept.dir){msg('La dirección de '+selectedConcept.label+' debe ser '+(selectedConcept.dir==='OUT'?'salida (−)':'entrada (+)')+'.','bad');return false;}
+    const selectedConcept=concepts.find(x=>x.id===concept);if(!selectedConcept){msg('Seleccione un motivo de ajuste válido.','bad');return false;}if(dir!==selectedConcept.dir){msg('La dirección de '+selectedConcept.label+' debe ser '+(selectedConcept.dir==='OUT'?'salida (−)':'entrada (+)')+'.','bad');return false;}
     if(dir==='OUT'&&qty>Number(p.stock)){msg('Existencia insuficiente. Disponible: '+fq(p.stock)+' '+p.unit,'bad');return false;}
     if(!reason){msg('El motivo/detalle editable es obligatorio.','bad');$('#ixReason',el).focus();return false;}
     const ts=Date.now(),before=Number(p.stock)||0,cost=Number(p.cost)||0,after=r2(dir==='IN'?before+qty:before-qty);
