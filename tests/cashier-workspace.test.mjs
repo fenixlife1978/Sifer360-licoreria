@@ -66,7 +66,7 @@ test('cashier can update BCV rate with a mandatory audited reason and opening id
 
 test('cashier can register justified collaboration, own consumption and donation stock exits in Kardex',()=>{
   assert.match(access,/cajero:\[[^\]]*'salidas'[^\]]*\]/);
-  assert.match(main,/\['salidas','Ajustes','',inventoryAdjustmentDlg\]/);
+  assert.match(main,/\['salidas','Ajustes inventario','',inventoryAdjustmentDlg\]/);
   assert.match(main,/function inventoryAdjustmentDlg\(\)/);
   assert.match(main,/Ajustes · Entradas, salidas y consumo/);
   assert.match(main,/COLABORACION/);
