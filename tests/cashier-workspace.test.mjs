@@ -10,7 +10,9 @@ test('cashier login opens POS and applies restricted permissions before cash ope
   assert.match(access,/window\.SIFERCashier\.start\(active\)/);
   assert.match(main,/window\.SIFERCashier=\{start:function\(user\)/);
   assert.match(main,/window\.SIFERAccess&&window\.SIFERAccess\.applyPermissions\)window\.SIFERAccess\.applyPermissions\(user\|\|activeUser\(\)\)/);
-  assert.match(main,/POS · Apertura obligatoria de caja/);
+  assert.match(main,/Apertura de Caja · /);
+  assert.match(main,/Complete los tres montos de apertura/);
+  assert.match(main,/placeholder="Ingrese la tasa BCV" required/);
   assert.match(main,/onClose:isCashier\?\(\)=>\{\}:undefined/);
   assert.match(main,/Confirmar apertura e ingresar al POS/);
 });
@@ -32,7 +34,7 @@ test('cashier opening state is isolated to the authenticated browser session',()
 });
 
 test('cashier toolbar shows only sales workflow actions',()=>{
-  assert.match(access,/cajero:\['nueva','buscar','cliente','suspender','recuperar','descuento','quitar','ventas','cortez','tasa','salidas'\]/);
+  assert.match(access,/cajero:\['nueva','buscar','cliente','suspender','recuperar','descuento','quitar','cxc','ventas','cortez','tasa','salidas'\]/);
   /* El módulo contable y su botón no existen; los controles fiscales siguen disponibles. */
   assert.doesNotMatch(access,/accountant-mode|btnAccountingTop|accountant/);
   assert.match(access,/btnSeniatTop/);
@@ -52,6 +54,7 @@ test('cashier CxC view hides portfolio KPIs and manual charge creation, with gua
   assert.match(main,/const cashierMode=activeUser\(\)\.role==='cajero'/);
   assert.match(main,/id="cxcKpis"\W*\+\(cashierMode\?' style="display:none"'/);
   assert.match(main,/cashierMode\?'':'<button class="btn mini2" id="cxcNewBtn"/);
+  assert.match(access,/cajero:\[[^\]]*'cxc'[^\]]*\]/);
   assert.match(main,/if\(activeUser\(\)\.role==='cajero'\)\{msg\('El rol cajero no tiene permiso para crear cargos manuales de CxC\.'/);
   assert.match(main,/function newCxcManualDlg\(\)\{\s*if\(activeUser\(\)\.role==='cajero'\)/);
 });

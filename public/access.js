@@ -287,9 +287,9 @@ function renderLogin(error=''){
   };
 }
 
-function canAccess(module,u){const user=u||(()=>{try{return JSON.parse(sessionStorage.getItem(SESSION)||'null')}catch{return null}})();const allow={admin:['pos','nueva','buscar','cliente','suspender','recuperar','descuento','quitar','inventario','salidas','conteo','kardex','compras','cxc','cxp','divisas','cashea','ventas','cortez','seniat','documentos','basedatos','tasa','usuarios','cajas'],cajero:['nueva','buscar','cliente','suspender','recuperar','descuento','quitar','ventas','cortez','tasa','salidas']};return !!user&&(allow[user.role]||[]).includes(module)}
+function canAccess(module,u){const user=u||(()=>{try{return JSON.parse(sessionStorage.getItem(SESSION)||'null')}catch{return null}})();const allow={admin:['pos','nueva','buscar','cliente','suspender','recuperar','descuento','quitar','inventario','salidas','conteo','kardex','compras','cxc','cxp','divisas','cashea','ventas','cortez','seniat','documentos','basedatos','tasa','usuarios','cajas'],cajero:['nueva','buscar','cliente','suspender','recuperar','descuento','quitar','cxc','ventas','cortez','tasa','salidas']};return !!user&&(allow[user.role]||[]).includes(module)}
 function applyPermissions(u){
- const allow={admin:['pos','nueva','buscar','cliente','suspender','recuperar','descuento','quitar','inventario','salidas','conteo','kardex','compras','cxc','cxp','divisas','cashea','ventas','cortez','seniat','documentos','basedatos','tasa','usuarios','cajas'],cajero:['nueva','buscar','cliente','suspender','recuperar','descuento','quitar','ventas','cortez','tasa','salidas']};
+ const allow={admin:['pos','nueva','buscar','cliente','suspender','recuperar','descuento','quitar','inventario','salidas','conteo','kardex','compras','cxc','cxp','divisas','cashea','ventas','cortez','seniat','documentos','basedatos','tasa','usuarios','cajas'],cajero:['nueva','buscar','cliente','suspender','recuperar','descuento','quitar','cxc','ventas','cortez','tasa','salidas']};
  const cashier=u&&u.role==='cajero';
  document.body.classList.toggle('cashier-mode',cashier);
  
