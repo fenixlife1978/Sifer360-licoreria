@@ -3293,18 +3293,6 @@ function comprasDlg(initialTab){
 }
 
 /* ---------- MÓDULO DE CUENTAS POR COBRAR (CxC) ---------- */
-function printCxcReceipt(item,payments,remaining){
-  const rows=(payments||[]).map(p=>'<tr><td>'+esc(p.method||'—')+'</td><td>'+esc(p.ref||'—')+'</td><td class="r">'+esc(usd(Number(p.amountUsd)||0))+'</td><td class="r">'+esc(bsf(Number(p.amountBs)||0))+'</td></tr>').join('');
-  const total=r2((payments||[]).reduce((a,p)=>a+(Number(p.amountUsd)||0),0));
-  const ts=(payments&&payments[0]&&payments[0].ts)||Date.now();
-  const movement=(payments&&payments[0]&&(payments[0].movementId||payments[0].id))||'';
-  const receiptNo=movement||('REC-CXC-'+ts);
-  const full=Number(remaining)<=0.01;
-  const w=window.open('','_blank','width=460,height=720');
-  if(!w){msg('El cobro quedó guardado, pero el navegador bloqueó la ventana del recibo. Revisa los permisos de ventanas emergentes para imprimirlo.','bad');return;}
-  const html='<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Recibo CxC '+esc(receiptNo)+'</title><style>body{font:12px Arial,sans-serif;color:#111;margin:18px}.paper{max-width:380px;margin:auto}h2,p{text-align:center;margin:5px 0}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{padding:5px 2px;border-bottom:1px solid #bbb;text-align:left}.r{text-align:right}.total{font-size:16px;font-weight:bold}.muted{color:#555;font-size:11px}@media print{button{display:none}body{margin:4mm}.paper{max-width:none}}</style></head><body><main class="paper"><h2>SIFER360 · RECIBO DE COBRO</h2><p>CUENTA POR COBRAR</p><hr><p><b>'+esc(receiptNo)+'</b></p><p class="muted">'+esc(fmtDT(ts))+'</p><p style="text-align:left"><b>Cliente:</b> '+esc(item.client&&item.client.name||'')+'<br><b>RIF / C.I.:</b> '+esc(item.client&&item.client.rif||'')+'<br><b>Documento:</b> '+esc(item.doc||'')+'<br><b>Caja:</b> '+esc(currentCaja())+'<br><b>Cajero:</b> '+esc(currentCajero())+'</p><table><thead><tr><th>Método</th><th>Referencia</th><th class="r">US$</th><th class="r">Bs.</th></tr></thead><tbody>'+rows+'</tbody></table><p class="total">TOTAL RECIBIDO: '+esc(usd(total))+'</p><p>Saldo pendiente: '+esc(usd(Math.max(0,remaining)))+'</p><p><b>Estado:</b> '+(full?'LIQUIDACIÓN TOTAL':'ABONO PARCIAL')+'</p><p class="muted">Tasa BCV: '+esc(nf(S.cfg.rate))+' Bs./US$</p><hr><p class="muted">Conserve este recibo como constancia del pago.</p><button onclick="window.print()">Imprimir recibo</button></main><script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>';
-  w.document.open();w.document.write(html);w.document.close();
-}
 function cxcDlg(selId){
   const cashierMode=activeUser().role==='cajero';
   let fState='PEND', fQ='', curId=selId||null, payMode='SINGLE';
@@ -3604,6 +3592,19 @@ function cxcDlg(selId){
   });
 
   openWin({title:'Cuentas por Cobrar (CxC) y Gestión de Crédito a Clientes',w:980,body:el,foot:[{label:'Cerrar',primary:true}],onEnter:()=>{},onOpen:()=>{draw();}});
+}
+
+function printCxcReceipt(item,payments,remaining){
+  const rows=(payments||[]).map(p=>'<tr><td>'+esc(p.method||'—')+'</td><td>'+esc(p.ref||'—')+'</td><td class="r">'+esc(usd(Number(p.amountUsd)||0))+'</td><td class="r">'+esc(bsf(Number(p.amountBs)||0))+'</td></tr>').join('');
+  const total=r2((payments||[]).reduce((a,p)=>a+(Number(p.amountUsd)||0),0));
+  const ts=(payments&&payments[0]&&payments[0].ts)||Date.now();
+  const movement=(payments&&payments[0]&&(payments[0].movementId||payments[0].id))||'';
+  const receiptNo=movement||('REC-CXC-'+ts);
+  const full=Number(remaining)<=0.01;
+  const w=window.open('','_blank','width=460,height=720');
+  if(!w){msg('El cobro quedó guardado, pero el navegador bloqueó la ventana del recibo. Revisa los permisos de ventanas emergentes para imprimirlo.','bad');return;}
+  const html='<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Recibo CxC '+esc(receiptNo)+'</title><style>body{font:12px Arial,sans-serif;color:#111;margin:18px}.paper{max-width:380px;margin:auto}h2,p{text-align:center;margin:5px 0}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{padding:5px 2px;border-bottom:1px solid #bbb;text-align:left}.r{text-align:right}.total{font-size:16px;font-weight:bold}.muted{color:#555;font-size:11px}@media print{button{display:none}body{margin:4mm}.paper{max-width:none}}</style></head><body><main class="paper"><h2>SIFER360 · RECIBO DE COBRO</h2><p>CUENTA POR COBRAR</p><hr><p><b>'+esc(receiptNo)+'</b></p><p class="muted">'+esc(fmtDT(ts))+'</p><p style="text-align:left"><b>Cliente:</b> '+esc(item.client&&item.client.name||'')+'<br><b>RIF / C.I.:</b> '+esc(item.client&&item.client.rif||'')+'<br><b>Documento:</b> '+esc(item.doc||'')+'<br><b>Caja:</b> '+esc(currentCaja())+'<br><b>Cajero:</b> '+esc(currentCajero())+'</p><table><thead><tr><th>Método</th><th>Referencia</th><th class="r">US$</th><th class="r">Bs.</th></tr></thead><tbody>'+rows+'</tbody></table><p class="total">TOTAL RECIBIDO: '+esc(usd(total))+'</p><p>Saldo pendiente: '+esc(usd(Math.max(0,remaining)))+'</p><p><b>Estado:</b> '+(full?'LIQUIDACIÓN TOTAL':'ABONO PARCIAL')+'</p><p class="muted">Tasa BCV: '+esc(nf(S.cfg.rate))+' Bs./US$</p><hr><p class="muted">Conserve este recibo como constancia del pago.</p><button onclick="window.print()">Imprimir recibo</button></main><script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>';
+  w.document.open();w.document.write(html);w.document.close();
 }
 
 function newCxcManualDlg(){
