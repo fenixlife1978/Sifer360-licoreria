@@ -1353,7 +1353,7 @@ function inventoryAdjustmentDlg(){
     {id:'VENCIDO',label:'Producto vencido',dir:'OUT'},
     {id:'DEVOLUCION_PROVEEDOR',label:'Devolución a proveedor',dir:'OUT'},
     {id:'SOBRANTE',label:'Sobrante encontrado',dir:'IN'}
-  ];
+  ].filter(x=>user.role!=='cajero'||['COLABORACION','CONSUMO_PROPIO','DONACION'].includes(x.id));
   const el=h('<div class="form"><div class="hint">Ajuste directo de existencias con trazabilidad en SQLite/Kardex. No genera factura ni modifica ventas o compras. Para una compra real use Registrar Compra de Mercancía.</div><div class="newgrid"><div class="f wide"><label for="ixProduct">Producto</label><select class="fld" id="ixProduct"></select></div><div class="f"><label for="ixConcept">Tipo de ajuste / movimiento</label><select class="fld" id="ixConcept">'+concepts.map(x=>'<option value="'+x.id+'">'+x.label+'</option>').join('')+'</select></div><div class="f"><label for="ixDirection">Dirección del movimiento</label><select class="fld" id="ixDirection" disabled><option value="IN">Entrada (+)</option><option value="OUT">Salida (−)</option></select></div><div class="f"><label for="ixQty">Cantidad</label><input class="fld r" id="ixQty" type="number" min="0.001" step="0.001" value="1"></div><div class="f wide"><label for="ixReason">Motivo / detalle editable y obligatorio</label><textarea class="fld" id="ixReason" rows="3" maxlength="500" placeholder="Describa el motivo, responsable, destinatario, soporte o detalle del ajuste"></textarea></div></div><div class="kpis" id="ixStock"></div><p class="hint">El movimiento guarda fecha, usuario, caja, tipo, dirección, cantidad, saldo posterior, costo promedio y motivo en Kardex.</p></div>');
   const fill=()=>{
     $('#ixProduct',el).innerHTML=S.products.map(p=>'<option value="'+esc(p.code)+'"'+(p.code===selected?' selected':'')+'>'+esc(p.code)+' — '+esc(p.desc)+' · Existencia: '+fq(p.stock)+' '+esc(p.unit||'und')+'</option>').join('');
@@ -1362,8 +1362,9 @@ function inventoryAdjustmentDlg(){
   $('#ixProduct',el).addEventListener('change',e=>{selected=e.target.value;fill();});
   $('#ixConcept',el).addEventListener('change',e=>{const c=concepts.find(x=>x.id===e.target.value);if(c){$('#ixDirection',el).value=c.dir;$('#ixDirection',el).disabled=true;}});
   fill();
-  openWin({title:'Ajustes · Entradas, salidas y consumo',w:700,body:el,foot:[{label:'Cancelar'},{label:'Registrar ajuste en Kardex',primary:true,fn:async()=>{
+  openWin({title:user.role==='cajero'?'Ajustes de caja · Autoconsumo, colaboración y donación':'Ajustes · Entradas, salidas y consumo',w:700,body:el,foot:[{label:'Cancelar'},{label:'Registrar ajuste en Kardex',primary:true,fn:async()=>{
     const p=prod($('#ixProduct',el).value),qty=pn($('#ixQty',el).value),concept=$('#ixConcept',el).value,dir=$('#ixDirection',el).value,reason=$('#ixReason',el).value.trim();
+    if(user.role==='cajero'&&!['COLABORACION','CONSUMO_PROPIO','DONACION'].includes(concept)){msg('El cajero solo puede registrar autoconsumo, colaboración y donación.','bad');return false;}
     if(!p){msg('Seleccione un producto válido.','bad');return false;}
     if(!(qty>0)){msg('La cantidad debe ser mayor que cero.','bad');return false;}
     if(!['IN','OUT'].includes(dir)){msg('Seleccione entrada o salida válida.','bad');return false;}
@@ -7569,9 +7570,9 @@ function openCashboxDlg(){
   }
   const body=h('<div class="form"><div class="hint">Registra y confirma los fondos físicos reales antes de vender. La apertura se asociará exclusivamente al usuario y a la caja asignada.</div><div class="newgrid"><div class="f"><label>'+(isCashier?'Cajero':'Administrador')+'</label><input class="fld" value="'+esc(user.name||user.username)+'" readonly></div><div class="f"><label>Caja asignada</label><input class="fld" value="'+esc(boxMeta.name+' ('+box+')')+'" readonly></div><div class="f"><label for="posOpenBs">Fondo inicial en Bs.</label><input class="fld r" id="posOpenBs" value="0,00" inputmode="decimal"></div><div class="f"><label for="posOpenUsd">Fondo inicial en US$</label><input class="fld r" id="posOpenUsd" value="0,00" inputmode="decimal"></div><div class="f"><label for="posOpenRate">Tasa BCV (Bs./US$)</label><input class="fld r" id="posOpenRate" value="'+esc(nf(Number(S.cfg.rate)||0))+'" inputmode="decimal"></div></div><div class="hint" id="posOpenError" role="status"></div></div>');
   const confirmOpening=async()=>{
-    const parse=v=>{const raw=String(v||'').trim().replace(/\s/g,'').replace(/\./g,'').replace(',','.');const n=Number(raw);return Number.isFinite(n)&&n>=0?n:null;};
+    const parse=v=>{const text=String(v??'').trim();if(!text)return null;const raw=text.replace(/\s/g,'').replace(/\./g,'').replace(',','.');const n=Number(raw);return Number.isFinite(n)&&n>=0?n:null;};
     const bs=parse($('#posOpenBs',body).value),usd=parse($('#posOpenUsd',body).value),rate=parse($('#posOpenRate',body).value);
-    if(bs===null||usd===null||rate===null||rate<=0){$('#posOpenError',body).textContent='Ingrese fondos válidos y una tasa BCV mayor que cero.';return false;}
+    if(bs===null||usd===null||rate===null||rate<=0){$('#posOpenError',body).textContent='Complete los tres campos. Los fondos pueden ser 0,00; la tasa BCV debe ser mayor que cero.';return false;}
     const openedAt=new Date().toISOString(),op={id:'OPEN-'+box.replace(/\W/g,'')+'-'+Date.now(),invoiceStart:'FAC-'+String(currentCajaInvoice()).padStart(8,'0'),cashier:user.name||user.username,username:user.username,cashbox:box,bs,usd,rate,openedAt,status:'abierta'};
     if(!Array.isArray(S.openings))S.openings=[];
     S.openings.push(op);
