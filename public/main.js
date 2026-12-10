@@ -8715,7 +8715,13 @@ function restoreWorkspaceAfterReload(){
   showDashboardScreen();
 }
 window.addEventListener('sifer:authenticated',event=>{
-  if(event.detail&&event.detail.role==='admin'&&S&&S.cfg&&S.cfg.printSetupCompleted!==true&&S.cfg.printMode==='NOT_CONFIGURED')setTimeout(()=>printerSetupWizardDlg(),900);
+  // La modalidad elegida y confirmada en SQLite es la fuente de verdad.
+  // No volver a abrir el asistente por una bandera auxiliar ausente/antigua.
+  const configured=S&&S.cfg&&['FISCAL_PRINTER','DUAL_PRINTER','INTERNAL_THERMAL','NO_PRINTER','LEGACY'].includes(S.cfg.printMode);
+  if(event.detail&&event.detail.role==='admin'&&S&&S.cfg&&!configured&&S.cfg.printMode==='NOT_CONFIGURED')setTimeout(()=>{
+    const latest=activeUser();
+    if(latest&&latest.role==='admin'&&S&&S.cfg&&S.cfg.printMode==='NOT_CONFIGURED')printerSetupWizardDlg();
+  },900);
 });
 async function installDownloadedUpdate(version){
   const banner=document.getElementById('sifer-update-banner');
