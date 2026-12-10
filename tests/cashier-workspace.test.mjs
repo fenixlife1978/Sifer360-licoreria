@@ -66,16 +66,17 @@ test('cashier can update BCV rate with a mandatory audited reason and opening id
 
 test('cashier can register justified collaboration, own consumption and donation stock exits in Kardex',()=>{
   assert.match(access,/cajero:\[[^\]]*'salidas'[^\]]*\]/);
-  assert.match(main,/\['salidas','Salidas inventario','',inventoryExitDlg\]/);
-  assert.match(main,/function inventoryExitDlg\(\)/);
+  assert.match(main,/\['salidas','Ajustes','',inventoryAdjustmentDlg\]/);
+  assert.match(main,/function inventoryAdjustmentDlg\(\)/);
+  assert.match(main,/Ajustes · Entradas, salidas y consumo/);
   assert.match(main,/COLABORACION/);
   assert.match(main,/CONSUMO_PROPIO/);
   assert.match(main,/DONACION/);
   assert.match(main,/if\(qty>Number\(p\.stock\)\)/);
   assert.match(main,/if\(!reason\)/);
-  assert.match(main,/p\.stock=r2\(before-qty\)/);
-  assert.match(main,/addKardex\(\{ts,code:p\.code,type:concept,dir:'OUT'/);
-  assert.match(main,/cashbox:currentCaja\(\),qty,stockAfter:p\.stock,cost,user:user\.name/);
+  assert.match(main,/p\.stock=after/);
+  assert.match(main,/addKardex\(\{ts,code:p\.code,type:concept,dir,cashbox:currentCaja\(\)/);
+  assert.match(main,/SQLite no confirmó el ajuste/);
 });
 
 test('reload preserves authenticated session and restores the last permitted module',()=>{
