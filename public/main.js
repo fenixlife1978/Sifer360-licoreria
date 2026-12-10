@@ -163,7 +163,7 @@ function addKardex(ev){
 }
 
 function fiscalInventoryOpeningDlg(){
-  if(!activeUser()?.role==='admin'){msg('Solo administrador puede registrar la apertura fiscal.','bad');return;}
+  if((activeUser()||{}).role!=='admin'){msg('Solo administrador puede registrar la apertura fiscal.','bad');return;}
   const products=S.products||[];if(!products.length){msg('Registre primero los artículos.','bad');return;}
   const choices=products.map((p,i)=>(i+1)+'. '+p.code+' — '+p.desc).join('\n');
   const index=Number(prompt('Seleccione el artículo por número:\n'+choices));const p=products[index-1];if(!p){msg('Artículo no seleccionado.','bad');return;}
@@ -181,7 +181,7 @@ function fiscalInventoryOpeningDlg(){
 }
 
 function fiscalInventoryAdjustmentDlg(){
-  if(!activeUser()?.role==='admin'){msg('Solo administrador puede registrar ajustes fiscales.','bad');return;}
+  if((activeUser()||{}).role!=='admin'){msg('Solo administrador puede registrar ajustes fiscales.','bad');return;}
   const products=S.products||[];if(!products.length){msg('Registre primero los artículos.','bad');return;}
   const choices=products.map((p,i)=>(i+1)+'. '+p.code+' — '+p.desc).join('\n');
   const index=Number(prompt('Seleccione el artículo por número:\n'+choices));const p=products[index-1];if(!p){msg('Artículo no seleccionado.','bad');return;}
@@ -2672,7 +2672,7 @@ function inventoryImportProduct(row,mapping,index,usedCodes,usedSkus){
   usedCodes.add(code);usedSkus.add(sku);return{product};
 }
 async function inventoryImportDlg(){
-  if(!(activeUser()||{}).role==='admin'){msg('La carga del inventario maestro requiere autorización de administrador.','bad');return;}
+  if((activeUser()||{}).role!=='admin'){msg('La carga del inventario maestro requiere autorización de administrador.','bad');return;}
   const fields=inventoryImportFields();let records=[],headers=[],mapping={},fileName='',sourceType='',busy=false;
   const el=h('<div class="form" style="gap:10px"><div class="hint">Importador universal: detecta productos aunque el archivo contenga otras colecciones. Solo se importarán productos al inventario operativo; clientes, proveedores, ventas, compras y movimientos históricos se ignoran. No se crea saldo fiscal durante la importación.</div><div class="row" style="flex-wrap:wrap"><button class="btn primary" id="imChoose">Seleccionar CSV, Excel o JSON</button><input id="imFile" type="file" accept=".csv,.json,.xlsx" hidden><span id="imFileName" class="hint">Ningún archivo seleccionado.</span></div><div id="imMappings" class="newgrid"></div><div id="imPreview" class="hint">Seleccione un archivo para detectar productos y configurar el mapeo.</div></div>');
   const input=$('#imFile',el),mappingBox=$('#imMappings',el),preview=$('#imPreview',el);
@@ -2728,7 +2728,7 @@ async function inventoryImportDlg(){
   }}]});
 }
 function fiscalOpeningDlg(){
-  if(!(activeUser()||{}).role==='admin'){msg('La inicialización fiscal requiere autorización de administrador.','bad');return;}
+  if((activeUser()||{}).role!=='admin'){msg('La inicialización fiscal requiere autorización de administrador.','bad');return;}
   const ledger=window.SIFERInventoryLedgers.ensureFiscalInventory(S);
   const products=(S.products||[]).filter(p=>Number(p.stock)>0).slice().sort((a,b)=>String(a.desc).localeCompare(String(b.desc),'es'));
   const el=h('<div class="form" style="gap:10px"><div class="hint">Marque los productos con respaldo documental verificable. La cantidad inicial fiscal se copiará desde el inventario operativo al libro fiscal, sin sumar ni restar una sola unidad al stock maestro. Indique referencia exacta del documento de compra para cada artículo.</div><div class="f"><label for="foDate">Fecha de respaldo / apertura</label><input class="fld" id="foDate" type="date" value="'+isoD(Date.now())+'"></div><div class="gridwrap tallwrap"><table class="grid" style="min-width:1050px"><thead><tr><th></th><th>SKU / Código</th><th>Producto</th><th class="r">Stock operativo</th><th class="r">Fiscal actual</th><th class="r">Disponible para validar</th><th class="r">Cantidad respaldada</th><th>Factura / referencia</th></tr></thead><tbody id="foRows"></tbody></table></div><div class="hint" id="foSummary"></div></div>');
@@ -5573,7 +5573,7 @@ function showTicket(s){
 
 async function registerSaleReturn(s,refresh){
   if(!s||s.void){msg('Seleccione una venta vigente.','bad');return false;}
-  if(!(activeUser()||{}).role==='admin'){
+  if((activeUser()||{}).role!=='admin'){
     msg('La devolución requiere autorización de administrador.','bad');return false;
   }
   if(window.SIFERAccess&&typeof window.SIFERAccess.requestPin==='function'&&!window.SIFERAccess.requestPin('Autorizar devolución / nota de crédito de la venta '+pad(s.no)))return false;
