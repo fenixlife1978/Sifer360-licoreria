@@ -341,7 +341,7 @@ function initializeSchema() {
     );
     CREATE INDEX IF NOT EXISTS idx_app_users_role_active ON app_users(role, active);
     // Desactivar perfiles heredados no admitidos y evitar que recuperen permisos al iniciar.
-    run("UPDATE app_users SET active=0,role='cajero',cashbox='01',updated_at=CURRENT_TIMESTAMP WHERE role NOT IN ('admin','cajero')");
+    run("UPDATE app_users SET active=0,updated_at=CURRENT_TIMESTAMP WHERE role NOT IN ('admin','cajero')");
     CREATE TABLE IF NOT EXISTS cashbox_sequences (
       cashbox_id TEXT NOT NULL,
       operation_type TEXT NOT NULL,
