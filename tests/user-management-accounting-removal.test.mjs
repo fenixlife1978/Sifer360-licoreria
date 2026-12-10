@@ -8,9 +8,9 @@ const access=readFileSync(new URL('../public/access.js',import.meta.url),'utf8')
 const electronMain=readFileSync(new URL('../electron/main.cjs',import.meta.url),'utf8');
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 
-test('la interfaz no ofrece módulo contabilidad ni acceso por rol contador',()=>{
-  assert.doesNotMatch(main,/data-tab="contabilidad">Contabilidad VEN-NIF/);
-  assert.doesNotMatch(main,/\['contabilidad','Contabilidad'/);
+test('la interfaz, el estado y la autenticación no incluyen módulo contable ni perfil contador',()=>{
+  assert.doesNotMatch(main,/S\.accounting|SIFERAccountingBridge|SIFERAccountantDashboard|data-tab="contabilidad"|accountingSourceId|zMovAccount|counterpartAccount/);
+  assert.doesNotMatch(access,/accountant-mode|btnAccountingTop|accountant/);
   assert.doesNotMatch(access,/contador:\s*\{/);
   assert.doesNotMatch(access,/u\.role==='contador'/);
   assert.doesNotMatch(main,/\['admin','contador'\]/);
@@ -33,6 +33,6 @@ test('scripts de acceso y POS conservan sintaxis JavaScript válida',()=>{
   assert.doesNotThrow(()=>new vm.Script(access,{filename:'public/access.js'}));
   assert.match(electronMain,/role TEXT NOT NULL CHECK \(role IN \('admin','cajero'\)\)/);
   assert.match(electronMain,/!\['admin','cajero'\]\.includes\(role\)/);
-  assert.match(electronMain,/UPDATE app_users SET active=0,role='cajero',cashbox='01'.*WHERE role='contador'/);
+  assert.match(electronMain,/UPDATE app_users SET active=0,updated_at=CURRENT_TIMESTAMP WHERE role='contador'/);
   assert.doesNotMatch(html,/accounting\.js|accounting\.css|accountant-dashboard/);
 });
