@@ -188,7 +188,9 @@ test('fiscal module expands the existing inventory book with distinct views and 
 test('main POS script parses and no longer references removed purchase IVA toggle state', () => {
   assert.doesNotThrow(() => new vm.Script(main, { filename: 'public/main.js' }));
   assert.doesNotMatch(main, /applyIva/);
-  assert.match(main, /id=\"fPctRet\"/);\n  assert.match(main, /75 % del IVA \(referencial\)/);\n  assert.match(main, /100 % del IVA \(referencial\)/);
+  assert.match(main, /id="fPctRet"/);
+  assert.match(main, /75 % del IVA \(referencial\)/);
+  assert.match(main, /100 % del IVA \(referencial\)/);
   assert.match(main, /S\.cfg\.retIslrHabilitada=\$\('#fRetIslr',el\)\.checked===true/);
   assert.match(main, /const persisted=await save\(\);if\(!persisted\|\|!persisted\.ok\)/);
 });
