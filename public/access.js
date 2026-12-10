@@ -94,7 +94,7 @@ function shell(){
           '<ul class="sa-brand-points">' +
             '<li><span class="sa-point-mark" aria-hidden="true"></span><span>Punto de venta ágil en US$ y Bolívares</span></li>' +
             '<li><span class="sa-point-mark" aria-hidden="true"></span><span>Inventario por presentación, compras y cuentas por cobrar</span></li>' +
-            '<li><span class="sa-point-mark" aria-hidden="true"></span><span>Reportes fiscales SENIAT y contabilidad VEN-NIF</span></li>' +
+            '<li><span class="sa-point-mark" aria-hidden="true"></span><span>Reportes fiscales SENIAT y control de retenciones tributarias</span></li>' +
           '</ul>' +
         '</div>' +
       '</aside>' +
@@ -291,15 +291,11 @@ function canAccess(module,u){const user=u||(()=>{try{return JSON.parse(sessionSt
 function applyPermissions(u){
  const allow={admin:['pos','nueva','buscar','cliente','suspender','recuperar','descuento','quitar','inventario','conteo','kardex','compras','cxc','cxp','divisas','cashea','ventas','cortez','seniat','documentos','basedatos','tasa','usuarios','cajas'],cajero:['nueva','buscar','cliente','suspender','recuperar','descuento','quitar','ventas','cortez','tasa','salidas']};
  const cashier=u&&u.role==='cajero';
- const accountant=false;
  document.body.classList.toggle('cashier-mode',cashier);
- document.body.classList.toggle('accountant-mode',accountant);
  
- const toolbar=$('#toolbar');if(toolbar){toolbar.classList.toggle('cashier-toolbar',cashier);toolbar.classList.toggle('accountant-toolbar',accountant);}
+ const toolbar=$('#toolbar');if(toolbar)toolbar.classList.toggle('cashier-toolbar',cashier);
  document.querySelectorAll('#toolbar [data-tb]').forEach(b=>{b.hidden=!(allow[u.role]||[]).includes(b.dataset.tb)});
- ['btnDashboard','btnCasheaTop','btnDivisasTop','btnAccountingTop','btnSeniatTop','btnMenu'].forEach(id=>{const b=$('#'+id);if(b)b.hidden=cashier||accountant;});
- ['sbRate','sbDivisas','sbSeniat'].forEach(id=>{const b=$('#'+id);if(b)b.hidden=accountant;});
- document.querySelectorAll('#toolbar .tsep').forEach(separator=>{separator.hidden=accountant;});
+ ['btnDashboard','btnCasheaTop','btnDivisasTop','btnSeniatTop','btnMenu'].forEach(id=>{const b=$('#'+id);if(b)b.hidden=cashier;});
  const logout=$('#btnLogout');if(logout)logout.hidden=false;
 }
 async function renderNetwork(u){
