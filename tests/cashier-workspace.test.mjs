@@ -31,8 +31,8 @@ test('cashier opening state is isolated to the authenticated browser session',()
   assert.doesNotMatch(block,/localStorage/);
 });
 
-test('cashier toolbar shows only sales workflow actions',()=>{
-  assert.match(access,/cajero:\['nueva','buscar','cliente','suspender','recuperar','descuento','quitar','ventas','cortez','tasa','salidas'\]/);
+test('cashier toolbar shows only cash operation actions',()=>{
+  assert.match(access,/cajero:\['nueva','buscar','cliente','suspender','recuperar','descuento','quitar','cxc','ventas','cortez','salidas'\]/);
   /* El módulo contable y su botón no existen; los controles fiscales siguen disponibles. */
   assert.doesNotMatch(access,/accountant-mode|btnAccountingTop|accountant/);
   assert.match(access,/btnSeniatTop/);
@@ -107,4 +107,12 @@ test('cashier opening requires explicit amounts while allowing zero funds',()=>{
   assert.match(main,/placeholder="Ingrese monto, puede ser 0"/);
   assert.match(main,/if\(bs===null\|\|usd===null\|\|rate===null\|\|rate<=0\)/);
   assert.match(main,/Los fondos pueden ser 0,00/);
+});
+
+test('CxC payments carry a receipt number and trigger a printable receipt',()=>{
+  assert.match(main,/receiptNo:'REC-'\+movementId/);
+  assert.match(main,/receiptIssuedAt:/);
+  assert.match(main,/function printCxcPaymentReceipt\(item,payments\)/);
+  assert.match(main,/printCxcPaymentReceipt\(item,savedPayment\)/);
+  assert.match(main,/printCxcPaymentReceipt\(item,receiptPayments\)/);
 });
