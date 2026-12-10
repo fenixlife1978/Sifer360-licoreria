@@ -40,7 +40,7 @@ Si se confirma que la factura sí fue emitida, la terminal que conserva la inten
 ## Seguridad y límites
 
 - La API de cola solo está disponible en el servidor LAN, protegida por el control de acceso de red, TLS y el token Bearer de emparejamiento.
-- Cada envío fiscal requiere una sesión de usuario central vigente; los roles contador no pueden emitir. El servidor valida nombre y asignación de caja del cajero.
+- Cada envío fiscal requiere una sesión de usuario central vigente; solo los usuarios Administrador y Cajero habilitados pueden operar; el sistema no tiene perfil Contador. El servidor valida nombre y asignación de caja del cajero.
 - La conciliación requiere volver a introducir credenciales de un usuario administrador; el servidor valida el hash de contraseña.
 - El token Bearer autentica el terminal emparejado; caja, cajero, terminal y venta se registran como metadatos de origen enviados por el POS. La administración local de usuarios y cajas sigue aplicando sus controles en cada terminal.
 - La cola conserva terminal, caja, cajero y venta de origen como datos de auditoría. El servidor vuelve a construir las líneas de origen a partir de la sesión autenticada, sin confiar en el texto enviado por el cliente.
