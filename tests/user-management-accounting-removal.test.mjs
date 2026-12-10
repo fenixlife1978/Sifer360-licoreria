@@ -9,8 +9,10 @@ const electronMain=readFileSync(new URL('../electron/main.cjs',import.meta.url),
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 
 test('la interfaz, el estado y la autenticación no incluyen módulo contable ni perfil contador',()=>{
-  assert.doesNotMatch(main,/S\.accounting|SIFERAccountingBridge|SIFERAccountantDashboard|data-tab="contabilidad"|accountingSourceId|zMovAccount|counterpartAccount/);
+  assert.doesNotMatch(main,/S\.accounting|SIFERAccountingBridge|SIFERAccountantDashboard|data-tab="contabilidad"|accountingSourceId|zMovAccount/);
   assert.doesNotMatch(access,/accountant-mode|btnAccountingTop|accountant/);
+  assert.doesNotMatch(main,/counterpartAccount\s*:/);
+  assert.match(main,/delete movement\.counterpartAccount/);
   assert.doesNotMatch(access,/contador:\s*\{/);
   assert.doesNotMatch(access,/u\.role==='contador'/);
   assert.doesNotMatch(main,/\['admin','contador'\]/);
