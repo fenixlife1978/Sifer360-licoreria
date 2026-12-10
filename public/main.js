@@ -1346,7 +1346,7 @@ function inventoryAdjustmentDlg(){
     {id:'ENTRADA_AJUSTE',label:'Entrada por ajuste / sobrante',dir:'IN'},
     {id:'SALIDA_AJUSTE',label:'Salida por ajuste / diferencia',dir:'OUT'},
     {id:'COLABORACION',label:'Colaboración',dir:'OUT'},
-    {id:'CONSUMO_PROPIO',label:'Consumo propio',dir:'OUT'},
+    {id:'CONSUMO_PROPIO',label:'Autoconsumo',dir:'OUT'},
     {id:'DONACION',label:'Donación',dir:'OUT'},
     {id:'MERMA',label:'Merma / derrame / evaporación',dir:'OUT'},
     {id:'DANADO',label:'Producto dañado o averiado',dir:'OUT'},
@@ -1360,13 +1360,14 @@ function inventoryAdjustmentDlg(){
     const p=prod(selected);$('#ixStock',el).innerHTML=p?'<div class="kpi"><span>Existencia actual</span><b>'+fq(p.stock)+' '+esc(p.unit||'und')+'</b></div><div class="kpi"><span>CPP unitario</span><b>'+usd(p.cost)+'</b></div>':'';
   };
   $('#ixProduct',el).addEventListener('change',e=>{selected=e.target.value;fill();});
-  $('#ixConcept',el).addEventListener('change',e=>{const c=concepts.find(x=>x.id===e.target.value);if(c)$('#ixDirection',el).value=c.dir;});
+  $('#ixConcept',el).addEventListener('change',e=>{const c=concepts.find(x=>x.id===e.target.value);if(c){$('#ixDirection',el).value=c.dir;$('#ixDirection',el).disabled=!['ENTRADA_AJUSTE','SALIDA_AJUSTE','SOBRANTE'].includes(c.id);}});
   fill();
   openWin({title:'Ajustes · Entradas, salidas y consumo',w:700,body:el,foot:[{label:'Cancelar'},{label:'Registrar ajuste en Kardex',primary:true,fn:async()=>{
     const p=prod($('#ixProduct',el).value),qty=pn($('#ixQty',el).value),concept=$('#ixConcept',el).value,dir=$('#ixDirection',el).value,reason=$('#ixReason',el).value.trim();
     if(!p){msg('Seleccione un producto válido.','bad');return false;}
     if(!(qty>0)){msg('La cantidad debe ser mayor que cero.','bad');return false;}
     if(!['IN','OUT'].includes(dir)){msg('Seleccione entrada o salida válida.','bad');return false;}
+    const selectedConcept=concepts.find(x=>x.id===concept);if(!selectedConcept){msg('Seleccione un motivo de ajuste válido.','bad');return false;}if(!['ENTRADA_AJUSTE','SALIDA_AJUSTE','SOBRANTE'].includes(concept)&&dir!==selectedConcept.dir){msg('La dirección de '+selectedConcept.label+' debe ser '+(selectedConcept.dir==='OUT'?'salida (−)':'entrada (+)')+'.','bad');return false;}
     if(dir==='OUT'&&qty>Number(p.stock)){msg('Existencia insuficiente. Disponible: '+fq(p.stock)+' '+p.unit,'bad');return false;}
     if(!reason){msg('El motivo/detalle editable es obligatorio.','bad');$('#ixReason',el).focus();return false;}
     const ts=Date.now(),before=Number(p.stock)||0,cost=Number(p.cost)||0,after=r2(dir==='IN'?before+qty:before-qty);
@@ -8156,7 +8157,7 @@ function corteZDlg(){
 const TB=[
  ['nueva','Nueva','F2',newSale],['buscar','Buscar','F3',searchCatalogDlg],['cliente','Cliente','F4',clientDlg],
  ['suspender','Suspender','F5',suspend],['recuperar','Recuperar','F6',recoverDlg],['descuento','Descuento','F7',discountDlg],['quitar','Quitar','Supr',removeSel],
- '-',['inventario','Inventario','F8',inventoryDlg],['conteo','Conteo','F11',()=>conteoDlg()],['kardex','Kardex','',()=>kardexDlg()],['libroInventario','Libro inventario','',()=>seniatSudebanDlg('inventario')],['salidas','Ajustes','',inventoryAdjustmentDlg],
+ '-',['inventario','Inventario','F8',inventoryDlg],['conteo','Conteo','F11',()=>conteoDlg()],['kardex','Kardex','',()=>kardexDlg()],['libroInventario','Libro inventario','',()=>seniatSudebanDlg('inventario')],['salidas','Ajustes inventario','',inventoryAdjustmentDlg],
  '-',['compras','Compras','F10',()=>comprasDlg('new')],['cxc','CxC','',()=>cxcDlg()],['cxp','CxP','',()=>cxpDlg()],['divisas','USD/Zelle','',()=>divisasDlg()],['cashea','Cashea','',()=>casheaDlg()],
  '-',['ventas','Ventas día','F9',salesDlg],['cortez','Corte Z','',corteZDlg],['seniat','Fiscal','',()=>seniatSudebanDlg()],['documentos','Documentos','',()=>fiscalDocumentsDlg()],['basedatos','Base de datos','',()=>databaseSettingsDlg()],['tasa','Tasa BCV','',()=>activeUser().role==='cajero'?tasaBcvDlg():cfgDlg('cRate')]
 ];
@@ -8703,14 +8704,7 @@ function restoreWorkspaceAfterReload(){
     if(window.SIFERCashier&&typeof window.SIFERCashier.start==='function')window.SIFERCashier.start(user);
     return;
   }
-  const key='sifer360_last_module_v1:'+user.username;
-  let last='';try{last=localStorage.getItem(key)||'';}catch(e){}
-  if(last==='dashboard'&&user.role==='admin'){showDashboardScreen();return;}
-  const allowed={admin:['pos','nueva','buscar','cliente','suspender','recuperar','descuento','quitar','inventario','conteo','kardex','compras','cxc','cxp','divisas','cashea','ventas','cortez','seniat','documentos','basedatos','tasa','usuarios','cajas'],cajero:[]};
-  if(last&&(allowed[user.role]||[]).includes(last)){
-    const button=$('#toolbar [data-tb="'+last+'"]');
-    if(button&&!button.hidden){button.click();return;}
-  }
+  // El administrador siempre inicia en el dashboard; nunca se restaura el POS ni una apertura de caja como pantalla inicial.
   showDashboardScreen();
 }
 window.addEventListener('sifer:authenticated',event=>{
