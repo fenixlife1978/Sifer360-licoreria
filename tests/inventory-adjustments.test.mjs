@@ -22,7 +22,7 @@ test('adjustment reasons include positive/negative, collaboration, donation and 
   assert.match(dialog,/{id:'COLABORACION',label:'Colaboración',dir:'OUT'}/);
   assert.match(dialog,/{id:'DONACION',label:'Donación',dir:'OUT'}/);
   assert.match(dialog,/{id:'CONSUMO_PROPIO',label:'Autoconsumo',dir:'OUT'}/);
-  assert.match(dialog,/ixDirection'\)\.disabled=true/);
+  assert.match(dialog,/ixDirection',el\)\.disabled=true/);
   assert.match(dialog,/dir!==selectedConcept\.dir/);
 });
 
