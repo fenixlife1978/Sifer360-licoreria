@@ -55,13 +55,10 @@ test('cashier CxC view hides portfolio KPIs and manual charge creation, with gua
   assert.match(main,/if\(activeUser\(\)\.role==='cajero'\)\{msg\('El rol cajero no tiene permiso para crear cargos manuales de CxC\.'/);
   assert.match(main,/function newCxcManualDlg\(\)\{\s*if\(activeUser\(\)\.role==='cajero'\)/);
 });
-test('cashier can update BCV rate with a mandatory audited reason and opening identity',()=>{
-  assert.match(access,/cajero:\[[^\]]*'tasa'[^\]]*\]/);
-  assert.match(main,/function tasaBcvDlg\(\)/);
-  assert.match(main,/if\(!reason\)/);
-  assert.match(main,/previousRate:oldRate,newRate:next,reason,username:user\.username/);
-  assert.match(main,/cashbox:opening\.cashbox,openingId:opening\.id/);
-  assert.match(main,/activeUser\(\)\.role==='cajero'\?tasaBcvDlg\(\):cfgDlg\('cRate'\)/);
+test('cashier cannot access rate administration from the toolbar',()=>{
+  assert.doesNotMatch(access,/cajero:\[[^\]]*'tasa'[^\]]*\]/);
+  assert.match(main,/id="posOpenRate"/);
+  assert.match(main,/Tasa BCV inicial \(Bs\.\/USD\)/);
 });
 
 test('cashier can register justified collaboration, own consumption and donation stock exits in Kardex',()=>{
