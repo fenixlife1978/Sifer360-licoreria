@@ -1353,7 +1353,7 @@ function inventoryAdjustmentDlg(){
     {id:'VENCIDO',label:'Producto vencido',dir:'OUT'},
     {id:'DEVOLUCION_PROVEEDOR',label:'Devolución a proveedor',dir:'OUT'},
     {id:'SOBRANTE',label:'Sobrante encontrado',dir:'IN'}
-  ];
+  ].filter(x=>user.role!=='cajero'||['COLABORACION','CONSUMO_PROPIO','DONACION'].includes(x.id));
   const el=h('<div class="form"><div class="hint">Ajuste directo de existencias con trazabilidad en SQLite/Kardex. No genera factura ni modifica ventas o compras. Para una compra real use Registrar Compra de Mercancía.</div><div class="newgrid"><div class="f wide"><label for="ixProduct">Producto</label><select class="fld" id="ixProduct"></select></div><div class="f"><label for="ixConcept">Tipo de ajuste / movimiento</label><select class="fld" id="ixConcept">'+concepts.map(x=>'<option value="'+x.id+'">'+x.label+'</option>').join('')+'</select></div><div class="f"><label for="ixDirection">Dirección del movimiento</label><select class="fld" id="ixDirection" disabled><option value="IN">Entrada (+)</option><option value="OUT">Salida (−)</option></select></div><div class="f"><label for="ixQty">Cantidad</label><input class="fld r" id="ixQty" type="number" min="0.001" step="0.001" value="1"></div><div class="f wide"><label for="ixReason">Motivo / detalle editable y obligatorio</label><textarea class="fld" id="ixReason" rows="3" maxlength="500" placeholder="Describa el motivo, responsable, destinatario, soporte o detalle del ajuste"></textarea></div></div><div class="kpis" id="ixStock"></div><p class="hint">El movimiento guarda fecha, usuario, caja, tipo, dirección, cantidad, saldo posterior, costo promedio y motivo en Kardex.</p></div>');
   const fill=()=>{
     $('#ixProduct',el).innerHTML=S.products.map(p=>'<option value="'+esc(p.code)+'"'+(p.code===selected?' selected':'')+'>'+esc(p.code)+' — '+esc(p.desc)+' · Existencia: '+fq(p.stock)+' '+esc(p.unit||'und')+'</option>').join('');
@@ -1362,8 +1362,9 @@ function inventoryAdjustmentDlg(){
   $('#ixProduct',el).addEventListener('change',e=>{selected=e.target.value;fill();});
   $('#ixConcept',el).addEventListener('change',e=>{const c=concepts.find(x=>x.id===e.target.value);if(c){$('#ixDirection',el).value=c.dir;$('#ixDirection',el).disabled=true;}});
   fill();
-  openWin({title:'Ajustes · Entradas, salidas y consumo',w:700,body:el,foot:[{label:'Cancelar'},{label:'Registrar ajuste en Kardex',primary:true,fn:async()=>{
+  openWin({title:user.role==='cajero'?'Ajustes de caja · Autoconsumo, colaboración y donación':'Ajustes · Entradas, salidas y consumo',w:700,body:el,foot:[{label:'Cancelar'},{label:'Registrar ajuste en Kardex',primary:true,fn:async()=>{
     const p=prod($('#ixProduct',el).value),qty=pn($('#ixQty',el).value),concept=$('#ixConcept',el).value,dir=$('#ixDirection',el).value,reason=$('#ixReason',el).value.trim();
+    if(user.role==='cajero'&&!['COLABORACION','CONSUMO_PROPIO','DONACION'].includes(concept)){msg('El cajero solo puede registrar autoconsumo, colaboración y donación.','bad');return false;}
     if(!p){msg('Seleccione un producto válido.','bad');return false;}
     if(!(qty>0)){msg('La cantidad debe ser mayor que cero.','bad');return false;}
     if(!['IN','OUT'].includes(dir)){msg('Seleccione entrada o salida válida.','bad');return false;}
@@ -3291,6 +3292,16 @@ function comprasDlg(initialTab){
 }
 
 /* ---------- MÓDULO DE CUENTAS POR COBRAR (CxC) ---------- */
+function printCxcPaymentReceipt(item,payments){
+  const rows=Array.isArray(payments)?payments:[payments];
+  const first=rows[0]||{},totalUsd=r2(rows.reduce((sum,p)=>sum+Number(p.amountUsd||0),0)),totalBs=r2(rows.reduce((sum,p)=>sum+Number(p.amountBs||0),0));
+  const receiptNo=first.receiptNo||first.id||'RECIBO';
+  const w=window.open('','_blank','width=420,height=700');
+  if(!w){msg('El cobro quedó guardado, pero el navegador bloqueó la ventana del recibo. No registre el pago otra vez; revise los abonos registrados.','bad');return false;}
+  const line=(label,value)=>'<div style="display:flex;justify-content:space-between;gap:12px"><span>'+esc(label)+'</span><b>'+esc(value)+'</b></div>';
+  w.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Recibo '+esc(receiptNo)+'</title><style>body{font:12px monospace;max-width:320px;margin:16px auto;color:#111}h2,p{text-align:center}hr{border:0;border-top:1px dashed #555;margin:10px 0}.total{font-size:16px;font-weight:bold}</style></head><body><h2>'+esc(S.cfg.empresa)+'</h2><p>RECIBO DE ABONO / LIQUIDACIÓN CxC</p><hr>'+line('Recibo Nº',receiptNo)+line('Fecha',fmtDT(first.ts||Date.now()))+line('Caja',currentCaja())+line('Cajero',currentCajero())+line('Cliente',item.client.name)+line('RIF / C.I.',item.client.rif)+line('Documento',item.doc)+'<hr>'+rows.map(p=>line(p.method||'Método',usd(p.amountUsd||0)+' / '+bsf(p.amountBs||0))).join('')+'<hr>'+line('TOTAL RECIBIDO',usd(totalUsd))+'<div class="total">'+line('EQUIVALENTE Bs.',bsf(totalBs))+'</div>'+line('Saldo pendiente',usd(Math.max(0,Number(item.total||0)-Number(item.paid||0))))+'<hr><p>Conserve este comprobante.</p><script>window.onload=()=>window.print()<\/script></body></html>');
+  w.document.close();return true;
+}
 function cxcDlg(selId){
   const cashierMode=activeUser().role==='cajero';
   let fState='PEND', fQ='', curId=selId||null, payMode='SINGLE';
@@ -3533,7 +3544,7 @@ function cxcDlg(selId){
       item.paid=r2(item.paid+amt);
       item.payments=item.payments||[];
       item.payments.push({
-        id:movementId,cashbox:currentCaja(),cashboxSequence:movementNo,
+        id:movementId,receiptNo:'REC-'+movementId,receiptIssuedAt:Date.now(),cashbox:currentCaja(),cashboxSequence:movementNo,
         ts:Date.now(),method:m.name,cur:m.cur,
         amountUsd:amt,amountBs:r2(amt*S.cfg.rate),
         ref:$('#abRef',el).value.trim(),
@@ -3542,7 +3553,9 @@ function cxcDlg(selId){
       const persisted=await save();
       if(!persisted||!persisted.ok){restoreStateSnapshotIfNeeded(persisted,rollbackState);draw();renderStatus();msg('SQLite/servidor no confirmó el cobro; se mostró el último estado durable disponible.','bad');return;}
       draw();renderStatus();
-      msg('Abono de '+usd(amt)+' registrado en '+item.doc+' ('+item.client.name+').');
+      const savedPayment=item.payments[item.payments.length-1];
+      msg('Abono de '+usd(amt)+' registrado en '+item.doc+' ('+item.client.name+'). Recibo '+savedPayment.receiptNo+'.');
+      printCxcPaymentReceipt(item,savedPayment);
       return;
     }
     if(e.target.id==='abSaveMixBtn'){
@@ -3564,7 +3577,7 @@ function cxcDlg(selId){
         const st=mixState[m.id];
         const tag=active.length>1?'[Mixto '+(idx+1)+'/'+active.length+'] ':'';
         item.payments.push({
-          id:movementId+'-'+pad(idx+1,2),movementId,cashbox:box,cashboxSequence:movementNo,paymentPart:idx+1,
+          id:movementId+'-'+pad(idx+1,2),movementId,receiptNo:'REC-'+movementId,receiptIssuedAt:ts,cashbox:box,cashboxSequence:movementNo,paymentPart:idx+1,
           ts,
           method:tag+m.name,
           cur:m.cur,
@@ -3577,8 +3590,10 @@ function cxcDlg(selId){
       item.paid=r2(Math.min(item.total,item.paid+totalMix));
       const persisted=await save();
       if(!persisted||!persisted.ok){restoreStateSnapshotIfNeeded(persisted,rollbackState);draw();renderStatus();msg('SQLite/servidor no confirmó el cobro mixto; se mostró el último estado durable disponible.','bad');return;}
+      const receiptPayments=item.payments.filter(p=>p.movementId===movementId);
       resetMix();draw();renderStatus();
-      msg('Cobro mixto por '+usd(totalMix)+' ('+active.length+' métodos) registrado en '+item.doc+'.');
+      msg('Cobro mixto por '+usd(totalMix)+' ('+active.length+' métodos) registrado en '+item.doc+'. Recibo REC-'+movementId+'.');
+      printCxcPaymentReceipt(item,receiptPayments);
     }
   });
 
@@ -7567,11 +7582,11 @@ function openCashboxDlg(){
     }
     openWin({title:'Caja ya abierta · '+box,w:430,body:h('<div class="form"><h3>El turno ya está abierto</h3><p class="hint">Caja '+esc(box)+' · Apertura '+esc(fmtDT(existing.openedAt))+'</p><p>Para hacer el arqueo y cerrar la jornada, entra a Corte Z.</p></div>'),foot:[{label:'Ir al POS',primary:true,fn:()=>{showPosScreen();return true;}},{label:'Cerrar'}]});return;
   }
-  const body=h('<div class="form"><div class="hint">Registra y confirma los fondos físicos reales antes de vender. La apertura se asociará exclusivamente al usuario y a la caja asignada.</div><div class="newgrid"><div class="f"><label>'+(isCashier?'Cajero':'Administrador')+'</label><input class="fld" value="'+esc(user.name||user.username)+'" readonly></div><div class="f"><label>Caja asignada</label><input class="fld" value="'+esc(boxMeta.name+' ('+box+')')+'" readonly></div><div class="f"><label for="posOpenBs">Fondo inicial en Bs.</label><input class="fld r" id="posOpenBs" value="0,00" inputmode="decimal"></div><div class="f"><label for="posOpenUsd">Fondo inicial en US$</label><input class="fld r" id="posOpenUsd" value="0,00" inputmode="decimal"></div><div class="f"><label for="posOpenRate">Tasa BCV (Bs./US$)</label><input class="fld r" id="posOpenRate" value="'+esc(nf(Number(S.cfg.rate)||0))+'" inputmode="decimal"></div></div><div class="hint" id="posOpenError" role="status"></div></div>');
+  const body=h('<div class="form"><div class="hint">Registra y confirma los fondos físicos reales antes de vender. La apertura se asociará exclusivamente al usuario y a la caja asignada.</div><div class="newgrid"><div class="f"><label>'+(isCashier?'Cajero':'Administrador')+'</label><input class="fld" value="'+esc(user.name||user.username)+'" readonly></div><div class="f"><label>Caja asignada</label><input class="fld" value="'+esc(boxMeta.name+' ('+box+')')+'" readonly></div><div class="f"><label for="posOpenBs">Apertura inicial en efectivo (Bs.)</label><input class="fld r" id="posOpenBs" value="" placeholder="Ingrese monto, puede ser 0" inputmode="decimal" required></div><div class="f"><label for="posOpenUsd">Apertura inicial en efectivo (USD)</label><input class="fld r" id="posOpenUsd" value="" placeholder="Ingrese monto, puede ser 0" inputmode="decimal" required></div><div class="f"><label for="posOpenRate">Tasa BCV inicial (Bs./USD)</label><input class="fld r" id="posOpenRate" value="'+esc(nf(Number(S.cfg.rate)||0))+'" placeholder="Ingrese tasa BCV" inputmode="decimal" required></div></div><div class="hint" id="posOpenError" role="status"></div></div>');
   const confirmOpening=async()=>{
-    const parse=v=>{const raw=String(v||'').trim().replace(/\s/g,'').replace(/\./g,'').replace(',','.');const n=Number(raw);return Number.isFinite(n)&&n>=0?n:null;};
+    const parse=v=>{const text=String(v??'').trim();if(!text)return null;const raw=text.replace(/\s/g,'').replace(/\./g,'').replace(',','.');const n=Number(raw);return Number.isFinite(n)&&n>=0?n:null;};
     const bs=parse($('#posOpenBs',body).value),usd=parse($('#posOpenUsd',body).value),rate=parse($('#posOpenRate',body).value);
-    if(bs===null||usd===null||rate===null||rate<=0){$('#posOpenError',body).textContent='Ingrese fondos válidos y una tasa BCV mayor que cero.';return false;}
+    if(bs===null||usd===null||rate===null||rate<=0){$('#posOpenError',body).textContent='Complete los tres campos. Los fondos pueden ser 0,00; la tasa BCV debe ser mayor que cero.';return false;}
     const openedAt=new Date().toISOString(),op={id:'OPEN-'+box.replace(/\W/g,'')+'-'+Date.now(),invoiceStart:'FAC-'+String(currentCajaInvoice()).padStart(8,'0'),cashier:user.name||user.username,username:user.username,cashbox:box,bs,usd,rate,openedAt,status:'abierta'};
     if(!Array.isArray(S.openings))S.openings=[];
     S.openings.push(op);

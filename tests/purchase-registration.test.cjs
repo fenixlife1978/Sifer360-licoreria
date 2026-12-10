@@ -81,7 +81,7 @@ test('abono inicial de compra usa la tasa actual del pago y conserva la moneda d
 test('Compras es exclusivo del administrador y sus consecutivos no dependen de una caja',()=>{
   assert.match(source,/function comprasDlg\(initialTab\)\{\s*const purchaseAdminBox='ADMIN';\s*if\(activeUser\(\)\.role!=='admin'\)/);
   const start=source.indexOf('const processPurchase=async');
-  const end=source.indexOf('function cxcDlg',start);
+  const end=source.indexOf('function printCxcPaymentReceipt',start);
   const purchase=source.slice(start,end);
   assert.doesNotMatch(purchase,/currentCaja\(\)/);
   assert.match(purchase,/nextCajaSequence\('purchase',purchaseAdminBox\)/);
