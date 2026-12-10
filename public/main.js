@@ -728,6 +728,8 @@ function load(){
     // Una modalidad válida guardada equivale a completar el asistente inicial.
     // Corrige bases antiguas donde printMode persistió sin su bandera auxiliar.
     if(['FISCAL_PRINTER','DUAL_PRINTER','INTERNAL_THERMAL','NO_PRINTER','LEGACY'].includes(S.cfg.printMode))S.cfg.printSetupCompleted=true;
+    // Mantiene un respaldo local del modo confirmado para evitar que el asistente reaparezca en próximos inicios de sesión si SQLite restaura una cfg incompleta.
+    try{if(['FISCAL_PRINTER','DUAL_PRINTER','INTERNAL_THERMAL','NO_PRINTER'].includes(S.cfg.printMode))localStorage.setItem(PRINTER_SETUP_KEY,S.cfg.printMode);}catch(e){}
     S.rateAudit=Array.isArray(d.rateAudit)?d.rateAudit:[];
     S.bcvRates=d.bcvRates&&typeof d.bcvRates==='object'?d.bcvRates:{};
     S.retencionesIslr=Array.isArray(d.retencionesIslr)?d.retencionesIslr:[];
@@ -6631,6 +6633,8 @@ function printerSetupWizardDlg(){
     S.cfg.printMode=choice;S.cfg.printSetupCompleted=true;
     S.cfg.fiscalTipo=(choice==='FISCAL_PRINTER'||choice==='DUAL_PRINTER')?'MAQUINA_FISCAL':'NO_FISCAL_INTERNAL';
     const persisted=await save();if(!persisted||!persisted.ok){msg('SQLite no confirmó la modalidad de impresión. No se aplicaron los cambios.','bad');return false;}
+    // Escribe el marcador solo después de la confirmación durable de SQLite.
+    try{localStorage.setItem(PRINTER_SETUP_KEY,choice);}catch(e){}
     closeWin();
     if(choice==='FISCAL_PRINTER')setTimeout(()=>fiscalPrinterConfigDlg(),150);
     else if(choice==='DUAL_PRINTER'){msg('Modo dual activado. Configure la impresora térmica y la impresora fiscal de cada caja desde Parámetros Fiscales antes de cobrar.');setTimeout(()=>thermalPrinterConfigDlg(),150);}
