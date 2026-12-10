@@ -92,7 +92,7 @@ test('reload preserves authenticated session and always restores the administrat
 
 test('cashier permissions include CxC and restrict toolbar to cash operations',()=>{
   assert.match(access,/cajero:\[[^\]]*'cxc'[^\]]*'cortez'[^\]]*'salidas'[^\]]*\]/);
-  assert.doesNotMatch(access,/cajero:\[[^\\]]*'tasa'[^\\]]*\]/);
+  assert.doesNotMatch(access,/cajero:\[[^\]]*'tasa'[^\]]*\]/);
 });
 
 test('cashier inventory adjustments expose only autoconsumo, collaboration and donation',()=>{
