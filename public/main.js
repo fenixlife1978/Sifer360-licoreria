@@ -723,6 +723,9 @@ function load(){
     if(!d||d.v!==1||!Array.isArray(d.products)||!d.cfg)return false;
     const seedMap={};SEED.forEach(sp=>{seedMap[sp.code]=sp;});
     S.cfg=Object.assign(S.cfg,d.cfg);
+    // Una modalidad válida guardada equivale a completar el asistente inicial.
+    // Corrige bases antiguas donde printMode persistió sin su bandera auxiliar.
+    if(['FISCAL_PRINTER','DUAL_PRINTER','INTERNAL_THERMAL','NO_PRINTER','LEGACY'].includes(S.cfg.printMode))S.cfg.printSetupCompleted=true;
     S.rateAudit=Array.isArray(d.rateAudit)?d.rateAudit:[];
     S.bcvRates=d.bcvRates&&typeof d.bcvRates==='object'?d.bcvRates:{};
     S.retencionesIslr=Array.isArray(d.retencionesIslr)?d.retencionesIslr:[];
