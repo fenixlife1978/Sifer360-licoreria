@@ -63,7 +63,10 @@ jobs:
       - run: npm run build:exe
       - name: Read application version
         id: app-version
-        run: echo "version=$(node -p \"require('./package.json').version\")" >> $GITHUB_OUTPUT
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          "version=$version" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v5
         with:
           name: SIFER360-${{ steps.app-version.outputs.version }}-Windows-Desktop
