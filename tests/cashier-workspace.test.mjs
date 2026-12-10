@@ -79,13 +79,15 @@ test('cashier can register justified collaboration, own consumption and donation
   assert.match(main,/SQLite no confirmó el ajuste/);
 });
 
-test('reload preserves authenticated session and restores the last permitted module',()=>{
+test('reload preserves authenticated session and always restores the administrator dashboard',()=>{
   assert.match(access,/const saved=session\(\);/);
   assert.match(access,/await b\.authVerifySession\(saved\.token\)/);
   assert.match(access,/catch\(error\)\{\s*clearSession\(\);\s*renderLogin\(/);
-  assert.match(main,/sifer360_last_module_v1:/);
-  assert.match(main,/localStorage\.setItem\('sifer360_last_module_v1:'\+user\.username,b\.dataset\.tb\)/);
   assert.match(main,/function restoreWorkspaceAfterReload\(\)/);
-  assert.match(main,/button&&!button\.hidden\)\{button\.click\(\);return;\}/);
+  const start=main.indexOf('function restoreWorkspaceAfterReload()');
+  const end=main.indexOf("window.addEventListener('sifer:authenticated'",start);
+  const restore=main.slice(start,end);
+  assert.match(restore,/showDashboardScreen\(\)/);
+  assert.doesNotMatch(restore,/openCashboxDlg\(\)|button\.click\(\)/);
   assert.match(main,/window\.SIFERCashier\.start\(user\)/);
 });
