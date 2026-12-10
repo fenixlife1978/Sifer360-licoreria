@@ -35,6 +35,6 @@ test('scripts de acceso y POS conservan sintaxis JavaScript válida',()=>{
   assert.doesNotThrow(()=>new vm.Script(access,{filename:'public/access.js'}));
   assert.match(electronMain,/role TEXT NOT NULL CHECK \(role IN \('admin','cajero'\)\)/);
   assert.match(electronMain,/!\['admin','cajero'\]\.includes\(role\)/);
-  assert.match(electronMain,/UPDATE app_users SET active=0,updated_at=CURRENT_TIMESTAMP WHERE role='contador'/);
+  assert.match(electronMain,/UPDATE app_users SET active=0,updated_at=CURRENT_TIMESTAMP WHERE role NOT IN \('admin','cajero'\)/);
   assert.doesNotMatch(html,/accounting\.js|accounting\.css|accountant-dashboard/);
 });
