@@ -9,7 +9,7 @@ Antes de actuar, confirmar repositorio, rama, entorno y alcance solicitado. No a
 ## 1. Arquitectura obligatoria
 
 - La base operativa es **SQLite local exclusivamente**.
-- La nube nunca puede ser la única base de datos ni la fuente de verdad. Ninguna base remota (Postgres, MySQL, MongoDB, Supabase, Neon, Firebase o cualquier servicio gestionado) puede sustituir a la SQLite local para ventas, inventario, caja, compras, CxC, CxP, tributos o contabilidad: esas operaciones se confirman y persisten en la SQLite del equipo servidor antes de cualquier envío externo.
+- La nube nunca puede ser la única base de datos ni la fuente de verdad. Ninguna base remota (Postgres, MySQL, MongoDB, Supabase, Neon, Firebase o cualquier servicio gestionado) puede sustituir a la SQLite local para ventas, inventario, caja, compras, CxC, CxP, tributos: esas operaciones se confirman y persisten en la SQLite del equipo servidor antes de cualquier envío externo.
 - No incorporar sincronización de operaciones por Internet. La única comunicación operativa entre equipos es dentro de la red local (LAN) del establecimiento. Se permiten únicamente tres servicios externos auxiliares, siempre opcionales y nunca autoridad de datos: activación/validación de licencias, telemetría activada por defecto con opción de desactivación y respaldo cifrado en la cuenta Google Drive del administrador. Ninguno puede participar en las lecturas/escrituras del POS ni convertirse en fuente operativa.
 - Si un servicio externo (licencias, telemetría o Drive) no responde, la caja debe seguir operando con la SQLite local dentro del margen offline autorizado y mostrar el estado con claridad; nunca perder ni sobrescribir operaciones por falta de conexión.
 - El licenciamiento sí puede usar un servicio propio (por ejemplo CRM-SICOVEN) para activar y firmar tokens, pero la licencia debe validarse también offline con el token firmado y un margen configurable. La telemetría está activada por defecto en instalaciones nuevas y puede desactivarse desde la configuración. Debe respetar el estado de exclusión (opt-out) en cada evento y no puede incluir datos personales identificables, importes ni contenido de la base. En instalaciones existentes, preservar la preferencia de telemetría del usuario; si no existe preferencia guardada, activar por defecto.
@@ -74,7 +74,7 @@ SIFER360-LICORERÍA es un sistema de gestión comercial, administrativa y fiscal
 - Ante una discrepancia, explicar el problema y ofrecer una acción segura. Bloquear únicamente cuando continuar pueda duplicar, perder o corromper datos, o cuando exista una obligación legal indispensable.
 - No insertar datos demostrativos en instalaciones reales. Usar fixtures, bases temporales o entornos aislados para pruebas.
 - No presentar como verificada una obligación fiscal, tasa o regla normativa sin confirmar su vigencia y aplicabilidad en fuentes oficiales.
-- Los procesos contables automáticos deben ser transaccionales, idempotentes y reversibles mediante asientos de ajuste/reverso; deben conservar regla aplicada, versión, evento de origen y actor responsable.
+- Los procesos de caja, inventario y fiscalidad deben ser transaccionales, idempotentes y auditables; deben conservar regla aplicada, versión, evento de origen y actor responsable.
 - Las fechas, monedas, tasas y redondeos deben tener reglas explícitas y pruebas de límites; no usar números de punto flotante binario para importes monetarios cuando se requiera exactitud.
 
 ## 4. Pruebas operativas y fiscales
