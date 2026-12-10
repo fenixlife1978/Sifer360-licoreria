@@ -222,7 +222,7 @@ function seed(){
     clients:[{name:'Consumidor final',rif:'',tel:''}],
     suppliers:[],
     sales:[],held:[],purchases:[],returns:[],fiscalInventory:{version:1,balances:{},movements:[]},cxc:[],cxp:[],cortesZ:[],openings:[],movimientosCaja:[],kardex:[],counts:[],
-    lotesSudeban:[],retencionesIva:[],retencionesIslr:[],cambiosDivisas:[],rateAudit:[],bcvRates:{},casheaMovimientos:[],casheaLiquidaciones:[],documents:[],fiscalPrinterJobs:[],accounting:{version:1,accounts:[],entries:[],fixedAssets:[],nextEntry:1,nextAsset:1,initialized:false},
+    lotesSudeban:[],retencionesIva:[],retencionesIslr:[],cambiosDivisas:[],rateAudit:[],bcvRates:{},casheaMovimientos:[],casheaLiquidaciones:[],documents:[],fiscalPrinterJobs:[],
     invoice:1,purchaseSeq:1,countSeq:1,
     cart:[],sel:-1,cat:'Todas',query:'',catSel:null
   };
@@ -735,7 +735,7 @@ function load(){
     S.retencionesIslr=Array.isArray(d.retencionesIslr)?d.retencionesIslr:[];
     S.cortesZ=Array.isArray(d.cortesZ)?d.cortesZ:[];
     S.openings=Array.isArray(d.openings)?d.openings:[];
-    S.movimientosCaja=Array.isArray(d.movimientosCaja)?d.movimientosCaja:[];
+    S.movimientosCaja=Array.isArray(d.movimientosCaja)?d.movimientosCaja.map(m=>{const {counterpartAccount,...movement}=m;return movement;}):[];
     const legacyCaja=String(S.cfg.caja||'01');
     (S.sales||[]).forEach(x=>{if(!x.cashbox)x.cashbox=legacyCaja;if(!x.cashier)x.cashier=x.user||S.cfg.cajero||'Cajero';});
     (S.cxc||[]).forEach(x=>{if(!x.cashbox)x.cashbox=legacyCaja;});
@@ -783,9 +783,11 @@ function load(){
     if(Array.isArray(d.clients)&&d.clients.length)S.clients=d.clients;
     if(Array.isArray(d.suppliers)&&d.suppliers.length)S.suppliers=d.suppliers;
     S.sales=Array.isArray(d.sales)?d.sales:S.sales;
+    (S.sales||[]).forEach(s=>{if(!s.operationSourceId&&s.operationSourceId)s.operationSourceId=s.operationSourceId;delete s.operationSourceId;});
     S.held=Array.isArray(d.held)?d.held:[];
     S.heldDeletedIds=Array.isArray(d.heldDeletedIds)?d.heldDeletedIds:[];
     if(Array.isArray(d.purchases))S.purchases=d.purchases;
+    (S.purchases||[]).forEach(p=>{if(!p.operationSourceId&&p.operationSourceId)p.operationSourceId=p.operationSourceId;delete p.operationSourceId;});
     if(Array.isArray(d.returns))S.returns=d.returns;
     S.fiscalInventory=d.fiscalInventory&&typeof d.fiscalInventory==='object'?d.fiscalInventory:{version:1,balances:{},movements:[]};
     if(window.SIFERInventoryLedgers)window.SIFERInventoryLedgers.ensureFiscalInventory(S);
@@ -801,12 +803,6 @@ function load(){
     if(Array.isArray(d.fiscalPrinterJobs))S.fiscalPrinterJobs=d.fiscalPrinterJobs;
     else if(!Array.isArray(S.fiscalPrinterJobs))S.fiscalPrinterJobs=[];
     if(!S.cfg.fiscalPrinters||typeof S.cfg.fiscalPrinters!=='object')S.cfg.fiscalPrinters={};
-    S.accounting=d.accounting&&typeof d.accounting==='object'?d.accounting:(S.accounting||{version:1,accounts:[],entries:[],fixedAssets:[],nextEntry:1,nextAsset:1,initialized:false});
-    if(!Array.isArray(S.accounting.accounts))S.accounting.accounts=[];
-    if(!Array.isArray(S.accounting.entries))S.accounting.entries=[];
-    if(!Array.isArray(S.accounting.fixedAssets))S.accounting.fixedAssets=[];
-    if(!Number.isFinite(Number(S.accounting.nextEntry)))S.accounting.nextEntry=1;
-    if(!Number.isFinite(Number(S.accounting.nextAsset)))S.accounting.nextAsset=1;
     if(Array.isArray(d.casheaMovimientos)){
       const demoCasheaSignatures=[
         {id:'CSH-MOV-0001',aprobacion:'CSH-782194',ventaNo:1040,clienteCi:'V-12345678',totalVenta:85,financiadoUsd:51},
@@ -3246,7 +3242,7 @@ function comprasDlg(initialTab){
     if(aplicarRetencion){try{retSeq=await nextCajaSequence('retention-'+periodoRetencion,purchaseAdminBox);}catch(error){msg('No se pudo reservar el número de la retención IVA: '+error.message,'bad');return false;}}
     if(retIslrUsd>0){try{retIslrSeq=await nextCajaSequence('retention-islr-'+periodoRetencion,purchaseAdminBox);}catch(error){msg('No se pudo reservar el número de la retención ISLR: '+error.message,'bad');return false;}}
     if(payableTotal-effPaid>=0.01){try{cxpNo=await nextCajaSequence('cxp',purchaseAdminBox);}catch(error){msg('No se pudo reservar el número de CxP: '+error.message,'bad');return false;}}
-    const comp={accountingSourceId:'PURCHASE-'+String(purchaseAdminBox).replace(/\W/g,'')+'-'+pad(no),no,cashbox:purchaseAdminBox,docProv,ctrlProv,docType,isFiscalDocument:docType==='FACTURA_FISCAL',taxCreditEligible:docType==='FACTURA_FISCAL',docDate,docDateTs,ts,dueTs,supplier:Object.assign({},sup),cond,lines,base,iva,ivaCreditable:docType==='FACTURA_FISCAL'?iva:0,total,payableTotal,retIva:retUsd,retIslr:retIslrUsd,retIslrPct:retIslrRate,retIslrBase,rate:purchaseRate,rateDate:purchaseRateRecord.date,rateEffectiveDate:purchaseRateRecord.effectiveDate,rateSource:purchaseRateRecord.source,rateUpdatedAt:purchaseRateRecord.updatedAt,paid:effPaid,payMethod,void:false};
+    const comp={operationSourceId:'PURCHASE-'+String(purchaseAdminBox).replace(/\W/g,'')+'-'+pad(no),no,cashbox:purchaseAdminBox,docProv,ctrlProv,docType,isFiscalDocument:docType==='FACTURA_FISCAL',taxCreditEligible:docType==='FACTURA_FISCAL',docDate,docDateTs,ts,dueTs,supplier:Object.assign({},sup),cond,lines,base,iva,ivaCreditable:docType==='FACTURA_FISCAL'?iva:0,total,payableTotal,retIva:retUsd,retIslr:retIslrUsd,retIslrPct:retIslrRate,retIslrBase,rate:purchaseRate,rateDate:purchaseRateRecord.date,rateEffectiveDate:purchaseRateRecord.effectiveDate,rateSource:purchaseRateRecord.source,rateUpdatedAt:purchaseRateRecord.updatedAt,paid:effPaid,payMethod,void:false};
     comp.ctrlProv=ctrlProv;
     if(aplicarRetencion){
       const periodo=periodoRetencion;
@@ -5229,7 +5225,7 @@ async function finalize(st,amts,isCred,cDays,refs,payEl,documentChoice){
   if(ctrlNext!==null){boxSeq.ctrl=ctrlNext+1;localStorage.setItem('sifer360_box_sequences',JSON.stringify(seqs));}
   const ctrlNo=internalTicketMode?'':ctrlPrefix+String(currentCaja()).replace(/\W/g,'').slice(-4)+'-'+pad(ctrlNext,8);
   const sale={
-    accountingSourceId:'SALE-'+String(currentCaja()).replace(/\W/g,'')+'-'+pad(invNo),
+    operationSourceId:'SALE-'+String(currentCaja()).replace(/\W/g,'')+'-'+pad(invNo),
     no:invNo,ctrlNo,docType:hybridMode?'VENTA-HIBRIDA':(internalTicketMode?'TICKET-INTERNO':'01-FACTURA'),transType:'01-REG',documentMode:hybridMode?'HYBRID':(internalTicketMode?printMode:(fiscalMode?'FISCAL':'LEGACY')),
     ts,cashbox:currentCaja(),cashier:currentCajero(),client:Object.assign({},S.client),lines,
     sub:t.sub,disc:t.disc,base:t.base,
@@ -5332,7 +5328,7 @@ async function finalize(st,amts,isCred,cDays,refs,payEl,documentChoice){
         sharedFiscalStillPending=true;
         const accepted=await window.posDesktop.fiscalNetworkSubmit({
           idempotencyKey,cashbox:currentCaja(),cashier:currentCajero(),userSessionToken:String((activeUser()||{}).authToken||''),
-          saleId:sale.accountingSourceId,invoice:fiscalInvoice
+          saleId:sale.operationSourceId,invoice:fiscalInvoice
         });
         let remoteJob=accepted&&accepted.job;
         // Desde que el servidor acepta la solicitud, un fallo consultando el estado
@@ -5384,8 +5380,8 @@ async function finalize(st,amts,isCred,cDays,refs,payEl,documentChoice){
 const ticketFiscalByLine=new Map(ticketFiscalOutLines.map(line=>[line.lineIndex,line.qty]));
  S.cart.forEach((l,lineIndex)=>{
     const p=prod(l.code),baseQty=lineBaseQty(l),fiscalQty=hybridMode?Number(hybridPlan.fiscalQtyByLine[lineIndex]||0):(fiscalLineIndexes.has(lineIndex)?baseQty:0),fiscalOut=Number(ticketFiscalByLine.get(lineIndex)||0);
-    if(fiscalQty>1e-9)window.SIFERInventoryLedgers.applyFiscalMovement(S,{eventId:sale.accountingSourceId+':'+p.code+':'+lineIndex,type:'VENTA_FISCAL',dir:'OUT',code:p.code,qty:fiscalQty,cost:p.cost,document:'FAC-'+pad(invNo),sourceId:sale.accountingSourceId,timestamp:ts,cashbox:currentCaja(),user:currentCajero()});
-    if(fiscalOut>1e-9)window.SIFERInventoryLedgers.applyFiscalMovement(S,{eventId:sale.accountingSourceId+':TICKET:'+p.code+':'+lineIndex,type:'SALIDA_TICKET_NO_FISCAL',dir:'OUT',code:p.code,qty:fiscalOut,cost:p.cost,document:'TKT-'+pad(invNo),sourceId:sale.accountingSourceId,timestamp:ts,cashbox:currentCaja(),user:currentCajero()});
+    if(fiscalQty>1e-9)window.SIFERInventoryLedgers.applyFiscalMovement(S,{eventId:sale.operationSourceId+':'+p.code+':'+lineIndex,type:'VENTA_FISCAL',dir:'OUT',code:p.code,qty:fiscalQty,cost:p.cost,document:'FAC-'+pad(invNo),sourceId:sale.operationSourceId,timestamp:ts,cashbox:currentCaja(),user:currentCajero()});
+    if(fiscalOut>1e-9)window.SIFERInventoryLedgers.applyFiscalMovement(S,{eventId:sale.operationSourceId+':TICKET:'+p.code+':'+lineIndex,type:'SALIDA_TICKET_NO_FISCAL',dir:'OUT',code:p.code,qty:fiscalOut,cost:p.cost,document:'TKT-'+pad(invNo),sourceId:sale.operationSourceId,timestamp:ts,cashbox:currentCaja(),user:currentCajero()});
      p.stock=Math.max(0,r2(p.stock-baseQty));
     addKardex({
       ts,code:p.code,type:'VENTA',dir:'OUT',doc:(internalTicketMode?'TKT-':'FAC-')+pad(invNo),cashbox:currentCaja(),
@@ -5704,7 +5700,7 @@ function salesDlg(){
       if(hasCollectedSalePayment){msg('No se puede anular esta venta: registra cobros o financiación. Primero debe ejecutarse y conciliarse el reembolso/reverso correspondiente. Esta anulación no puede eliminar una cuenta por cobrar ni devolver mercancía dejando dinero cobrado sin tratamiento.','bad');return;}
       if(!armed||Date.now()-armed>5000){armed=Date.now();e.target.textContent='Confirmar anulación';return;}
       if(isFiscalSale(s)){
-        const sourceId=s.accountingSourceId||('SALE-'+pad(s.no));
+        const sourceId=s.operationSourceId||('SALE-'+pad(s.no));
         const originalMovements=window.SIFERInventoryLedgers.ensureFiscalInventory(S).movements.filter(m=>String(m.sourceId||'')===sourceId&&m.type==='VENTA_FISCAL');
         const expected=new Map(),recorded=new Map();
         s.lines.forEach(l=>expected.set(String(l.code),(expected.get(String(l.code))||0)+Number(l.qty)));
@@ -5732,7 +5728,7 @@ function salesDlg(){
           }
         });
         if(!isFiscalSale(s)&&Array.isArray(s.ticketFiscalOut)&&s.ticketFiscalOut.length){
-          const sourceId=s.accountingSourceId||('SALE-'+pad(s.no));
+          const sourceId=s.operationSourceId||('SALE-'+pad(s.no));
           const ticketMovements=window.SIFERInventoryLedgers.ensureFiscalInventory(S).movements.filter(m=>String(m.sourceId||'')===sourceId&&m.type==='SALIDA_TICKET_NO_FISCAL');
           const expected=new Map(s.ticketFiscalOut.map(item=>[String(item.code),Number(item.qty)])),recorded=new Map();
           ticketMovements.forEach(m=>recorded.set(String(m.code),(recorded.get(String(m.code))||0)+Number(m.qty)));
@@ -5746,7 +5742,7 @@ function salesDlg(){
           }));
         }
         if(isFiscalSale(s)){
-          const sourceId=s.accountingSourceId||('SALE-'+pad(s.no));
+          const sourceId=s.operationSourceId||('SALE-'+pad(s.no));
           const fiscalMovements=window.SIFERInventoryLedgers.ensureFiscalInventory(S).movements.filter(m=>String(m.sourceId||'')===sourceId&&m.type==='VENTA_FISCAL');
           fiscalMovements.forEach(original=>window.SIFERInventoryLedgers.applyFiscalMovement(S,{
             eventId:'VOID-SALE:'+original.eventId,type:'ANULACION_VENTA_FISCAL',dir:'IN',
@@ -7142,7 +7138,7 @@ function seniatSudebanDlg(initialTab){
       '<div class="f"><label for="fEsp">Calificación Tributaria</label><select class="fld" id="fEsp"><option value="1" '+(c.contribEspecial?'selected':'')+'>Sujeto Pasivo Especial (Agente Retención)</option><option value="0" '+(!c.contribEspecial?'selected':'')+'>Contribuyente Ordinario</option></select></div>'+
       '<div class="f"><label for="fPctRet">Retención IVA de referencia</label><select class="fld" id="fPctRet"><option value="75" '+(Number(c.retIvaPct||75)===75?'selected':'')+'>75 % del IVA (referencial)</option><option value="100" '+(Number(c.retIvaPct||75)===100?'selected':'')+'>100 % del IVA (referencial)</option></select></div>'+
       '<div class="f"><label><input type="checkbox" id="fRetIslr" '+(c.retIslrHabilitada===true?'checked':'')+'> Agente de retención ISLR (si está designado)</label></div>'+
-      '<div class="f wide"><label><input type="checkbox" id="fRetConfirm" '+(c.retencionHabilitadaConfirmada===true?'checked':'')+'> Confirmo que el negocio fue designado como Sujeto Pasivo Especial/agente de retención y verifiqué su notificación vigente.</label><p class="muted">Sin esta confirmación, el POS no calculará retenciones automáticamente. El contador debe verificar la designación, la operación y las excepciones aplicables.</p></div>'+ 
+      '<div class="f wide"><label><input type="checkbox" id="fRetConfirm" '+(c.retencionHabilitadaConfirmada===true?'checked':'')+'> Confirmo que el negocio fue designado como Sujeto Pasivo Especial/agente de retención y verifiqué su notificación vigente.</label><p class="muted">Sin esta confirmación, el POS no calculará retenciones automáticamente. El responsable fiscal debe verificar la designación, la operación y las excepciones aplicables.</p></div>'+ 
       '<div class="f"><label for="fProvEsp">Nº Providencia Notificación</label><input class="fld" id="fProvEsp" value="'+esc(c.provEspecial||'')+'"></div>'+
       '<div class="f"><label for="fCtrlPref">Prefijo Nº Control Fiscal</label><input class="fld mono" id="fCtrlPref" value="'+esc(c.ctrlPrefix||'00-')+'"></div>'+
       '<div class="f"><label for="fCtrlNext">Próximo Nº de Control</label><input class="fld mono r" id="fCtrlNext" value="'+(c.ctrlNext||1)+'"></div>'+
@@ -7424,7 +7420,6 @@ function cashboxList(){
 function persistCashboxes(boxes){localStorage.setItem(BOXES_STORAGE_KEY,JSON.stringify(boxes));}
 function showPosScreen(){
   const session=activeUser();
-  if(false){window.SIFERAccountantDashboard.show();return;}
   if(session.role==='cajero'){
     const opening=readActiveOpening();
     if(!opening||opening.status!=='abierta'||String(opening.cashbox)!==currentCaja()||String(opening.username||'')!==String(session.username||'')){
@@ -7443,7 +7438,6 @@ function showPosScreen(){
 function showDashboardScreen(){
   const dashboardUser=activeUser();
   if(dashboardUser.username)try{localStorage.setItem('sifer360_last_module_v1:'+dashboardUser.username,'dashboard');}catch(e){}
-  if(false){window.SIFERAccountantDashboard.show();return;}
   const d=$('#adminDashboard'),main=$('.main'),left=$('.left');
   if(!d||!main)return;
   if(left)left.hidden=true; // Ocultar toda el área de venta; la cabecera y la toolbar están fuera de .main y permanecen visibles.
@@ -7986,7 +7980,7 @@ function corteZDlg(){
     '<section id="zOpenPanel" hidden style="border:1px solid var(--lo);padding:10px;margin:8px 0;border-radius:6px"><b>Apertura de turno / fondo inicial</b><p class="hint">Si esta caja todavía no tiene un turno abierto, registre el fondo inicial antes de realizar el arqueo.</p><div class="row"><label>Fondo inicial Bs. <input class="fld r" id="zOpeningBs" value="0,00" inputmode="decimal" style="width:125px"></label><label>Fondo inicial US$ <input class="fld r" id="zOpeningUsd" value="0,00" inputmode="decimal" style="width:125px"></label><button class="btn primary" id="zOpenShift">Abrir turno</button></div><div class="hint" id="zOpenStatus"></div></section>'+
     '<div class="gridwrap"><table class="grid"><thead><tr><th>Resumen del turno</th><th class="r">Total</th></tr></thead><tbody id="zSummary"></tbody></table></div>'+
     '<section id="zArqueoPanel" style="border:2px solid var(--ac);padding:12px;margin:10px 0;border-radius:8px"><h3 style="margin:0 0 6px">ARQUEO PREVIO POR MÉTODO DE PAGO</h3><p class="hint" style="margin:4px 0 10px">Este formulario es obligatorio para el Corte Z. Abra el turno primero; luego escriba el monto real contado o conciliado en cada método. Si no tuvo movimientos, escriba 0,00. La diferencia se calcula automáticamente.</p><div class="gridwrap"><table class="grid" style="min-width:660px"><thead><tr><th>Método de pago</th><th>Moneda</th><th class="r">Saldo en sistema</th><th class="r">Monto real contado / conciliado</th><th class="r">Dif. (+/−)</th></tr></thead><tbody id="zReconcile"></tbody><tfoot id="zReconcileFoot"></tfoot></table></div><div class="gridwrap"><table class="grid"><thead><tr><th>Totales de arqueo</th><th class="r">US$</th><th class="r">Bs.</th></tr></thead><tbody id="zTotals"></tbody></table></div></section>'+
-    '<section style="border:1px solid var(--lo);padding:10px;margin:8px 0;border-radius:6px"><b>Movimientos de efectivo físico (+ / −)</b><div class="row" style="flex-wrap:wrap"><label>Tipo <select class="fld" id="zMovDir"><option value="IN">Entrada (+)</option><option value="OUT">Salida (−)</option></select></label><label>Moneda <select class="fld" id="zMovCur"><option value="BS">Efectivo Bs.</option><option value="USD">Efectivo USD</option></select></label><label>Monto <input class="fld r" id="zMovAmount" inputmode="decimal" placeholder="0,00" style="width:110px"></label><label>Motivo <input class="fld" id="zMovReason" maxlength="160" placeholder="Ej. retiro para sencillo" style="min-width:190px"></label><label>Contrapartida contable <select class="fld" id="zMovAccount" style="min-width:210px"><option value="">Seleccione cuenta</option><option value="3.1.1.01">Aporte / capital</option><option value="4.2.1.01">Otro ingreso</option><option value="6.1.1.04">Gasto operativo</option><option value="1.1.1.03">Traslado a banco Bs.</option><option value="1.1.1.05">Traslado a banco USD</option><option value="1.1.4.01">Inventario / mercancía</option><option value="2.1.1.01">Obligación por pagar</option></select></label><button class="btn" id="zMovAdd">Registrar movimiento</button></div><div class="hint" id="zMovStatus">Registre entradas o salidas de efectivo físico para que aparezcan en el cierre.</div><div id="zMovRows"></div></section>'+
+    '<section style="border:1px solid var(--lo);padding:10px;margin:8px 0;border-radius:6px"><b>Movimientos de efectivo físico (+ / −)</b><div class="row" style="flex-wrap:wrap"><label>Tipo <select class="fld" id="zMovDir"><option value="IN">Entrada (+)</option><option value="OUT">Salida (−)</option></select></label><label>Moneda <select class="fld" id="zMovCur"><option value="BS">Efectivo Bs.</option><option value="USD">Efectivo USD</option></select></label><label>Monto <input class="fld r" id="zMovAmount" inputmode="decimal" placeholder="0,00" style="width:110px"></label><label>Motivo <input class="fld" id="zMovReason" maxlength="160" placeholder="Ej. retiro para sencillo" style="min-width:190px"></label><button class="btn" id="zMovAdd">Registrar movimiento</button></div><div class="hint" id="zMovStatus">Registre entradas o salidas de efectivo físico para que aparezcan en el cierre.</div><div id="zMovRows"></div></section>'+
     '<label for="zObservations">Observaciones del cierre</label><textarea class="fld" id="zObservations" rows="2" placeholder="Explique faltantes, sobrantes, depósitos pendientes o incidencias."></textarea>'+
     '<div class="row" style="margin:10px 0;gap:8px;flex-wrap:wrap"><button class="btn" id="zPreview">Vista previa del reporte Z · 80 mm</button><button class="btn primary" id="zClose">Confirmar cierre e imprimir</button></div><div class="hint" id="zActionStatus" role="status" aria-live="polite">Abra el turno y complete el arqueo para habilitar el cierre.</div>'+
     '<p class="hint">El botón de impresión abre el diálogo del sistema para seleccionar una impresora térmica de 80 mm. Este reporte es no fiscal; una impresora fiscal requiere su integración/controlador homologado para emitir documentos fiscales.</p>'+
@@ -8095,12 +8089,12 @@ function corteZDlg(){
     if(e.target.id==='zMovAdd'){
       active=readActiveOpening();
       if(!boxOpen()){msg('Debe abrir el turno antes de registrar movimientos.','bad');return;}
-      const amount=pn($('#zMovAmount',el).value),reason=$('#zMovReason',el).value.trim(),counterpartAccount=$('#zMovAccount',el).value;
-      if(!amount||!reason||!counterpartAccount){msg('Indique monto, motivo y cuenta contrapartida contable del movimiento.','bad');return;}
+      const amount=pn($('#zMovAmount',el).value),reason=$('#zMovReason',el).value.trim();
+      if(!amount||!reason){msg('Indique monto y motivo del movimiento.','bad');return;}
       const rollbackState=JSON.parse(JSON.stringify(S));
       let movementNo;try{movementNo=await nextCajaSequence('movement',box);}catch(error){msg('No se pudo reservar el consecutivo del movimiento: '+error.message,'bad');return;}
       if(!Array.isArray(S.movimientosCaja))S.movimientosCaja=[];
-      S.movimientosCaja.push({id:'MOV-'+box.replace(/\W/g,'')+'-'+pad(movementNo,6),cashbox:box,sequence:movementNo,ts:Date.now(),direction:$('#zMovDir',el).value,currency:$('#zMovCur',el).value,amount:r2(amount),reason,counterpartAccount,rate:S.cfg.rate,user:currentCajero(),openingId:active.id||''});
+      S.movimientosCaja.push({id:'MOV-'+box.replace(/\W/g,'')+'-'+pad(movementNo,6),cashbox:box,sequence:movementNo,ts:Date.now(),direction:$('#zMovDir',el).value,currency:$('#zMovCur',el).value,amount:r2(amount),reason,rate:S.cfg.rate,user:currentCajero(),openingId:active.id||''});
       const persisted=await save();
       if(!persisted||!persisted.ok){restoreStateSnapshotIfNeeded(persisted,rollbackState);msg('SQLite/servidor no confirmó el movimiento; se mostró el último estado durable disponible.','bad');draw();return;}
       $('#zMovAmount',el).value='';$('#zMovReason',el).value='';$('#zMovStatus',el).textContent='Movimiento registrado y guardado en el historial del turno.';draw();return;
