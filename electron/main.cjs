@@ -1733,8 +1733,8 @@ function initializeSchema() {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     CREATE INDEX IF NOT EXISTS idx_app_users_role_active ON app_users(role, active);
-    // Desactivar y convertir registros heredados de contador: el perfil ya no existe y no debe conservar acceso.
-    run("UPDATE app_users SET active=0,role='cajero',cashbox='01',updated_at=CURRENT_TIMESTAMP WHERE role='contador'");
+    // Desactivar cuentas heredadas de contador; nunca convertirlas en cajeros.
+    run("UPDATE app_users SET active=0,updated_at=CURRENT_TIMESTAMP WHERE role='contador'");
     CREATE TABLE IF NOT EXISTS cashbox_sequences (
       cashbox_id TEXT NOT NULL,
       operation_type TEXT NOT NULL,
@@ -2580,8 +2580,7 @@ function registerIpc() {
     const payload = JSON.stringify(state);
     const currentRow = one('SELECT payload FROM app_state WHERE id=1');
     const previousState = currentRow ? JSON.parse(currentRow.payload) : {};
-    // El estado comercial y sus eventos contables se guardan juntos; no se confirma uno sin el otro.
-    persistMutation(() => {
+        persistMutation(() => {
       run('INSERT INTO app_state(id,payload,updated_at) VALUES(1,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=CURRENT_TIMESTAMP', [payload]);
     });
     clearTimeout(saveTimer);
