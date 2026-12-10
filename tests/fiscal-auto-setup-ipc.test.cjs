@@ -37,9 +37,10 @@ test('existing fiscal printer dialog loads catalog and persists selected model p
 
 test('printer setup wizard persists first choice locally only after SQLite confirms and restores it on later login',()=>{
  const ui=fs.readFileSync(path.join(root,'public/main.js'),'utf8');
- assert.match(ui,/if\(\['FISCAL_PRINTER','DUAL_PRINTER','INTERNAL_THERMAL','NO_PRINTER','LEGACY'\]\.includes\(S\.cfg\.printMode\)\)S\.cfg\.printSetupCompleted=true;[\\s\\S]*?localStorage\.setItem\(PRINTER_SETUP_KEY,S\.cfg\.printMode\)/);
- assert.match(ui,/const persisted=await save\(\);if\(!persisted\|\|!persisted\.ok\)[\\s\\S]*?localStorage\.setItem\(PRINTER_SETUP_KEY,choice\)/);
- assert.match(ui,/if\(S\.cfg\.printMode==='NOT_CONFIGURED'[\\s\\S]*?localStorage\.getItem\(PRINTER_SETUP_KEY\)/);
+ assert.match(ui,/if\(\['FISCAL_PRINTER','DUAL_PRINTER','INTERNAL_THERMAL','NO_PRINTER','LEGACY'\]\.includes\(S\.cfg\.printMode\)\)S\.cfg\.printSetupCompleted=true;/);
+ assert.match(ui,/if\(\['FISCAL_PRINTER','DUAL_PRINTER','INTERNAL_THERMAL','NO_PRINTER'\]\.includes\(S\.cfg\.printMode\)\)localStorage\.setItem\(PRINTER_SETUP_KEY,S\.cfg\.printMode\)/);
+ assert.match(ui,/const persisted=await save\(\);if\(!persisted\|\|!persisted\.ok\)[\s\S]*?localStorage\.setItem\(PRINTER_SETUP_KEY,choice\)/);
+ assert.match(ui,/if\(S\.cfg\.printMode==='NOT_CONFIGURED'[\s\S]*?localStorage\.getItem\(PRINTER_SETUP_KEY\)/);
  assert.match(ui,/event\.detail&&event\.detail\.role==='admin'&&S&&S\.cfg&&!configured/);
 });
 
