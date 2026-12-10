@@ -36,7 +36,7 @@ test('operational/fiscal inventory transaction matrix is documented without pret
  assert.match(doc,/Compra sin factura fiscal/);
  assert.match(doc,/ticket no fiscal/i);
  assert.match(doc,/No se presume que todo el stock operativo sea fiscal/);
- assert.match(doc,/no equivale por sí solo a una declaración SENIAT/);
+ assert.match(doc,/no equivale al Libro de Inventarios mercantil ni a una declaración SENIAT/);
 });
 
 test('purchase void prevalidates physical/fiscal balances and restores the SQLite snapshot on failure',()=>{
