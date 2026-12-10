@@ -91,3 +91,20 @@ test('reload preserves authenticated session and always restores the administrat
   assert.doesNotMatch(restore,/openCashboxDlg\(\)|button\.click\(\)/);
   assert.match(main,/window\.SIFERCashier\.start\(user\)/);
 });
+
+
+test('cashier permissions include CxC and restrict toolbar to cash operations',()=>{
+  assert.match(access,/cajero:\[[^\\]]*'cxc'[^\\]]*'cortez'[^\\]]*'salidas'[^\\]]*\]/);
+  assert.doesNotMatch(access,/cajero:\[[^\\]]*'tasa'[^\\]]*\]/);
+});
+
+test('cashier inventory adjustments expose only autoconsumo, collaboration and donation',()=>{
+  assert.match(main,/\.filter\(x=>user\.role!=='cajero'\|\|\['COLABORACION','CONSUMO_PROPIO','DONACION'\]\.includes\(x\.id\)\)/);
+  assert.match(main,/El cajero solo puede registrar autoconsumo, colaboración y donación/);
+});
+
+test('cashier opening requires explicit amounts while allowing zero funds',()=>{
+  assert.match(main,/placeholder="Ingrese monto, puede ser 0"/);
+  assert.match(main,/if\(bs===null\|\|usd===null\|\|rate===null\|\|rate<=0\)/);
+  assert.match(main,/Los fondos pueden ser 0,00/);
+});
