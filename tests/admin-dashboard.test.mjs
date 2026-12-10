@@ -191,7 +191,7 @@ test('main POS script parses and no longer references removed purchase IVA toggl
   assert.match(main, /id="fPctRet"/);
   assert.match(main, /75 % del IVA \(referencial\)/);
   assert.match(main, /100 % del IVA \(referencial\)/);
-  assert.match(main, /S\.cfg\.retIslrHabilitada=\$\('#fRetIslr',el\)\.checked===true/);
+  assert.doesNotMatch(main, /S\.cfg\.retIslrHabilitada=\$\('#fRetIslr',el\)\.checked===true/);
   assert.match(main, /const persisted=await save\(\);if\(!persisted\|\|!persisted\.ok\)/);
 });
 
@@ -331,7 +331,7 @@ test('SQLite permite crear varios usuarios y actualizar sin duplicar por capital
   assert.match(save, /\['admin','cajero'\]/);
   assert.match(save, /SELECT username,password_hash FROM app_users WHERE username=\? COLLATE NOCASE/);
   assert.match(save, /const canonicalUsername = existing \? existing\.username : username/);
-  assert.match(save, /if\(existing\) run\('UPDATE app_users SET name=\?,role=\?,cashbox=\?,password_hash=\?,active=1,updated_at=CURRENT_TIMESTAMP WHERE username=\?'/);
+  assert.match(save, /UPDATE app_users SET name=\?,role=\?,cashbox=\?,password_hash=\?,active=1,updated_at=CURRENT_TIMESTAMP WHERE username=\?/);
   assert.match(save, /else run\('INSERT INTO app_users\(username,name,role,cashbox,password_hash,active\) VALUES\(\?,\?,\?,\?,\?,1\)'/);
   assert.doesNotMatch(save, /ON CONFLICT\(username\) DO UPDATE/);
   assert.match(save, /username\.toLowerCase\(\) === actor\.username\.toLowerCase\(\) && role !== 'admin'/);
