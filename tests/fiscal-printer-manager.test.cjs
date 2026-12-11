@@ -26,6 +26,7 @@ test('normaliza configuración COM y parámetros seriales', () => {
   assert.equal(p.port, 'COM7');
   assert.equal(p.provider, 'hka');
   assert.equal(p.baudRate, 9600);
+  assert.equal(p.parity, 'even', 'HKA debe usar paridad par por defecto (8E1)');
 });
 
 test('rechaza puertos COM y protocolos seriales inválidos', () => {
