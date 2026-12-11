@@ -24,8 +24,7 @@ function officialPlanilla(kind,source=data){
    if(m.in){if(t.includes('APERTURA')||t.includes('INICIAL'))continue;entries+=m.in;entryValue+=value;}
    if(m.out){if(t.includes('VENTA')){sales+=m.out;salesValue+=value;}else if(t.includes('AUTOCONSUMO')){auto+=m.out;autoValue+=value;}else{withdraw+=m.out;withdrawValue+=value;}}
   }
-  const priorCost=lastBefore?n(lastBefore.cost):first?n(first.cost):0;
-  const initialCost=priorCost|| (kind==='fiscal'?n((source.fiscalInventory?.balances||{})[p.code]?.cost):n(p.cost));
+  const initialCost=lastBefore?n(lastBefore.cost):first?n(first.cost):(kind==='fiscal'?n((source.fiscalInventory?.balances||{})[p.code]?.cost):n(p.cost));
   const initialValue=opening*initialCost,average=(opening+entries)>0?(initialValue+entryValue)/(opening+entries):initialCost;
   const finalValue=Math.max(0,closing)*average;
   items.push({code:p.code,desc:p.desc,opening,initialCost,initialValue,entries,entryCost:entries?entryValue/entries:0,entryValue,sales,salesCost:sales?salesValue/sales:average,salesValue,auto,autoCost:auto?autoValue/auto:average,autoValue,withdraw,withdrawValue,closing,finalCost:average,finalValue});
