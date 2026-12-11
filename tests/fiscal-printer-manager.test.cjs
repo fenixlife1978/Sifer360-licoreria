@@ -320,6 +320,16 @@ test('HKA no transmite facturas: bloquea antes de construir comandos o invocar e
   return true;
  });
 });
+test('HKA readiness consulta puerto serial sin exigir SDK ni puente y mantiene emisión bloqueada',async()=>{
+ const result=await manager.checkFiscalReadiness({provider:'hka',model:'HKA80',port:'COM4',enabled:true},{platform:'win32',hkaStatusProbe:async()=>({ok:true,deviceConnected:true,responseReceived:true,ready:true,modelSupported:false,diagnosticOnly:true,firmwareVersion:'FW-UNKNOWN',message:'Respuesta HKA válida.'}),bridgeProbe:async()=>{throw new Error('No debe exigir puente');}});
+ assert.equal(result.ready,false);
+ assert.equal(result.deviceConnected,true);
+ assert.equal(result.fiscalReady,true);
+ assert.equal(result.canEmitFiscalDocuments,false);
+ assert.equal(result.diagnosticOnly,true);
+ assert.equal(result.modelSupported,false);
+ assert.match(result.message,/emisión fiscal permanece deshabilitada/);
+});
 test('HKA no anuncia emisión lista aunque el puente declare que el equipo puede emitir',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sifer-hka-ready-'));
  try{
