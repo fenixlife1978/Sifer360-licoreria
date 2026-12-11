@@ -13,7 +13,7 @@ test('cashier login opens a dedicated first cash-opening page before POS',()=>{
   assert.match(main,/Apertura de Caja/);
   assert.match(main,/btnConfirmCashOpening/);
   assert.match(main,/Confirmar apertura y continuar/);
-  assert.match(main,/main\.insertBefore\(page,left\|\|main\.firstChild\)/);
+  assert.match(main,/page\.appendChild\(h\(/);\n  assert.match(main,/main\.insertBefore\(page,left\|\|main\.firstChild\)/);
   assert.match(main,/cashOpeningPage/);
   assert.doesNotMatch(main,/POS · Apertura obligatoria de caja/);
 });
