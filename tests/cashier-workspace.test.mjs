@@ -6,13 +6,16 @@ const main=readFileSync(new URL('../public/main.js',import.meta.url),'utf8');
 const access=readFileSync(new URL('../public/access.js',import.meta.url),'utf8');
 const css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
 
-test('cashier login opens POS and applies restricted permissions before cash opening',()=>{
+test('cashier login opens a dedicated first cash-opening page before POS',()=>{
   assert.match(access,/window\.SIFERCashier\.start\(active\)/);
   assert.match(main,/window\.SIFERCashier=\{start:function\(user\)/);
-  assert.match(main,/window\.SIFERAccess&&window\.SIFERAccess\.applyPermissions\)window\.SIFERAccess\.applyPermissions\(user\|\|activeUser\(\)\)/);
-  assert.match(main,/POS · Apertura obligatoria de caja/);
-  assert.match(main,/onClose:isCashier\?\(\)=>\{\}:undefined/);
-  assert.match(main,/Confirmar apertura e ingresar al POS/);
+  assert.match(main,/id='cashOpeningPage'/);
+  assert.match(main,/Apertura de Caja/);
+  assert.match(main,/btnConfirmCashOpening/);
+  assert.match(main,/Confirmar apertura y continuar/);
+  assert.match(main,/main\.insertBefore\(page,left\|\|main\.firstChild\)/);
+  assert.match(main,/cashOpeningPage/);
+  assert.doesNotMatch(main,/POS · Apertura obligatoria de caja/);
 });
 
 test('cashier POS is blocked until an opening matches the logged-in cashier and assigned box',()=>{
@@ -100,10 +103,11 @@ test('cashier inventory adjustments expose only autoconsumo, collaboration and d
   assert.match(main,/El cajero solo puede registrar autoconsumo, colaboración y donación/);
 });
 
-test('cashier opening requires explicit amounts while allowing zero funds',()=>{
-  assert.match(main,/placeholder="Ingrese monto, puede ser 0"/);
-  assert.match(main,/if\(bs===null\|\|usd===null\|\|rate===null\|\|rate<=0\)/);
-  assert.match(main,/Los fondos pueden ser 0,00/);
+test('cashier opening requires all three explicit amounts and allows zero in every field',()=>{
+  assert.match(main,/placeholder="0,00"/);
+  assert.match(main,/if\(bs===null\|\|usd===null\|\|rate===null\)/);
+  assert.match(main,/Los tres valores admiten 0,00/);
+  assert.match(main,/return Number\.isFinite\(value\)&&value>=0\?value:null/);
 });
 
 test('CxC payments carry a receipt number and trigger a printable receipt',()=>{
