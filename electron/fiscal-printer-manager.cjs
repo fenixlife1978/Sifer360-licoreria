@@ -9,6 +9,7 @@ const PnpSerialTransport = require('./pnp-serial-transport.cjs');
 const FiscalBridgeClient = require('./fiscal-bridge-client.cjs');
 const BematechInvoiceCommands = require('./bematech-fiscal-commands.cjs');
 const EpsonInvoiceCommands = require('./epson-fiscal-commands.cjs');
+const HkaFiscalDriver = require('./hka-fiscal-driver.cjs');
 const BinaryArchitecture = require('./binary-architecture.cjs');
 const execFileAsync = promisify(execFile);
 
@@ -374,6 +375,22 @@ async function checkFiscalReadiness(profile,options={}){
     const identity=await identityProbe(p,options);
     if(!identity||!identity.machineSerial)return{ready:false,message:'La impresora PNP no confirmó su serial fiscal.'};
     return{ready:true,provider:p.provider,model:p.model,port:p.port,serial:identity.machineSerial,deviceConnected:true,fiscalReady:true,canEmitFiscalDocuments:true,message:'Impresora PNP conectada por protocolo nativo v5.4, lista y con serial fiscal confirmado.'};
+  }
+  if(p.provider==='hka') {
+    const hkaProbe=options.hkaStatusProbe||HkaFiscalDriver.queryStatus;
+    const diagnostic=await hkaProbe(p,options);
+    if(!diagnostic||diagnostic.deviceConnected!==true||diagnostic.responseReceived!==true) {
+      return {ready:false,provider:'hka',model:p.model,port:p.port,deviceConnected:false,fiscalReady:false,canEmitFiscalDocuments:false,diagnosticOnly:true,message:diagnostic&&diagnostic.message?diagnostic.message:'HKA no confirmó respuesta al diagnóstico serial.'};
+    }
+    return {
+      ready:false,provider:'hka',model:p.model,port:p.port,
+      deviceConnected:true,fiscalReady:diagnostic.ready===true,
+      canEmitFiscalDocuments:false,diagnosticOnly:true,
+      modelSupported:diagnostic.modelSupported===true,
+      firmwareVersion:diagnostic.firmwareVersion||'',
+      modelProfileReason:diagnostic.modelProfileReason||'Perfil HKA pendiente de validación.',
+      message:'Comunicación HKA confirmada. El equipo está identificado para diagnóstico, pero la emisión fiscal permanece deshabilitada hasta aprobar el perfil exacto de modelo y firmware, incluidos pagos y conciliación S2.'
+    };
   }
   const sdk=getSdkStatus(p);
   if(!sdk.configured)return{ready:false,message:'Falta configuración básica para probar la impresora fiscal: seleccione el puerto, el puente y los archivos SDK requeridos. '+sdk.note};
