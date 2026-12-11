@@ -208,7 +208,7 @@ function renderLogin(error=''){
       '<div class="sa-login-meta">' +
         '<div class="sa-product-meta">' +
           '<img class="sa-meta-gear" src="./icon-sin-fondo-96.png" alt="" aria-hidden="true">' +
-          '<div><strong>SIFER360 - Licorería</strong><span>Versión 1.1.14</span></div>' +
+          '<div><strong>SIFER360 - Licorería</strong><span>Versión 1.1.17</span></div>' +
         '</div>' +
         '<div class="sa-date-meta">' +
           '<svg class="sa-meta-cal" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
