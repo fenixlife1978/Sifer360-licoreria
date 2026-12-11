@@ -418,6 +418,7 @@ body.cashier-mode .topr>#btnSeniatTop,
 body.cashier-mode .topr>#btnMenu{display:none!important;}
 body.cashier-mode .topr{justify-content:flex-end;}
 body.cashier-pending #toolbar,body.cashier-pending .main{visibility:hidden!important;pointer-events:none!important;}
+body.cashier-pending .main #cashOpeningPage{visibility:visible!important;pointer-events:auto!important;}
 body.cashier-pending .topr>#btnLogout{visibility:visible!important;}
 @media(max-width:900px){
  .top{gap:8px;padding-inline:8px;}
