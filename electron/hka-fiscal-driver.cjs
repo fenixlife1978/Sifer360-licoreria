@@ -1,5 +1,6 @@
 'use strict';
 const Protocol=require('./hka-fiscal-protocol.cjs');
+const ModelProfiles=require('./hka-model-profiles.cjs');
 const fs=require('node:fs');const path=require('node:path');const {execFile}=require('node:child_process');const {promisify}=require('node:util');const execFileAsync=promisify(execFile);
 function cleanPort(value){const port=String(value||'').trim().toUpperCase();if(!/^COM[1-9]\d{0,2}$/.test(port))throw new Error('HKA requiere un puerto COM válido.');return port;}
 async function queryStatus(profile,options={}){
@@ -11,7 +12,8 @@ async function queryStatus(profile,options={}){
  const script="$ErrorActionPreference='Stop'; $p=[System.IO.Ports.SerialPort]::new('"+port+"',"+baud+",[System.IO.Ports.Parity]::Even,8,[System.IO.Ports.StopBits]::One); try { $p.ReadTimeout="+Math.min(30000,Math.max(1000,Number(profile.timeoutMs)||5000))+"; $p.WriteTimeout=$p.ReadTimeout; $p.Open(); $p.DiscardInBuffer(); $p.Write([byte[]]@("+parseInt(hex.slice(0,2),16)+"),0,1); $b=New-Object byte[] 5; $n=0; while($n -lt 5){ $r=$p.Read($b,$n,5-$n); if($r -le 0){break}; $n+=$r }; if($n -ne 5){ throw ('Respuesta HKA incompleta: '+$n+' bytes') }; [Convert]::ToBase64String($b) } finally { if($p -and $p.IsOpen){$p.Close();$p.Dispose()} }";
  const {stdout}=await exec('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command',script],{windowsHide:true,timeout:Math.min(35000,Math.max(5000,Number(profile.timeoutMs)||5000)+3000),maxBuffer:65536});
  const response=Buffer.from(String(stdout||'').trim(),'base64');const decoded=Protocol.decodeStatusFrame(response);
- return {...decoded,ok:true,deviceConnected:true,responseReceived:true,brand:'The Factory HKA',model:String(profile.model||'unknown'),port,baudRate:baud,canEmitFiscalDocuments:false,message:decoded.message+' La lectura es de solo consulta; emisión fiscal aún requiere la secuencia certificada del modelo/firmware.'};
+ const modelResolution=ModelProfiles.resolveModel(profile.model,profile.firmwareVersion,options.modelProfiles||ModelProfiles.BUILTIN_PROFILES);
+ return {...decoded,ok:true,deviceConnected:true,responseReceived:true,brand:'The Factory HKA',model:String(profile.model||'unknown'),firmwareVersion:String(profile.firmwareVersion||''),modelSupported:modelResolution.supported,diagnosticOnly:true,modelProfileReason:modelResolution.reason||'Perfil detectado; la emisión HKA permanece deshabilitada hasta habilitación explícita por modelo.',port,baudRate:baud,canEmitFiscalDocuments:false,message:decoded.message+' '+(modelResolution.reason||'La consulta es de solo lectura; la emisión fiscal sigue deshabilitada por seguridad.')};
 }
 async function invokeIntTFHKA(profile,method,parameter='',options={}){
  if(profile.provider!=='hka')throw new Error('IntTFHKA solo aplica al fabricante HKA.');
