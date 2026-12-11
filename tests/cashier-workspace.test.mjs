@@ -75,7 +75,8 @@ test('cashier can register justified collaboration, own consumption and donation
   assert.match(main,/if\(dir==='OUT'&&qty>Number\(p\.stock\)\)/);
   assert.match(main,/if\(!reason\)/);
   assert.match(main,/p\.stock=after/);
-  assert.match(main,/const doc='AJU-'/);\n  assert.match(main,/addKardex\(\{ts,code:p\.code,type:concept,dir,doc,party:/);
+  assert.match(main,/const doc='AJU-'/);
+  assert.match(main,/addKardex\(\{ts,code:p\.code,type:concept,dir,doc,party:/);
   assert.match(main,/SQLite no confirmó el ajuste/);
 });
 
