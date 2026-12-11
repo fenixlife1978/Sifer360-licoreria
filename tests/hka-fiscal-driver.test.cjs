@@ -8,7 +8,7 @@ test('HKA serial driver queries status over selected COM without sending invoice
  let scriptSeen='';
  const result=await HKA.queryStatus({provider:'hka',model:'HKA80',port:'COM8',baudRate:9600},{platform:'win32',execFileAsync:async(_cmd,args)=>{scriptSeen=args.at(-1);return{stdout:response.toString('base64')}}});
  assert.match(scriptSeen,/SerialPort/);assert.match(scriptSeen,/DiscardInBuffer/);assert.ok(scriptSeen.includes('$p.Write([byte[]]@(5),0,1)'));
- assert.equal(result.deviceConnected,true);assert.equal(result.responseReceived,true);assert.equal(result.sts1,1);assert.equal(result.sts2,2);assert.equal(result.canEmitFiscalDocuments,false);assert.equal(result.ready,false);
+ assert.equal(result.deviceConnected,true);assert.equal(result.responseReceived,true);assert.equal(result.sts1,1);assert.equal(result.sts2,2);assert.equal(result.canEmitFiscalDocuments,false);assert.equal(result.ready,false);assert.equal(result.modelSupported,false);assert.equal(result.diagnosticOnly,true);assert.match(result.modelProfileReason,/no catalogado/);
 });
 test('HKA serial driver refuses non-HKA profiles and malformed COM ports before I/O',async()=>{
  await assert.rejects(HKA.queryStatus({provider:'pnp',port:'COM1'},{platform:'win32'}),/solo aplica/);
