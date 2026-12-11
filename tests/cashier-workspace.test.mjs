@@ -128,8 +128,4 @@ test('failed SQLite opening save rolls back in-memory opening and restores the p
   assert.ok(main.includes('S.cfg.rate=previousRate;'));
   assert.ok(main.includes('POS permanece bloqueado'));
 });
-test('failed SQLite opening save rolls back in-memory opening and restores the previous BCV rate',()=>{
-  assert.match(main,/const previousRate=S\\.cfg\\.rate/);
-  assert.match(main,/if\\(!persisted\\|\\|!persisted\\.ok\\)\\{[\\s\\S]*?S\\.openings=S\\.openings\\.filter\\(item=>item\\.id!==op\\.id\\);[\\s\\S]*?S\\.cfg\\.rate=previousRate/);
-  assert.match(main,/POS permanece bloqueado/);
-});
+
