@@ -117,3 +117,13 @@ test('CxC payments carry a receipt number and trigger a printable receipt',()=>{
   assert.match(main,/printCxcPaymentReceipt\(item,savedPayment\)/);
   assert.match(main,/printCxcPaymentReceipt\(item,receiptPayments\)/);
 });
+
+test('cashier opening page remains interactive while toolbar and POS stay locked',()=>{
+  assert.match(css,/body\\.cashier-pending \\.main #cashOpeningPage\\{visibility:visible!important;pointer-events:auto!important;\\}/);
+  assert.match(css,/body\\.cashier-pending #toolbar,body\\.cashier-pending \\.main\\{visibility:hidden!important;pointer-events:none!important;\\}/);
+});
+test('failed SQLite opening save rolls back in-memory opening and restores the previous BCV rate',()=>{
+  assert.match(main,/const previousRate=S\\.cfg\\.rate/);
+  assert.match(main,/if\\(!persisted\\|\\|!persisted\\.ok\\)\\{[\\s\\S]*?S\\.openings=S\\.openings\\.filter\\(item=>item\\.id!==op\\.id\\);[\\s\\S]*?S\\.cfg\\.rate=previousRate/);
+  assert.match(main,/POS permanece bloqueado/);
+});
