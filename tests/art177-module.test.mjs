@@ -40,3 +40,13 @@ test('CSV export and print-to-PDF workflow are available without cloud services'
  assert.match(css,/@media print/);
 });
 test('test installer is versioned 1.1.17 in package and lockfile',()=>{const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));const lock=JSON.parse(readFileSync(new URL('../package-lock.json',import.meta.url),'utf8'));assert.equal(pkg.version,'1.1.17');assert.equal(lock.version,'1.1.17');assert.equal(lock.packages[''].version,'1.1.17');});
+
+
+test('historical Art. 177 periods retain the source data needed to reproduce the official planilla',()=>{
+ assert.match(moduleCode,/function officialPlanilla\(kind,source=data\)/);
+ assert.match(moduleCode,/ledgerRows, snapshot:\{cfg:data\.cfg,products:data\.products,fiscalInventory:data\.fiscalInventory\}/);
+ assert.match(moduleCode,/selectedSnapshot\.snapshot/);
+ assert.match(moduleCode,/const initialCost=lastBefore\?n\(lastBefore\.cost\):first\?n\(first\.cost\)/);
+ assert.match(moduleCode,/Exportar CSV/);
+ assert.doesNotMatch(moduleCode,/Exportar Excel\/CSV/);
+});
