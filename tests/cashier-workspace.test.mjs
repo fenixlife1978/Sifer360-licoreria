@@ -106,7 +106,8 @@ test('cashier inventory adjustments expose only autoconsumo, collaboration and d
 });
 
 test('cashier opening requires all three explicit amounts and allows zero in every field',()=>{
-  assert.ok(main.includes('id="posOpenRate" value="" placeholder="0,00"'));\n  assert.match(main,/placeholder="0,00"/);
+  assert.ok(main.includes('id="posOpenRate" value="" placeholder="0,00"'));
+  assert.match(main,/placeholder="0,00"/);
   assert.match(main,/if\(bs===null\|\|usd===null\|\|rate===null\)/);
   assert.match(main,/Los tres valores admiten 0,00/);
   assert.match(main,/return Number\.isFinite\(value\)&&value>=0\?value:null/);
