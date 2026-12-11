@@ -9,7 +9,7 @@ const css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
 test('cashier login opens a dedicated first cash-opening page before POS',()=>{
   assert.match(access,/window\.SIFERCashier\.start\(active\)/);
   assert.match(main,/window\.SIFERCashier=\{start:function\(user\)/);
-  assert.match(main,/id='cashOpeningPage'/);
+  assert.match(main,/page\.id='cashOpeningPage'/);
   assert.match(main,/Apertura de Caja/);
   assert.match(main,/btnConfirmCashOpening/);
   assert.match(main,/Confirmar apertura y continuar/);
