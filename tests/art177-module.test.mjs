@@ -52,7 +52,7 @@ test('historical Art. 177 periods retain the source data needed to reproduce the
 });
 
 test('fiscal Art. 177 never substitutes operational stock or cost when historical fiscal ledger data is absent',()=>{
- assert.match(moduleCode,/kind==='fiscal'\?n\(\(source\.fiscalInventory\?\.balances\|\|\{\}\)\[p\.code\]\?\.stock\):n\(p\.stock\)/);
- assert.match(moduleCode,/kind==='fiscal'\?n\(\(source\.fiscalInventory\?\.balances\|\|\{\}\)\[p\.code\]\?\.stock\):n\(p\.stock\)/);
- assert.match(moduleCode,/costo:tab==='fiscal'\?n\(\(data\.fiscalInventory\.balances\|\|\{\}\)\[p\.code\]\?\.cost\?\?p\.cost\):n\(p\.cost\)/);
+ assert.ok(moduleCode.includes("firstAfter?firstAfter.stockBefore:(kind==='fiscal'?n((source.fiscalInventory?.balances||{})[p.code]?.stock):n(p.stock))"));
+ assert.ok(moduleCode.includes("firstAfter?n(firstAfter.stockBefore):(kind==='fiscal'?n((source.fiscalInventory?.balances||{})[p.code]?.stock):n(p.stock))"));
+ assert.ok(moduleCode.includes("costo:tab==='fiscal'?n((data.fiscalInventory.balances||{})[p.code]?.cost??p.cost):n(p.cost)"));
 });
