@@ -330,17 +330,15 @@ test('HKA readiness consulta puerto serial sin exigir SDK ni puente y mantiene e
  assert.equal(result.modelSupported,false);
  assert.match(result.message,/emisión fiscal permanece deshabilitada/);
 });
-test('HKA no anuncia emisión lista aunque el puente declare que el equipo puede emitir',async()=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sifer-hka-ready-'));
- try{
-  const dll=path.join(dir,'TfhkaNet.dll'),bridge=path.join(dir,'bridge.exe');
-  fs.writeFileSync(dll,'fixture');fs.writeFileSync(bridge,'fixture');
-  const result=await manager.checkFiscalReadiness({provider:'hka',model:'HKA80',port:'COM4',enabled:true,bridgePath:bridge,sdkPaths:{'TfhkaNet.dll':dll}},{platform:'win32',bridgeProbe:async()=>({deviceConnected:true,fiscalReady:true,canEmitFiscalDocuments:true})});
-  assert.equal(result.ready,false);
-  assert.equal(result.deviceConnected,true);
-  assert.equal(result.canEmitFiscalDocuments,false);
-  assert.match(result.message,/conciliación S2/);
- }finally{fs.rmSync(dir,{recursive:true,force:true});}
+test('HKA no anuncia emisión lista aunque un puente declare capacidad fiscal',async()=>{
+ let bridgeCalled=false;
+ const result=await manager.checkFiscalReadiness({provider:'hka',model:'HKA80',port:'COM4',enabled:true},{platform:'win32',hkaStatusProbe:async()=>({deviceConnected:true,responseReceived:true,ready:true,modelSupported:false,diagnosticOnly:true}),bridgeProbe:async()=>{bridgeCalled=true;return{deviceConnected:true,fiscalReady:true,canEmitFiscalDocuments:true};}});
+ assert.equal(result.ready,false);
+ assert.equal(result.deviceConnected,true);
+ assert.equal(result.canEmitFiscalDocuments,false);
+ assert.equal(result.diagnosticOnly,true);
+ assert.equal(bridgeCalled,false,'HKA diagnóstico no depende de un puente ni debe confundirlo con aprobación del perfil');
+ assert.match(result.message,/perfil exacto de modelo y firmware/);
 });
 test('HKA incomplete tax/payment data is blocked before any hardware call',async()=>{
  const invoice={idempotencyKey:'SIFER-HKA-TEST-02',customer:{name:'Cliente'},lines:[{description:'Producto',quantity:1,unitPriceVes:10,netVes:10,taxRate:12}],totals:{taxableBaseVes:10,totalVes:10},payments:[{id:'cash',amount:10}]};
