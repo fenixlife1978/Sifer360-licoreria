@@ -340,8 +340,6 @@ function initializeSchema() {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     CREATE INDEX IF NOT EXISTS idx_app_users_role_active ON app_users(role, active);
-    // Desactivar perfiles heredados no admitidos y evitar que recuperen permisos al iniciar.
-    run("UPDATE app_users SET active=0,updated_at=CURRENT_TIMESTAMP WHERE role NOT IN ('admin','cajero')");
     CREATE TABLE IF NOT EXISTS cashbox_sequences (
       cashbox_id TEXT NOT NULL,
       operation_type TEXT NOT NULL,
@@ -374,6 +372,8 @@ function initializeSchema() {
     CREATE INDEX IF NOT EXISTS idx_fiscal_network_jobs_status_created
       ON fiscal_network_jobs(status, created_at);
   `);
+  // Desactivar perfiles heredados no admitidos y evitar que recuperen permisos al iniciar.
+  run("UPDATE app_users SET active=0,updated_at=CURRENT_TIMESTAMP WHERE role NOT IN ('admin','cajero')");
   persistDb();
 }
 async function initializeDatabase() {
