@@ -7602,7 +7602,8 @@ function openCashboxDlg(){
     if(!raw)return null;
     let normalized=raw;
     if(raw.includes(',')&&raw.includes('.'))normalized=raw.lastIndexOf(',')>raw.lastIndexOf('.')?raw.replace(/\\./g,'').replace(',','.'):raw.replace(/,/g,'');
-    else if(raw.includes(','))normalized=raw.replace(',','.');
+    else if(raw.includes(','))normalized=raw.replace(/\\./g,'').replace(',','.');
+    else if(/^\\d{1,3}(?:\\.\\d{3})+$/.test(raw))normalized=raw.replace(/\\./g,'');
     const value=Number(normalized);
     return Number.isFinite(value)&&value>=0?value:null;
   };
