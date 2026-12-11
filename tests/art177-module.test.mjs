@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const main=readFileSync(new URL('../public/main.js',import.meta.url),'utf8');
+const access=readFileSync(new URL('../public/access.js',import.meta.url),'utf8');
+const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const moduleCode=readFileSync(new URL('../public/art177.js',import.meta.url),'utf8');
+const css=readFileSync(new URL('../public/art177.css',import.meta.url),'utf8');
+
+test('Art. 177 module is loaded and exposed only through the administrator workspace',()=>{
+ assert.match(html,/\.\/art177\.js/);assert.match(html,/\.\/art177\.css/);
+ assert.match(access,/Art\. 177/);assert.match(access,/'Art\. 177':'art177'/);
+ assert.match(main,/data-tb=/);assert.match(main,/\['art177','Art\. 177'/);
+ assert.match(main,/artButton\.hidden=user\.role!=='admin'/);
+});
+
+test('operational and fiscal Art. 177 books read their respective independent ledgers',()=>{
+ assert.match(moduleCode,/data\.kardex/);assert.match(moduleCode,/data\.fiscalInventory\.movements/);
+ assert.match(moduleCode,/Art\. 177 Operativo/);assert.match(moduleCode,/Art\. 177 Fiscal/);
+ assert.match(moduleCode,/data\.products\.map/);
+});
+
+test('monthly consolidated report, movement book, inventory and reconciliation are available',()=>{
+ for(const label of ['Reporte consolidado mensual','Inventario','Libro de movimientos / Kardex','Conciliación','Historial de períodos'])assert.ok(moduleCode.includes(label));
+ assert.match(moduleCode,/function reconcile\(\)/);assert.match(moduleCode,/function monthly\(kind\)/);
+});
+
+test('saved period snapshots persist inside the existing local SQLite application state',()=>{
+ assert.match(main,/art177Periods:S\.art177Periods\|\|\[\]/);
+ assert.match(main,/S\.art177Periods=Array\.isArray\(d\.art177Periods\)\?d\.art177Periods:\[\]/);
+ assert.match(main,/savePeriod:async period=>/);
+ assert.match(moduleCode,/savePeriod\(/);
+});
+
+test('CSV export and print-to-PDF workflow are available without cloud services',()=>{
+ assert.match(moduleCode,/function exportCsv\(\)/);assert.match(moduleCode,/window\.print\(\)/);
+ assert.match(css,/@media print/);
+});
