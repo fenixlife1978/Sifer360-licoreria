@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
-test('v1.1.16 package, instalador y artefactos Windows usan una versión coherente', async () => {
+test('v1.1.17 candidata conserva los artefactos de instalación y la publicación oficial v1.1.16', async () => {
   const pkg = JSON.parse(await read('../package.json'));
   const builder = JSON.parse(await read('../electron-builder.json'));
   const [buildExe, desktop, validation, releaseNotes, access, releaseWorkflow] = await Promise.all([
@@ -16,7 +16,7 @@ test('v1.1.16 package, instalador y artefactos Windows usan una versión coheren
     read('../.github/workflows/release-v1.1.16.yml')
   ]);
 
-  assert.equal(pkg.version, '1.1.16');
+  assert.equal(pkg.version, '1.1.17');
   assert.equal(builder.portable.artifactName, 'SIFER360-${version}-Portable.exe');
   assert.equal(builder.nsis.artifactName, 'SIFER360-${version}-Instalador.exe');
   assert.match(buildExe, /sifer360-windows-v\$\{\{ steps\.version\.outputs\.value \}\}/);
