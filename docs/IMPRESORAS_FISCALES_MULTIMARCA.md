@@ -187,3 +187,22 @@ La retención de IVA solo se calcula si la empresa tiene confirmada la designaci
 El precio de venta se propone automáticamente cuando el producto tiene motor de precios en modo automático: usa el costo promedio proyectado después de la recepción y respeta el motor configurado (markup sobre costo, margen sobre venta o brecha BCV/paralelo). El usuario puede desactivar el cálculo automático por renglón y editar el precio manualmente. Las presentaciones y escalas de precio automático se actualizan junto al precio base.
 
 El registro conserva tipo de documento, elegibilidad de crédito fiscal, tasa BCV y fecha valor, importes en USD/Bs., retenciones, y precio de venta propuesto. La tasa y la retención quedan congeladas en la compra para que cambios posteriores de tasa o configuración no alteren operaciones históricas.
+
+
+## Perfiles multimodelo The Factory HKA
+
+La integración HKA se diseña como una familia extensible, no como una lista cerrada de impresoras. El administrador podrá identificar/configurar el nombre de cualquier modelo, pero la mera selección del fabricante o una respuesta ENQ válida no habilitan emisión.
+
+Cada perfil HKA aprobado se identifica por:
+- modelo exacto y alias comerciales;
+- versiones de firmware verificadas explícitamente (no se aceptan rangos inferidos);
+- transporte y parámetros seriales documentados;
+- versión del protocolo y comandos por función;
+- mapa de estados/errores para ese modelo y firmware;
+- identificadores fiscales de medios de pago y reglas de importes;
+- capacidades probadas por separado: factura, nota de crédito, anulación de documento abierto, reportes X/Z, pagos mixtos, moneda extranjera, IGTF y consulta del último documento;
+- referencia documental y evidencia de aceptación física con fecha.
+
+El registro de perfiles está en `electron/hka-model-profiles.cjs`. Un modelo todavía no catalogado, un firmware no identificado exactamente o un perfil sin aprobación física se clasifica como **solo diagnóstico**. La emisión permanece deshabilitada. No se heredan capacidades de otro modelo de la marca ni se supone que dos equipos que usan MIA-CINT-01 comparten comandos de cierre, mapas de pago o bits de estado.
+
+El esquema permite incorporar nuevos modelos sin cambiar la arquitectura del POS ni la base SQLite. Cada perfil se puede versionar y distribuir con una actualización de la aplicación; la configuración concreta del dispositivo (modelo/firmware detectados, puerto, serial fiscal y perfil asignado) se conserva localmente. La aprobación de un perfil no certifica automáticamente otros modelos o versiones de firmware.
