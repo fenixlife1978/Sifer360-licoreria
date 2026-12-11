@@ -7436,6 +7436,7 @@ function cashboxList(){
 }
 function persistCashboxes(boxes){localStorage.setItem(BOXES_STORAGE_KEY,JSON.stringify(boxes));}
 function showPosScreen(){
+  const openingPage=$('#cashOpeningPage');if(openingPage)openingPage.remove();
   const session=activeUser();
   if(session.role==='cajero'){
     const opening=readActiveOpening();
@@ -7583,25 +7584,71 @@ function openCashboxDlg(){
     }
     openWin({title:'Caja ya abierta · '+box,w:430,body:h('<div class="form"><h3>El turno ya está abierto</h3><p class="hint">Caja '+esc(box)+' · Apertura '+esc(fmtDT(existing.openedAt))+'</p><p>Para hacer el arqueo y cerrar la jornada, entra a Corte Z.</p></div>'),foot:[{label:'Ir al POS',primary:true,fn:()=>{showPosScreen();return true;}},{label:'Cerrar'}]});return;
   }
-  const body=h('<div class="form"><div class="hint">Registra y confirma los fondos físicos reales antes de vender. La apertura se asociará exclusivamente al usuario y a la caja asignada.</div><div class="newgrid"><div class="f"><label>'+(isCashier?'Cajero':'Administrador')+'</label><input class="fld" value="'+esc(user.name||user.username)+'" readonly></div><div class="f"><label>Caja asignada</label><input class="fld" value="'+esc(boxMeta.name+' ('+box+')')+'" readonly></div><div class="f"><label for="posOpenBs">Apertura inicial en efectivo (Bs.)</label><input class="fld r" id="posOpenBs" value="" placeholder="Ingrese monto, puede ser 0" inputmode="decimal" required></div><div class="f"><label for="posOpenUsd">Apertura inicial en efectivo (USD)</label><input class="fld r" id="posOpenUsd" value="" placeholder="Ingrese monto, puede ser 0" inputmode="decimal" required></div><div class="f"><label for="posOpenRate">Tasa BCV inicial (Bs./USD)</label><input class="fld r" id="posOpenRate" value="'+esc(nf(Number(S.cfg.rate)||0))+'" placeholder="Ingrese tasa BCV" inputmode="decimal" required></div></div><div class="hint" id="posOpenError" role="status"></div></div>');
-  const confirmOpening=async()=>{
-    const parse=v=>{const text=String(v??'').trim();if(!text)return null;const raw=text.replace(/\s/g,'').replace(/\./g,'').replace(',','.');const n=Number(raw);return Number.isFinite(n)&&n>=0?n:null;};
-    const bs=parse($('#posOpenBs',body).value),usd=parse($('#posOpenUsd',body).value),rate=parse($('#posOpenRate',body).value);
-    if(bs===null||usd===null||rate===null||rate<=0){$('#posOpenError',body).textContent='Complete los tres campos. Los fondos pueden ser 0,00; la tasa BCV debe ser mayor que cero.';return false;}
-    const openedAt=new Date().toISOString(),op={id:'OPEN-'+box.replace(/\W/g,'')+'-'+Date.now(),invoiceStart:'FAC-'+String(currentCajaInvoice()).padStart(8,'0'),cashier:user.name||user.username,username:user.username,cashbox:box,bs,usd,rate,openedAt,status:'abierta'};
+  const parseOpeningAmount=v=>{
+    const raw=String(v??'').trim().replace(/\\s/g,'');
+    if(!raw)return null;
+    let normalized=raw;
+    if(raw.includes(',')&&raw.includes('.'))normalized=raw.lastIndexOf(',')>raw.lastIndexOf('.')?raw.replace(/\\./g,'').replace(',','.'):raw.replace(/,/g,'');
+    else if(raw.includes(','))normalized=raw.replace(',','.');
+    const value=Number(normalized);
+    return Number.isFinite(value)&&value>=0?value:null;
+  };
+  const saveOpening=async(body,errorNode,button)=>{
+    const bs=parseOpeningAmount($('#posOpenBs',body).value),usd=parseOpeningAmount($('#posOpenUsd',body).value),rate=parseOpeningAmount($('#posOpenRate',body).value);
+    if(bs===null||usd===null||rate===null){
+      errorNode.textContent='Complete los tres campos. Los tres valores admiten 0,00.';
+      return false;
+    }
+    button.disabled=true;
+    const openedAt=new Date().toISOString(),op={id:'OPEN-'+box.replace(/\\W/g,'')+'-'+Date.now(),invoiceStart:'FAC-'+String(currentCajaInvoice()).padStart(8,'0'),cashier:user.name||user.username,username:user.username,cashbox:box,bs,usd,rate,openedAt,status:'abierta'};
     if(!Array.isArray(S.openings))S.openings=[];
+    const previousRate=S.cfg.rate;
     S.openings.push(op);
     S.cfg.rate=rate;
-    const persisted=await save();
-    if(!persisted||!persisted.ok){$('#posOpenError',body).textContent='SQLite/servidor no confirmó la apertura. No se habilitó el POS; revise la conexión y vuelva a intentar.';return false;}
+    let persisted;
+    try{persisted=await save();}catch(error){persisted={ok:false,error};}
+    if(!persisted||!persisted.ok){
+      S.openings=S.openings.filter(item=>item.id!==op.id);
+      S.cfg.rate=previousRate;
+      errorNode.textContent='SQLite no confirmó la apertura. El POS permanece bloqueado; revise el almacenamiento e inténtelo nuevamente.';
+      button.disabled=false;
+      return false;
+    }
     writeActiveOpening(op);
     try{localStorage.setItem('sifer360_bcv_rate',String(rate));}catch(e){}
     const context={username:user.username,name:user.name||user.username,role:user.role,cashbox:box,openingId:op.id,openedAt,bs,usd,rate,status:'abierta'};
-    sessionStorage.setItem('sifer360_active_box',JSON.stringify(context));sessionStorage.setItem('sifer360_active_opening',JSON.stringify(op));
+    sessionStorage.setItem('sifer360_active_box',JSON.stringify(context));
+    sessionStorage.setItem('sifer360_active_opening',JSON.stringify(op));
     if(!isCashier)localStorage.setItem('sifer360_active_box',JSON.stringify(context));
-    applyCashierWorkspace();showPosScreen();msg('Apertura de caja '+box+' confirmada en SQLite. Ya puedes operar en el POS.','ok');return true;
+    if(isCashier)applyCashierWorkspace();
+    showPosScreen();msg('Apertura de caja '+box+' confirmada en SQLite. Ya puedes operar en el POS.','ok');return true;
   };
-  openWin({title:(isCashier?'POS · Apertura obligatoria de caja ':'POS · Apertura de caja ')+box,w:560,body,foot:(isCashier?[]:[{label:'Cancelar'}]).concat([{label:'Confirmar apertura e ingresar al POS',primary:true,fn:confirmOpening}]),onClose:isCashier?()=>{}:undefined});
+  if(isCashier){
+    const main=$('.main'),left=$('.left'),dashboard=$('#adminDashboard');
+    if(!main)return;
+    if(left)left.hidden=true;
+    if(dashboard)dashboard.hidden=true;
+    main.classList.remove('dashboard-mode');
+    document.body.classList.add('cashier-pending');
+    let page=$('#cashOpeningPage');
+    if(page)page.remove();
+    page=document.createElement('section');
+    page.id='cashOpeningPage';
+    page.setAttribute('aria-labelledby','cashOpeningTitle');
+    page.style.cssText='display:flex;align-items:center;justify-content:center;width:100%;min-height:calc(100vh - 180px);padding:24px;box-sizing:border-box;';
+    page.innerHTML=h('<div style="width:min(100%,680px);background:var(--panel,#fff);border:1px solid var(--line,#dce3ea);border-radius:18px;padding:clamp(20px,4vw,36px);box-shadow:0 12px 36px rgba(20,40,60,.09)"><div style="font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted,#64748b);margin-bottom:10px">Inicio de jornada</div><h1 id="cashOpeningTitle" style="font-size:clamp(25px,4vw,34px);margin:0 0 8px;color:var(--text,#172b42)">Apertura de Caja</h1><p style="color:var(--muted,#64748b);margin:0 0 24px;line-height:1.5">Verifica tus datos y registra los fondos físicos iniciales. Debes completar los tres campos antes de ingresar al punto de venta.</p><div class="newgrid"><div class="f"><label for="posOpenCashier">Cajero</label><input class="fld" id="posOpenCashier" value="'+esc(user.name||user.username)+'" readonly></div><div class="f"><label for="posOpenBox">Nro. de caja asignada</label><input class="fld" id="posOpenBox" value="'+esc(boxMeta.name+' ('+box+')')+'" readonly></div><div class="f"><label for="posOpenBs">Apertura inicial en efectivo (Bs.)</label><input class="fld r" id="posOpenBs" value="" placeholder="0,00" inputmode="decimal" autocomplete="off" required></div><div class="f"><label for="posOpenUsd">Apertura inicial en efectivo (USD)</label><input class="fld r" id="posOpenUsd" value="" placeholder="0,00" inputmode="decimal" autocomplete="off" required></div><div class="f"><label for="posOpenRate">Tasa BCV inicial (Bs./USD)</label><input class="fld r" id="posOpenRate" value="'+esc(nf(Number(S.cfg.rate)||0))+'" placeholder="0,00" inputmode="decimal" autocomplete="off" required></div></div><div id="posOpenError" role="status" aria-live="polite" style="min-height:24px;color:#b42318;margin-top:12px"></div><button class="btn primary" id="btnConfirmCashOpening" type="button" style="width:100%;min-height:48px;margin-top:12px">Confirmar apertura y continuar</button><p style="font-size:12px;color:var(--muted,#64748b);margin:14px 0 0;text-align:center">El POS se habilitará únicamente después de confirmar el guardado local.</p></div>');
+    main.insertBefore(page,left||main.firstChild);
+    const button=$('#btnConfirmCashOpening',page),errorNode=$('#posOpenError',page);
+    button.addEventListener('click',()=>saveOpening(page,errorNode,button));
+    const first=$('#posOpenBs',page);if(first)first.focus();
+    return;
+  }
+  const body=h('<div class="form"><div class="hint">Registra y confirma los fondos físicos reales antes de vender. Los tres campos admiten cero (0).</div><div class="newgrid"><div class="f"><label>Administrador</label><input class="fld" value="'+esc(user.name||user.username)+'" readonly></div><div class="f"><label>Caja asignada</label><input class="fld" value="'+esc(boxMeta.name+' ('+box+')')+'" readonly></div><div class="f"><label for="posOpenBs">Apertura inicial en efectivo (Bs.)</label><input class="fld r" id="posOpenBs" value="" placeholder="0,00" inputmode="decimal" required></div><div class="f"><label for="posOpenUsd">Apertura inicial en efectivo (USD)</label><input class="fld r" id="posOpenUsd" value="" placeholder="0,00" inputmode="decimal" required></div><div class="f"><label for="posOpenRate">Tasa BCV inicial (Bs./USD)</label><input class="fld r" id="posOpenRate" value="'+esc(nf(Number(S.cfg.rate)||0))+'" placeholder="0,00" inputmode="decimal" required></div></div><div class="hint" id="posOpenError" role="status"></div></div>');
+  const confirmOpening=async()=>{
+    const errorNode=$('#posOpenError',body),button=$('.btn.primary',W&&W.el||document);
+    return saveOpening(body,errorNode,button);
+  };
+  openWin({title:'POS · Apertura de caja '+box,w:560,body,foot:[{label:'Cancelar'},{label:'Confirmar apertura e ingresar al POS',primary:true,fn:confirmOpening}]});
 }
 function applyCashierWorkspace(){
   const user=activeUser();
