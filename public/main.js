@@ -1355,30 +1355,43 @@ function inventoryAdjustmentDlg(){
     {id:'DEVOLUCION_PROVEEDOR',label:'Devolución a proveedor',dir:'OUT'},
     {id:'SOBRANTE',label:'Sobrante encontrado',dir:'IN'}
   ].filter(x=>user.role!=='cajero'||['COLABORACION','CONSUMO_PROPIO','DONACION'].includes(x.id));
-  const el=h('<div class="form"><div class="hint">Ajuste directo de existencias con trazabilidad en SQLite/Kardex. No genera factura ni modifica ventas o compras. Para una compra real use Registrar Compra de Mercancía.</div><div class="newgrid"><div class="f wide"><label for="ixProduct">Producto</label><select class="fld" id="ixProduct"></select></div><div class="f"><label for="ixConcept">Tipo de ajuste / movimiento</label><select class="fld" id="ixConcept">'+concepts.map(x=>'<option value="'+x.id+'">'+x.label+'</option>').join('')+'</select></div><div class="f"><label for="ixDirection">Dirección del movimiento</label><select class="fld" id="ixDirection" disabled><option value="IN">Entrada (+)</option><option value="OUT">Salida (−)</option></select></div><div class="f"><label for="ixQty">Cantidad</label><input class="fld r" id="ixQty" type="number" min="0.001" step="0.001" value="1"></div><div class="f wide"><label for="ixReason">Motivo / detalle editable y obligatorio</label><textarea class="fld" id="ixReason" rows="3" maxlength="500" placeholder="Describa el motivo, responsable, destinatario, soporte o detalle del ajuste"></textarea></div></div><div class="kpis" id="ixStock"></div><p class="hint">El movimiento guarda fecha, usuario, caja, tipo, dirección, cantidad, saldo posterior, costo promedio y motivo en Kardex.</p></div>');
+  const el=h('<div class="form"><div class="hint">Ajuste directo de existencias con trazabilidad en SQLite/Kardex. No genera factura ni modifica ventas o compras. Para una compra real use Registrar Compra de Mercancía.</div><div class="newgrid"><div class="f wide"><label for="ixProduct">Producto</label><select class="fld" id="ixProduct"></select></div><div class="f"><label for="ixConcept">Tipo de ajuste / movimiento</label><select class="fld" id="ixConcept">'+concepts.map(x=>'<option value="'+x.id+'">'+x.label+'</option>').join('')+'</select></div><div class="f"><label for="ixDirection">Dirección del movimiento</label><select class="fld" id="ixDirection" disabled><option value="IN">Entrada (+)</option><option value="OUT">Salida (−)</option></select></div><div class="f" id="ixFiscalWrap"><label for="ixFiscalQty">Cantidad de salida con origen fiscal</label><input class="fld r" id="ixFiscalQty" type="number" min="0" step="0.001" value="0"><small id="ixFiscalAvailable" class="hint">Existencia fiscal disponible: 0</small></div><div class="f"><label for="ixQty">Cantidad</label><input class="fld r" id="ixQty" type="number" min="0.001" step="0.001" value="1"></div><div class="f wide"><label for="ixReason">Motivo / detalle editable y obligatorio</label><textarea class="fld" id="ixReason" rows="3" maxlength="500" placeholder="Describa el motivo, responsable, destinatario, soporte o detalle del ajuste"></textarea></div></div><div class="kpis" id="ixStock"></div><p class="hint">El movimiento guarda fecha, usuario, caja, tipo, dirección, cantidad, saldo posterior, costo promedio y motivo en Kardex.</p></div>');
   const fill=()=>{
     $('#ixProduct',el).innerHTML=S.products.map(p=>'<option value="'+esc(p.code)+'"'+(p.code===selected?' selected':'')+'>'+esc(p.code)+' — '+esc(p.desc)+' · Existencia: '+fq(p.stock)+' '+esc(p.unit||'und')+'</option>').join('');
-    const p=prod(selected);$('#ixStock',el).innerHTML=p?'<div class="kpi"><span>Existencia actual</span><b>'+fq(p.stock)+' '+esc(p.unit||'und')+'</b></div><div class="kpi"><span>CPP unitario</span><b>'+usd(p.cost)+'</b></div>':'';
+    const p=prod(selected),fiscalBalance=(S.fiscalInventory?.balances||{})[selected]||{stock:0,cost:0};$('#ixStock',el).innerHTML=p?'<div class="kpi"><span>Existencia actual</span><b>'+fq(p.stock)+' '+esc(p.unit||'und')+'</b></div><div class="kpi"><span>Existencia fiscal</span><b>'+fq(fiscalBalance.stock||0)+' '+esc(p.unit||'und')+'</b></div><div class="kpi"><span>CPP unitario</span><b>'+usd(p.cost)+'</b></div>':'';$('#ixFiscalAvailable',el).textContent='Existencia fiscal disponible: '+fq(fiscalBalance.stock||0)+' '+(p?esc(p.unit||'und'):'');
   };
   $('#ixProduct',el).addEventListener('change',e=>{selected=e.target.value;fill();});
-  $('#ixConcept',el).addEventListener('change',e=>{const c=concepts.find(x=>x.id===e.target.value);if(c){$('#ixDirection',el).value=c.dir;$('#ixDirection',el).disabled=true;}});
-  fill();
+  const syncConcept=()=>{const c=concepts.find(x=>x.id===$('#ixConcept',el).value);if(c){$('#ixDirection',el).value=c.dir;$('#ixDirection',el).disabled=true;$('#ixFiscalWrap',el).hidden=c.dir!=='OUT';}};
+  $('#ixConcept',el).addEventListener('change',syncConcept);
+  fill();syncConcept();
   openWin({title:user.role==='cajero'?'Ajustes de caja · Autoconsumo, colaboración y donación':'Ajustes · Entradas, salidas y consumo',w:700,body:el,foot:[{label:'Cancelar'},{label:'Registrar ajuste en Kardex',primary:true,fn:async()=>{
-    const p=prod($('#ixProduct',el).value),qty=pn($('#ixQty',el).value),concept=$('#ixConcept',el).value,dir=$('#ixDirection',el).value,reason=$('#ixReason',el).value.trim();
+    const p=prod($('#ixProduct',el).value),qty=pn($('#ixQty',el).value),fiscalQty=pnZero($('#ixFiscalQty',el).value),concept=$('#ixConcept',el).value,dir=$('#ixDirection',el).value,reason=$('#ixReason',el).value.trim();
     if(user.role==='cajero'&&!['COLABORACION','CONSUMO_PROPIO','DONACION'].includes(concept)){msg('El cajero solo puede registrar autoconsumo, colaboración y donación.','bad');return false;}
     if(!p){msg('Seleccione un producto válido.','bad');return false;}
     if(!(qty>0)){msg('La cantidad debe ser mayor que cero.','bad');return false;}
+    if(fiscalQty===null){msg('La cantidad con origen fiscal debe ser cero o mayor.','bad');return false;}
+    if(dir!=='OUT'&&fiscalQty>0){msg('Solo las salidas permiten asignar cantidad de origen fiscal.','bad');return false;}
+    if(fiscalQty>qty+1e-9){msg('La cantidad de origen fiscal no puede superar la cantidad total del movimiento.','bad');return false;}
     if(!['IN','OUT'].includes(dir)){msg('Seleccione entrada o salida válida.','bad');return false;}
     const selectedConcept=concepts.find(x=>x.id===concept);if(!selectedConcept){msg('Seleccione un motivo de ajuste válido.','bad');return false;}if(dir!==selectedConcept.dir){msg('La dirección de '+selectedConcept.label+' debe ser '+(selectedConcept.dir==='OUT'?'salida (−)':'entrada (+)')+'.','bad');return false;}
     if(dir==='OUT'&&qty>Number(p.stock)){msg('Existencia insuficiente. Disponible: '+fq(p.stock)+' '+p.unit,'bad');return false;}
+    const fiscalBalance=(S.fiscalInventory?.balances||{})[p.code]||{stock:0,cost:0};
+    if(fiscalQty>Number(fiscalBalance.stock||0)+1e-9){msg('La cantidad fiscal supera la existencia fiscal disponible: '+fq(fiscalBalance.stock||0)+' '+p.unit+'.','bad');return false;}
     if(!reason){msg('El motivo/detalle editable es obligatorio.','bad');$('#ixReason',el).focus();return false;}
     const ts=Date.now(),before=Number(p.stock)||0,cost=Number(p.cost)||0,after=r2(dir==='IN'?before+qty:before-qty);
     const labels=Object.fromEntries(concepts.map(x=>[x.id,x.label]));
     const rollback=JSON.parse(JSON.stringify(S));
-    p.stock=after;
-    addKardex({ts,code:p.code,type:concept,dir,doc:'AJU-'+String(currentCaja()).replace(/\\W/g,'')+'-'+ts,party:labels[concept]+' · '+reason,cashbox:currentCaja(),qty,stockAfter:after,cost,user:user.name||user.username||currentCajero()});
+    const doc='AJU-'+String(currentCaja()).replace(/\\W/g,'')+'-'+ts;
+    try{
+      p.stock=after;
+      addKardex({ts,code:p.code,type:concept,dir,doc,party:labels[concept]+' · '+reason,cashbox:currentCaja(),qty,stockAfter:after,cost,user:user.name||user.username||currentCajero()});
+      if(fiscalQty>0){
+        const fiscalTypes={CONSUMO_PROPIO:'AUTOCONSUMO_FISCAL',COLABORACION:'COLABORACION_FISCAL',DONACION:'DONACION_FISCAL'};
+        window.SIFERInventoryLedgers.applyFiscalMovement(S,{eventId:'FISCAL-'+doc+':'+p.code,type:fiscalTypes[concept]||'RETIRO_FISCAL',dir:'OUT',code:p.code,qty:fiscalQty,cost:Number(fiscalBalance.cost??p.cost)||0,document:doc,reason,sourceId:doc,timestamp:ts,cashbox:currentCaja(),user:user.name||user.username||currentCajero()});
+      }
+    }catch(error){restoreStateSnapshotIfNeeded(null,rollback);msg('No se pudo registrar el movimiento dual: '+String(error&&error.message||error),'bad');return false;}
     const persisted=await save();if(!persisted||!persisted.ok){restoreStateSnapshotIfNeeded(persisted,rollback);msg('SQLite no confirmó el ajuste; se restauró el inventario durable.','bad');return false;}
-    renderAll();msg((dir==='IN'?'Entrada':'Salida')+' registrada en Kardex: '+fq(qty)+' '+p.unit+' de '+p.desc+'.','ok');closeWin();return true;
+    renderAll();msg((dir==='IN'?'Entrada':'Salida')+' registrada en Kardex'+(fiscalQty>0?' y libro fiscal ('+fq(fiscalQty)+' unidades fiscales)':'')+': '+fq(qty)+' '+p.unit+' de '+p.desc+'.','ok');closeWin();return true;
   }}],onOpen:()=>$('#ixProduct',el).focus()});
 }
 /* ---------- SECCIÓN DE CONTEO DE INVENTARIO CON FILTROS, MOTIVOS Y GUARDADO MASIVO ---------- */
