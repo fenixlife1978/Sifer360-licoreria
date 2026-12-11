@@ -790,6 +790,7 @@ function load(){
     (S.purchases||[]).forEach(p=>{if(!p.operationSourceId&&p.operationSourceId)p.operationSourceId=p.operationSourceId;delete p.operationSourceId;});
     if(Array.isArray(d.returns))S.returns=d.returns;
     S.fiscalInventory=d.fiscalInventory&&typeof d.fiscalInventory==='object'?d.fiscalInventory:{version:1,balances:{},movements:[]};
+    S.art177Periods=Array.isArray(d.art177Periods)?d.art177Periods:[];
     if(window.SIFERInventoryLedgers)window.SIFERInventoryLedgers.ensureFiscalInventory(S);
     if(Array.isArray(d.cxc))S.cxc=d.cxc;
     if(Array.isArray(d.cxp))S.cxp=d.cxp;
