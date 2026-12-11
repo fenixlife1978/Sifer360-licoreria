@@ -111,7 +111,8 @@ test('cashier opening requires all three explicit amounts and allows zero in eve
   assert.match(main,/if\(bs===null\|\|usd===null\|\|rate===null\)/);
   assert.match(main,/Los tres valores admiten 0,00/);
   assert.match(main,/return Number\.isFinite\(value\)&&value>=0\?value:null/);
-  assert.match(main,/raw\.lastIndexOf\(','\)>raw\.lastIndexOf\('\.'\)/);\n  assert.match(main,/normalized=raw\.replace/);
+  assert.ok(main.includes("raw.lastIndexOf(',')>raw.lastIndexOf('.')"));
+  assert.ok(main.includes("normalized=raw.replace"));
 });
 
 test('CxC payments carry a receipt number and trigger a printable receipt',()=>{
