@@ -6406,7 +6406,7 @@ async function fiscalPrinterConfigDlg(){
     hasar:{label:'Hasar',files:[]},
     cgtechs:{label:'CGtechs / Máquina Fiscal CG',files:[]}
   };
-  const readSavedDraft=boxId=>{const saved=(S.cfg.fiscalPrinters&&S.cfg.fiscalPrinters[boxId])||{};return{provider:saved.provider||'hka',catalogDriverId:saved.catalogDriverId||'',model:saved.model||'',firmwareVersion:saved.firmwareVersion||'',port:saved.port||'',diagnosticStatus:saved.diagnosticStatus||'pending',diagnosticAt:saved.diagnosticAt||null,baudRate:saved.baudRate||9600,dataBits:saved.dataBits||8,parity:saved.parity||(saved.provider==='hka'?'even':'none'),stopBits:saved.stopBits||1,timeoutMs:saved.timeoutMs||8000,bridgePath:saved.bridgePath||'',sdkPaths:Object.assign({},saved.sdkPaths||{}),enabled:saved.enabled===true};};
+  const readSavedDraft=boxId=>{const saved=(S.cfg.fiscalPrinters&&S.cfg.fiscalPrinters[boxId])||{};return{provider:saved.provider||'hka',catalogDriverId:saved.catalogDriverId||'',model:saved.model||'',firmwareVersion:saved.firmwareVersion||'',port:saved.port||'',diagnosticStatus:saved.diagnosticStatus||'pending',diagnosticAt:saved.diagnosticAt||null,baudRate:saved.baudRate||9600,dataBits:saved.dataBits||8,parity:saved.parity||((saved.provider||'hka')==='hka'?'even':'none'),stopBits:saved.stopBits||1,timeoutMs:saved.timeoutMs||8000,bridgePath:saved.bridgePath||'',sdkPaths:Object.assign({},saved.sdkPaths||{}),enabled:saved.enabled===true};};
   let draft=readSavedDraft(box);
   const drafts={[box]:draft};
   const boxOptions=boxes.map(x=>'<option value="'+esc(x.id)+'" '+(String(x.id)===box?'selected':'')+'>'+esc(x.id)+' — '+esc(x.name||('Caja '+x.id))+'</option>').join('');
