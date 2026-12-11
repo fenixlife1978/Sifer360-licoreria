@@ -41,7 +41,7 @@ function normalizeProfile(input={}){
   const parity=cleanText(input.parity||(provider.id==='hka'?'even':'none'),10).toLowerCase();if(!['none','even','odd','mark','space'].includes(parity))throw new Error('Paridad serial no válida.');
   const sdkPaths={};for(const filename of provider.sdkFiles){const candidate=cleanText(input.sdkPaths&&input.sdkPaths[filename],1024);if(candidate)sdkPaths[filename]=path.resolve(candidate);}
   const bridgePath=cleanText(input.bridgePath,1024);
-  return {provider:provider.id,model:cleanText(input.model,120),port,baudRate,dataBits,stopBits,parity,timeoutMs:Math.min(60000,Math.max(1000,Number(input.timeoutMs)||8000)),bridgePath:bridgePath?path.resolve(bridgePath):'',sdkPaths,enabled:input.enabled===true};
+  return {provider:provider.id,model:cleanText(input.model,120),firmwareVersion:cleanText(input.firmwareVersion,80),port,baudRate,dataBits,stopBits,parity,timeoutMs:Math.min(60000,Math.max(1000,Number(input.timeoutMs)||8000)),bridgePath:bridgePath?path.resolve(bridgePath):'',sdkPaths,enabled:input.enabled===true};
 }
 function getSdkStatus(profile){
   const normalized=normalizeProfile(profile),provider=providerInfo(normalized.provider);
