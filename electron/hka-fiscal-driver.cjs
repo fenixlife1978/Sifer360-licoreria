@@ -9,7 +9,13 @@ async function queryStatus(profile,options={}){
  const baud=Number(profile.baudRate||9600);if(!Number.isInteger(baud)||baud<300||baud>921600)throw new Error('Baud rate HKA inválido.');
  const exec=options.execFileAsync||require('node:util').promisify(require('node:child_process').execFile);
  const hex=Protocol.statusQuery().toString('hex');
- const script="$ErrorActionPreference='Stop'; $p=[System.IO.Ports.SerialPort]::new('"+port+"',"+baud+",[System.IO.Ports.Parity]::Even,8,[System.IO.Ports.StopBits]::One); try { $p.ReadTimeout="+Math.min(30000,Math.max(1000,Number(profile.timeoutMs)||5000))+"; $p.WriteTimeout=$p.ReadTimeout; $p.Open(); $p.DiscardInBuffer(); $p.Write([byte[]]@("+parseInt(hex.slice(0,2),16)+"),0,1); $b=New-Object byte[] 5; $n=0; while($n -lt 5){ $r=$p.Read($b,$n,5-$n); if($r -le 0){break}; $n+=$r }; if($n -ne 5){ throw ('Respuesta HKA incompleta: '+$n+' bytes') }; [Convert]::ToBase64String($b) } finally { if($p -and $p.IsOpen){$p.Close();$p.Dispose()} }";
+ const parityMap={none:'None',even:'Even',odd:'Odd'};
+ const parity=parityMap[String(profile.parity||'even').toLowerCase()];
+ if(!parity)throw new Error('Paridad serial HKA inválida.');
+ const dataBits=Number(profile.dataBits||8);if(![7,8].includes(dataBits))throw new Error('Bits de datos HKA inválidos.');
+ const stopBits=Number(profile.stopBits||1);if(![1,2].includes(stopBits))throw new Error('Bits de parada HKA inválidos.');
+ const stopBitsName=stopBits===1?'One':'Two';
+ const script="$ErrorActionPreference='Stop'; $p=[System.IO.Ports.SerialPort]::new('"+port+"',"+baud+",[System.IO.Ports.Parity]::"+parity+","+dataBits+",[System.IO.Ports.StopBits]::"+stopBitsName+"); try { $p.ReadTimeout="+Math.min(30000,Math.max(1000,Number(profile.timeoutMs)||5000))+"; $p.WriteTimeout=$p.ReadTimeout; $p.Open(); $p.DiscardInBuffer(); $p.Write([byte[]]@("+parseInt(hex.slice(0,2),16)+"),0,1); $b=New-Object byte[] 5; $n=0; while($n -lt 5){ $r=$p.Read($b,$n,5-$n); if($r -le 0){break}; $n+=$r }; if($n -ne 5){ throw ('Respuesta HKA incompleta: '+$n+' bytes') }; [Convert]::ToBase64String($b) } finally { if($p -and $p.IsOpen){$p.Close();$p.Dispose()} }";
  const {stdout}=await exec('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command',script],{windowsHide:true,timeout:Math.min(35000,Math.max(5000,Number(profile.timeoutMs)||5000)+3000),maxBuffer:65536});
  const response=Buffer.from(String(stdout||'').trim(),'base64');const decoded=Protocol.decodeStatusFrame(response);
  const modelResolution=ModelProfiles.resolveModel(profile.model,profile.firmwareVersion,options.modelProfiles||ModelProfiles.BUILTIN_PROFILES);
