@@ -39,3 +39,4 @@ test('CSV export and print-to-PDF workflow are available without cloud services'
  assert.match(moduleCode,/function exportCsv\(\)/);assert.match(moduleCode,/window\.print\(\)/);
  assert.match(css,/@media print/);
 });
+test('test installer is versioned 1.1.17 in package and lockfile',()=>{const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));const lock=JSON.parse(readFileSync(new URL('../package-lock.json',import.meta.url),'utf8'));assert.equal(pkg.version,'1.1.17');assert.equal(lock.version,'1.1.17');assert.equal(lock.packages[''].version,'1.1.17');});
