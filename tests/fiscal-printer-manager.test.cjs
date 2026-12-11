@@ -305,13 +305,32 @@ test('maps authenticated caja, cashier and terminal to PNP fiscal footer lines',
  assert.deepEqual(mapped.footerLines,['CAJA: 02','CAJERO: Cajero 02','TERMINAL: POS-02']);
 });
 
-test('HKA POS invoice validates item protocol and proceeds to the configured local bridge for real hardware emission',async()=>{
+test('HKA no transmite facturas: bloquea antes de construir comandos o invocar el puente',async()=>{
  const invoice={idempotencyKey:'SIFER-HKA-TEST-01',customer:{rif:'J-12345678-9',name:'Cliente'},lines:[{code:'123',description:'Producto',quantity:1,unitPriceVes:10,netVes:10,taxRate:0}],totals:{taxableBaseVes:10,totalVes:10},payments:[{id:'cash',amount:10}]};
- await assert.rejects(()=>manager.emitInvoice({provider:'hka',model:'HKA80',port:'COM4',enabled:true,bridgePath:path.join(os.tmpdir(),'hka-bridge-not-installed.exe')},invoice,{platform:'win32'}),error=>{
-  assert.match(error.message,/Puente fiscal local no encontrado/);assert.equal(error.outcomeUnknown,undefined);return true;
+ await assert.rejects(()=>manager.emitInvoice({provider:'hka',model:'HKA80',port:'COM4',enabled:true,bridgePath:path.join(os.tmpdir(),'hka-bridge-not-installed.exe')},invoice,{platform:'win32',execFileAsync:async()=>{throw new Error('No debe invocar el puente ni el hardware');}}),error=>{
+  assert.match(error.message,/Emisión HKA bloqueada de forma preventiva/);
+  assert.equal(error.outcomeUnknown,false);
+  assert.equal(error.doNotRetry,true);
+  return true;
  });
 });
-test('HKA POS invoice rejects unsupported tax rate before any hardware call',async()=>{
+test('HKA no anuncia emisión lista aunque el puente declare que el equipo puede emitir',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sifer-hka-ready-'));
+ try{
+  const dll=path.join(dir,'TfhkaNet.dll'),bridge=path.join(dir,'bridge.exe');
+  fs.writeFileSync(dll,'fixture');fs.writeFileSync(bridge,'fixture');
+  const result=await manager.checkFiscalReadiness({provider:'hka',model:'HKA80',port:'COM4',enabled:true,bridgePath:bridge,sdkPaths:{'TfhkaNet.dll':dll}},{platform:'win32',bridgeProbe:async()=>({deviceConnected:true,fiscalReady:true,canEmitFiscalDocuments:true})});
+  assert.equal(result.ready,false);
+  assert.equal(result.deviceConnected,true);
+  assert.equal(result.canEmitFiscalDocuments,false);
+  assert.match(result.message,/conciliación S2/);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+test('HKA incomplete tax/payment data is blocked before any hardware call',async()=>{
  const invoice={idempotencyKey:'SIFER-HKA-TEST-02',customer:{name:'Cliente'},lines:[{description:'Producto',quantity:1,unitPriceVes:10,netVes:10,taxRate:12}],totals:{taxableBaseVes:10,totalVes:10},payments:[{id:'cash',amount:10}]};
- await assert.rejects(()=>manager.emitInvoice({provider:'hka',model:'HKA80',port:'COM4',enabled:true},invoice,{platform:'win32',execFileAsync:async()=>{throw new Error('No debe llamar hardware');}}),/Alícuota 12%/);
+ await assert.rejects(()=>manager.emitInvoice({provider:'hka',model:'HKA80',port:'COM4',enabled:true},invoice,{platform:'win32',execFileAsync:async()=>{throw new Error('No debe llamar hardware');}}),error=>{
+  assert.match(error.message,/Emisión HKA bloqueada de forma preventiva/);
+  assert.equal(error.outcomeUnknown,false);
+  return true;
+ });
 });
