@@ -18,6 +18,7 @@ test('operational and fiscal Art. 177 books read their respective independent le
  assert.match(moduleCode,/data\.kardex/);assert.match(moduleCode,/data\.fiscalInventory\.movements/);
  assert.match(moduleCode,/Art\. 177 Operativo/);assert.match(moduleCode,/Art\. 177 Fiscal/);
  assert.match(moduleCode,/data\.products\.map/);
+ assert.doesNotThrow(()=>new Function(moduleCode),'Art. 177 module must be valid JavaScript');
 });
 
 test('monthly consolidated report, movement book, inventory and reconciliation are available',()=>{
