@@ -22,7 +22,7 @@ test('registra las familias fiscales solicitadas y sus SDK esperados', () => {
 });
 
 test('normaliza configuración COM y parámetros seriales', () => {
-  const p = manager.normalizeProfile({provider:'hka',model:'HKA80',port:'com7',baudRate:9600,dataBits:8,parity:'none',stopBits:1});
+  const p = manager.normalizeProfile({provider:'hka',model:'HKA80',port:'com7',baudRate:9600,dataBits:8,stopBits:1});
   assert.equal(p.port, 'COM7');
   assert.equal(p.provider, 'hka');
   assert.equal(p.baudRate, 9600);
@@ -50,7 +50,7 @@ test('informa qué SDK está presente sin fingir que el adaptador está listo', 
   }
 });
 
-test('la emisión exige clave idempotente y puente autorizado', async () => {
+test('la emisión HKA exige clave idempotente y permanece bloqueada hasta completar el perfil fiscal', async () => {
   await assert.rejects(() => manager.emitInvoice(
     {provider:'hka',port:'COM4'},
     {total:10}
@@ -58,7 +58,12 @@ test('la emisión exige clave idempotente y puente autorizado', async () => {
   await assert.rejects(() => manager.emitInvoice(
     {provider:'hka',model:'HKA80',port:'COM4'},
     {idempotencyKey:'sale-01',customer:{name:'Cliente'},lines:[{description:'Producto',quantity:1,unitPriceVes:10,netVes:10,taxRate:0}],totals:{taxableBaseVes:10,totalVes:10},payments:[]}
-  ), /Puente fiscal local no encontrado/);
+  ), error => {
+    assert.match(error.message,/Emisión HKA bloqueada de forma preventiva/);
+    assert.equal(error.outcomeUnknown,false);
+    assert.equal(error.doNotRetry,true);
+    return true;
+  });
 });
 
 
