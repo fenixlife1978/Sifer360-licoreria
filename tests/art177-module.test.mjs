@@ -44,7 +44,7 @@ test('test installer is versioned 1.1.17 in package and lockfile',()=>{const pkg
 
 test('historical Art. 177 periods retain the source data needed to reproduce the official planilla',()=>{
  assert.match(moduleCode,/function officialPlanilla\(kind,source=data\)/);
- assert.match(moduleCode,/ledgerRows, snapshot:\{cfg:data\.cfg,products:data\.products,fiscalInventory:data\.fiscalInventory\}/);
+ assert.match(moduleCode,/ledgerRows,snapshot:\{cfg:data\.cfg,products:data\.products,fiscalInventory:data\.fiscalInventory\}/);
  assert.match(moduleCode,/selectedSnapshot\.snapshot/);
  assert.match(moduleCode,/const initialCost=lastBefore\?n\(lastBefore\.cost\):first\?n\(first\.cost\)/);
  assert.match(moduleCode,/Exportar CSV/);
