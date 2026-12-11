@@ -22,11 +22,12 @@ test('registra las familias fiscales solicitadas y sus SDK esperados', () => {
 });
 
 test('normaliza configuración COM y parámetros seriales', () => {
-  const p = manager.normalizeProfile({provider:'hka',model:'HKA80',port:'com7',baudRate:9600,dataBits:8,stopBits:1});
+  const p = manager.normalizeProfile({provider:'hka',model:'HKA80',firmwareVersion:'FW-2.1',port:'com7',baudRate:9600,dataBits:8,stopBits:1});
   assert.equal(p.port, 'COM7');
   assert.equal(p.provider, 'hka');
   assert.equal(p.baudRate, 9600);
   assert.equal(p.parity, 'even', 'HKA debe usar paridad par por defecto (8E1)');
+  assert.equal(p.firmwareVersion, 'FW-2.1');
 });
 
 test('rechaza puertos COM y protocolos seriales inválidos', () => {
