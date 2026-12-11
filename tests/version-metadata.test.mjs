@@ -25,13 +25,13 @@ test('v1.1.17 candidata conserva los artefactos de instalación y la publicació
   assert.match(validation, /SIFER360_GOOGLE_OAUTH_CLIENT_ID/);
   assert.match(releaseNotes, /# SIFER360 LICORERÍA v1\.1\.16/);
   /* La etiqueta visible del login no puede quedar en una versión anterior. */
-  assert.match(access, /Versión 1\.1\.14/);
+  assert.match(access, /Versión 1\.1\.17/);
   assert.match(releaseWorkflow, /SIFER360-1\.1\.16-Instalador\.exe/);
   assert.match(releaseWorkflow, /\.release-trigger-v1\.1\.16/);
   assert.doesNotMatch(access, /Versión 1\.0\./);
 });
 
-test('v1.1.16 conserva SQLite como autoridad y permite solo respaldos cifrados opcionales', async () => {
+test('v1.1.17 candidata conserva SQLite como autoridad y permite solo respaldos cifrados opcionales', async () => {
   const main = await read('../electron/main.cjs');
   const preload = await read('../electron/preload.cjs');
   const renderer = await read('../public/main.js');
