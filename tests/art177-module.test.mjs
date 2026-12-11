@@ -56,3 +56,13 @@ test('fiscal Art. 177 never substitutes operational stock or cost when historica
  assert.ok(moduleCode.includes("firstAfter?n(firstAfter.stockBefore):(kind==='fiscal'?n((source.fiscalInventory?.balances||{})[p.code]?.stock):n(p.stock))"));
  assert.ok(moduleCode.includes("costo:tab==='fiscal'?n((data.fiscalInventory.balances||{})[p.code]?.cost??p.cost):n(p.cost)"));
 });
+
+test('operational CONSUMO_PROPIO and fiscal AUTOCONSUMO_FISCAL both feed the Art. 177 autoconsumption column',()=>{
+ assert.match(moduleCode,/t\.includes\('AUTOCONSUMO'\)\|\|t\.includes\('CONSUMO_PROPIO'\)/);
+ assert.match(main,/CONSUMO_PROPIO:'AUTOCONSUMO_FISCAL'/);
+});
+test('collaboration and donation fiscal exits remain traceable as withdrawals, not sales',()=>{
+ assert.match(main,/COLABORACION:'COLABORACION_FISCAL'/);
+ assert.match(main,/DONACION:'DONACION_FISCAL'/);
+ assert.match(moduleCode,/else\{withdraw\+=m\.out;withdrawValue\+=value;\}/);
+});
