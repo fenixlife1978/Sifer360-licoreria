@@ -209,12 +209,19 @@ async function emitInvoice(profile,invoice,options={}){
     }
     return {ok:true,fiscalDocumentNumber:issued.fiscalDocumentNumber,fiscalSerial:issued.fiscalSerial,authorization:'',raw:issued};
   }
-  const hkaCommands=normalized.provider==='hka'?HKAInvoiceCommands.buildInvoiceItemCommands(normalized,invoice):undefined;
+  if (normalized.provider === 'hka') {
+    const error = new Error(
+      'Emisión HKA bloqueada de forma preventiva: falta completar y validar el cierre fiscal, ' +
+      'la identificación de cada medio de pago por modelo/firmware y la conciliación S2. ' +
+      'La conexión o respuesta del puente no autoriza a emitir ni a reintentar esta factura.'
+    );
+    error.outcomeUnknown = false;
+    error.doNotRetry = true;
+    throw error;
+  }
+  const hkaCommands=undefined;
   const bematechCalls=normalized.provider==='bematech'?BematechInvoiceCommands.buildInvoiceCalls(normalized,invoice):undefined;
   const epsonCalls=normalized.provider==='epson'?EpsonInvoiceCommands.buildInvoiceCalls(normalized,invoice):undefined;
-  // HKA emisión habilitada para prueba con impresora real: el puente fiscal oficial
-  // recibe la factura completa y los comandos documentados. Su respuesta se concilia
-  // abajo; no se considera emitida si faltan número fiscal o serial de máquina.
   const response=await runBridge(normalized,'emitInvoice',{...invoice,requestId,...(hkaCommands?{hkaCommands,hkaProtocol:'MIA-CINT-01'}:{}),...(bematechCalls?{bematechCalls,bematechSdk:'BemaFI32.dll',bematechProtocol:'BemaFI32-ECF'}:{}),...(epsonCalls?{epsonCalls,epsonSdk:'EpsonFiscalInterface.dll',epsonProtocol:'EpsonFiscalInterface-01.09.00'}:{})},options);
   if(response&&response.ok===false){const error=new Error(cleanText(response.error||response.message,500)||'El puente fiscal rechazó la emisión.');error.outcomeUnknown=response.outcomeUnknown===true;error.doNotRetry=response.doNotRetry===true;throw error;}
   const fiscalDocumentNumber=cleanText(response.fiscalDocumentNumber||response.documentNumber,80),fiscalSerial=cleanText(response.fiscalSerial||response.serialNumber,100);
@@ -377,6 +384,7 @@ async function checkFiscalReadiness(profile,options={}){
   const bridgeProbe=options.bridgeProbe||((normalized)=>runBridge(normalized,'status',{requestId:crypto.randomUUID()},options));
   const bridge=await bridgeProbe(p,options);
   if(!bridge||bridge.deviceConnected!==true||bridge.fiscalReady!==true||bridge.canEmitFiscalDocuments!==true)return{ready:false,message:'El puente fiscal no confirmó dispositivo conectado, estado fiscal listo y capacidad real de emitir documentos fiscales.'};
+  if(p.provider==='hka')return{ready:false,provider:p.provider,model:p.model,port:p.port,deviceConnected:true,fiscalReady:true,canEmitFiscalDocuments:false,message:'HKA responde al diagnóstico, pero SIFER360 mantiene bloqueada la emisión fiscal hasta completar el cierre/pagos por modelo y validar la conciliación S2. La conexión no equivale a disponibilidad de emisión.'};
   return{ready:true,provider:p.provider,model:p.model,port:p.port,architectureVerified:sdk.architectureVerified,architectureIssues:sdk.architectureIssues,message:sdk.architectureVerified?'Impresora fiscal conectada, operativa y habilitada para emitir documentos fiscales.':'La comunicación real confirmó la impresora y la capacidad de emisión. Advertencia de arquitectura: '+(sdk.architectureIssues||[]).join(' ')};
  } catch(error) {
   return{ready:false,message:'No se pudo validar la impresora fiscal: '+(error&&error.message?error.message:String(error))};
