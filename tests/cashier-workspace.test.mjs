@@ -6,13 +6,17 @@ const main=readFileSync(new URL('../public/main.js',import.meta.url),'utf8');
 const access=readFileSync(new URL('../public/access.js',import.meta.url),'utf8');
 const css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
 
-test('cashier login opens POS and applies restricted permissions before cash opening',()=>{
+test('cashier login opens a dedicated first cash-opening page before POS',()=>{
   assert.match(access,/window\.SIFERCashier\.start\(active\)/);
   assert.match(main,/window\.SIFERCashier=\{start:function\(user\)/);
-  assert.match(main,/window\.SIFERAccess&&window\.SIFERAccess\.applyPermissions\)window\.SIFERAccess\.applyPermissions\(user\|\|activeUser\(\)\)/);
-  assert.match(main,/POS · Apertura obligatoria de caja/);
-  assert.match(main,/onClose:isCashier\?\(\)=>\{\}:undefined/);
-  assert.match(main,/Confirmar apertura e ingresar al POS/);
+  assert.match(main,/page\.id='cashOpeningPage'/);
+  assert.match(main,/Apertura de Caja/);
+  assert.match(main,/btnConfirmCashOpening/);
+  assert.match(main,/Confirmar apertura y continuar/);
+  assert.match(main,/page\.appendChild\(h\(/);
+  assert.match(main,/main\.insertBefore\(page,left\|\|main\.firstChild\)/);
+  assert.match(main,/cashOpeningPage/);
+  assert.doesNotMatch(main,/POS · Apertura obligatoria de caja/);
 });
 
 test('cashier POS is blocked until an opening matches the logged-in cashier and assigned box',()=>{
@@ -72,7 +76,8 @@ test('cashier can register justified collaboration, own consumption and donation
   assert.match(main,/if\(dir==='OUT'&&qty>Number\(p\.stock\)\)/);
   assert.match(main,/if\(!reason\)/);
   assert.match(main,/p\.stock=after/);
-  assert.match(main,/addKardex\(\{ts,code:p\.code,type:concept,dir,doc:'AJU-'[\s\S]*?cost,user:user\.name\|\|user\.username\|\|currentCajero\(\)\}\)/);
+  assert.match(main,/const doc='AJU-'/);
+  assert.match(main,/addKardex\(\{ts,code:p\.code,type:concept,dir,doc,party:/);
   assert.match(main,/SQLite no confirmó el ajuste/);
 });
 
@@ -100,10 +105,14 @@ test('cashier inventory adjustments expose only autoconsumo, collaboration and d
   assert.match(main,/El cajero solo puede registrar autoconsumo, colaboración y donación/);
 });
 
-test('cashier opening requires explicit amounts while allowing zero funds',()=>{
-  assert.match(main,/placeholder="Ingrese monto, puede ser 0"/);
-  assert.match(main,/if\(bs===null\|\|usd===null\|\|rate===null\|\|rate<=0\)/);
-  assert.match(main,/Los fondos pueden ser 0,00/);
+test('cashier opening requires all three explicit amounts and allows zero in every field',()=>{
+  assert.ok(main.includes('id="posOpenRate" value="" placeholder="0,00"'));
+  assert.match(main,/placeholder="0,00"/);
+  assert.match(main,/if\(bs===null\|\|usd===null\|\|rate===null\)/);
+  assert.match(main,/Los tres valores admiten 0,00/);
+  assert.match(main,/return Number\.isFinite\(value\)&&value>=0\?value:null/);
+  assert.ok(main.includes("raw.lastIndexOf(',')>raw.lastIndexOf('.')"));
+  assert.ok(main.includes("normalized=raw.replace"));
 });
 
 test('CxC payments carry a receipt number and trigger a printable receipt',()=>{
@@ -113,3 +122,15 @@ test('CxC payments carry a receipt number and trigger a printable receipt',()=>{
   assert.match(main,/printCxcPaymentReceipt\(item,savedPayment\)/);
   assert.match(main,/printCxcPaymentReceipt\(item,receiptPayments\)/);
 });
+
+test('cashier opening page remains interactive while toolbar and POS stay locked',()=>{
+  assert.ok(css.includes('body.cashier-pending .main #cashOpeningPage{visibility:visible!important;pointer-events:auto!important;}'));
+  assert.ok(css.includes('body.cashier-pending #toolbar,body.cashier-pending .main{visibility:hidden!important;pointer-events:none!important;}'));
+});
+test('failed SQLite opening save rolls back in-memory opening and restores the previous BCV rate',()=>{
+  assert.ok(main.includes('const previousRate=S.cfg.rate;'));
+  assert.ok(main.includes("S.openings=S.openings.filter(item=>item.id!==op.id);"));
+  assert.ok(main.includes('S.cfg.rate=previousRate;'));
+  assert.ok(main.includes('POS permanece bloqueado'));
+});
+

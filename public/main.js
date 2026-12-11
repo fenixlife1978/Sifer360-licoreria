@@ -223,7 +223,7 @@ function seed(){
     suppliers:[],
     sales:[],held:[],purchases:[],returns:[],fiscalInventory:{version:1,balances:{},movements:[]},cxc:[],cxp:[],cortesZ:[],openings:[],movimientosCaja:[],kardex:[],counts:[],
     lotesSudeban:[],retencionesIva:[],retencionesIslr:[],cambiosDivisas:[],rateAudit:[],bcvRates:{},casheaMovimientos:[],casheaLiquidaciones:[],documents:[],fiscalPrinterJobs:[],
-    invoice:1,purchaseSeq:1,countSeq:1,
+    invoice:1,purchaseSeq:1,countSeq:1,art177Periods:[],
     cart:[],sel:-1,cat:'Todas',query:'',catSel:null
   };
   S.client=S.clients[0];
@@ -234,7 +234,7 @@ function stateSnapshot(){
     sales:S.sales,held:S.held,purchases:S.purchases,returns:S.returns||[],fiscalInventory:S.fiscalInventory||{version:1,balances:{},movements:[]},cxc:S.cxc,cxp:S.cxp,cortesZ:S.cortesZ||[],openings:S.openings||[],movimientosCaja:S.movimientosCaja||[],
     kardex:S.kardex,counts:S.counts,lotesSudeban:S.lotesSudeban,retencionesIva:S.retencionesIva,retencionesIslr:S.retencionesIslr||[],cambiosDivisas:S.cambiosDivisas,rateAudit:S.rateAudit||[],bcvRates:S.bcvRates||{},
     casheaMovimientos:S.casheaMovimientos||[],casheaLiquidaciones:S.casheaLiquidaciones||[],documents:S.documents||[],fiscalPrinterJobs:S.fiscalPrinterJobs||[],
-    invoice:S.invoice,purchaseSeq:S.purchaseSeq,countSeq:S.countSeq
+    invoice:S.invoice,purchaseSeq:S.purchaseSeq,countSeq:S.countSeq,art177Periods:S.art177Periods||[]
   };
 }
 function persistenceError(err){
@@ -790,6 +790,7 @@ function load(){
     (S.purchases||[]).forEach(p=>{if(!p.operationSourceId&&p.operationSourceId)p.operationSourceId=p.operationSourceId;delete p.operationSourceId;});
     if(Array.isArray(d.returns))S.returns=d.returns;
     S.fiscalInventory=d.fiscalInventory&&typeof d.fiscalInventory==='object'?d.fiscalInventory:{version:1,balances:{},movements:[]};
+    S.art177Periods=Array.isArray(d.art177Periods)?d.art177Periods:[];
     if(window.SIFERInventoryLedgers)window.SIFERInventoryLedgers.ensureFiscalInventory(S);
     if(Array.isArray(d.cxc))S.cxc=d.cxc;
     if(Array.isArray(d.cxp))S.cxp=d.cxp;
@@ -1354,30 +1355,43 @@ function inventoryAdjustmentDlg(){
     {id:'DEVOLUCION_PROVEEDOR',label:'Devolución a proveedor',dir:'OUT'},
     {id:'SOBRANTE',label:'Sobrante encontrado',dir:'IN'}
   ].filter(x=>user.role!=='cajero'||['COLABORACION','CONSUMO_PROPIO','DONACION'].includes(x.id));
-  const el=h('<div class="form"><div class="hint">Ajuste directo de existencias con trazabilidad en SQLite/Kardex. No genera factura ni modifica ventas o compras. Para una compra real use Registrar Compra de Mercancía.</div><div class="newgrid"><div class="f wide"><label for="ixProduct">Producto</label><select class="fld" id="ixProduct"></select></div><div class="f"><label for="ixConcept">Tipo de ajuste / movimiento</label><select class="fld" id="ixConcept">'+concepts.map(x=>'<option value="'+x.id+'">'+x.label+'</option>').join('')+'</select></div><div class="f"><label for="ixDirection">Dirección del movimiento</label><select class="fld" id="ixDirection" disabled><option value="IN">Entrada (+)</option><option value="OUT">Salida (−)</option></select></div><div class="f"><label for="ixQty">Cantidad</label><input class="fld r" id="ixQty" type="number" min="0.001" step="0.001" value="1"></div><div class="f wide"><label for="ixReason">Motivo / detalle editable y obligatorio</label><textarea class="fld" id="ixReason" rows="3" maxlength="500" placeholder="Describa el motivo, responsable, destinatario, soporte o detalle del ajuste"></textarea></div></div><div class="kpis" id="ixStock"></div><p class="hint">El movimiento guarda fecha, usuario, caja, tipo, dirección, cantidad, saldo posterior, costo promedio y motivo en Kardex.</p></div>');
+  const el=h('<div class="form"><div class="hint">Ajuste directo de existencias con trazabilidad en SQLite/Kardex. No genera factura ni modifica ventas o compras. Para una compra real use Registrar Compra de Mercancía.</div><div class="newgrid"><div class="f wide"><label for="ixProduct">Producto</label><select class="fld" id="ixProduct"></select></div><div class="f"><label for="ixConcept">Tipo de ajuste / movimiento</label><select class="fld" id="ixConcept">'+concepts.map(x=>'<option value="'+x.id+'">'+x.label+'</option>').join('')+'</select></div><div class="f"><label for="ixDirection">Dirección del movimiento</label><select class="fld" id="ixDirection" disabled><option value="IN">Entrada (+)</option><option value="OUT">Salida (−)</option></select></div><div class="f" id="ixFiscalWrap"><label for="ixFiscalQty">Cantidad de salida con origen fiscal</label><input class="fld r" id="ixFiscalQty" type="number" min="0" step="0.001" value="0"><small id="ixFiscalAvailable" class="hint">Existencia fiscal disponible: 0</small></div><div class="f"><label for="ixQty">Cantidad</label><input class="fld r" id="ixQty" type="number" min="0.001" step="0.001" value="1"></div><div class="f wide"><label for="ixReason">Motivo / detalle editable y obligatorio</label><textarea class="fld" id="ixReason" rows="3" maxlength="500" placeholder="Describa el motivo, responsable, destinatario, soporte o detalle del ajuste"></textarea></div></div><div class="kpis" id="ixStock"></div><p class="hint">El movimiento guarda fecha, usuario, caja, tipo, dirección, cantidad, saldo posterior, costo promedio y motivo en Kardex.</p></div>');
   const fill=()=>{
     $('#ixProduct',el).innerHTML=S.products.map(p=>'<option value="'+esc(p.code)+'"'+(p.code===selected?' selected':'')+'>'+esc(p.code)+' — '+esc(p.desc)+' · Existencia: '+fq(p.stock)+' '+esc(p.unit||'und')+'</option>').join('');
-    const p=prod(selected);$('#ixStock',el).innerHTML=p?'<div class="kpi"><span>Existencia actual</span><b>'+fq(p.stock)+' '+esc(p.unit||'und')+'</b></div><div class="kpi"><span>CPP unitario</span><b>'+usd(p.cost)+'</b></div>':'';
+    const p=prod(selected),fiscalBalance=(S.fiscalInventory?.balances||{})[selected]||{stock:0,cost:0};$('#ixStock',el).innerHTML=p?'<div class="kpi"><span>Existencia actual</span><b>'+fq(p.stock)+' '+esc(p.unit||'und')+'</b></div><div class="kpi"><span>Existencia fiscal</span><b>'+fq(fiscalBalance.stock||0)+' '+esc(p.unit||'und')+'</b></div><div class="kpi"><span>CPP unitario</span><b>'+usd(p.cost)+'</b></div>':'';$('#ixFiscalAvailable',el).textContent='Existencia fiscal disponible: '+fq(fiscalBalance.stock||0)+' '+(p?esc(p.unit||'und'):'');
   };
   $('#ixProduct',el).addEventListener('change',e=>{selected=e.target.value;fill();});
-  $('#ixConcept',el).addEventListener('change',e=>{const c=concepts.find(x=>x.id===e.target.value);if(c){$('#ixDirection',el).value=c.dir;$('#ixDirection',el).disabled=true;}});
-  fill();
+  const syncConcept=()=>{const c=concepts.find(x=>x.id===$('#ixConcept',el).value);if(c){$('#ixDirection',el).value=c.dir;$('#ixDirection',el).disabled=true;$('#ixFiscalWrap',el).hidden=c.dir!=='OUT';}};
+  $('#ixConcept',el).addEventListener('change',syncConcept);
+  fill();syncConcept();
   openWin({title:user.role==='cajero'?'Ajustes de caja · Autoconsumo, colaboración y donación':'Ajustes · Entradas, salidas y consumo',w:700,body:el,foot:[{label:'Cancelar'},{label:'Registrar ajuste en Kardex',primary:true,fn:async()=>{
-    const p=prod($('#ixProduct',el).value),qty=pn($('#ixQty',el).value),concept=$('#ixConcept',el).value,dir=$('#ixDirection',el).value,reason=$('#ixReason',el).value.trim();
+    const p=prod($('#ixProduct',el).value),qty=pn($('#ixQty',el).value),fiscalQty=pnZero($('#ixFiscalQty',el).value),concept=$('#ixConcept',el).value,dir=$('#ixDirection',el).value,reason=$('#ixReason',el).value.trim();
     if(user.role==='cajero'&&!['COLABORACION','CONSUMO_PROPIO','DONACION'].includes(concept)){msg('El cajero solo puede registrar autoconsumo, colaboración y donación.','bad');return false;}
     if(!p){msg('Seleccione un producto válido.','bad');return false;}
     if(!(qty>0)){msg('La cantidad debe ser mayor que cero.','bad');return false;}
+    if(fiscalQty===null){msg('La cantidad con origen fiscal debe ser cero o mayor.','bad');return false;}
+    if(dir!=='OUT'&&fiscalQty>0){msg('Solo las salidas permiten asignar cantidad de origen fiscal.','bad');return false;}
+    if(fiscalQty>qty+1e-9){msg('La cantidad de origen fiscal no puede superar la cantidad total del movimiento.','bad');return false;}
     if(!['IN','OUT'].includes(dir)){msg('Seleccione entrada o salida válida.','bad');return false;}
     const selectedConcept=concepts.find(x=>x.id===concept);if(!selectedConcept){msg('Seleccione un motivo de ajuste válido.','bad');return false;}if(dir!==selectedConcept.dir){msg('La dirección de '+selectedConcept.label+' debe ser '+(selectedConcept.dir==='OUT'?'salida (−)':'entrada (+)')+'.','bad');return false;}
     if(dir==='OUT'&&qty>Number(p.stock)){msg('Existencia insuficiente. Disponible: '+fq(p.stock)+' '+p.unit,'bad');return false;}
+    const fiscalBalance=(S.fiscalInventory?.balances||{})[p.code]||{stock:0,cost:0};
+    if(fiscalQty>Number(fiscalBalance.stock||0)+1e-9){msg('La cantidad fiscal supera la existencia fiscal disponible: '+fq(fiscalBalance.stock||0)+' '+p.unit+'.','bad');return false;}
     if(!reason){msg('El motivo/detalle editable es obligatorio.','bad');$('#ixReason',el).focus();return false;}
     const ts=Date.now(),before=Number(p.stock)||0,cost=Number(p.cost)||0,after=r2(dir==='IN'?before+qty:before-qty);
     const labels=Object.fromEntries(concepts.map(x=>[x.id,x.label]));
     const rollback=JSON.parse(JSON.stringify(S));
-    p.stock=after;
-    addKardex({ts,code:p.code,type:concept,dir,doc:'AJU-'+String(currentCaja()).replace(/\\W/g,'')+'-'+ts,party:labels[concept]+' · '+reason,cashbox:currentCaja(),qty,stockAfter:after,cost,user:user.name||user.username||currentCajero()});
+    const doc='AJU-'+String(currentCaja()).replace(/\\W/g,'')+'-'+ts;
+    try{
+      p.stock=after;
+      addKardex({ts,code:p.code,type:concept,dir,doc,party:labels[concept]+' · '+reason,cashbox:currentCaja(),qty,stockAfter:after,cost,user:user.name||user.username||currentCajero()});
+      if(fiscalQty>0){
+        const fiscalTypes={CONSUMO_PROPIO:'AUTOCONSUMO_FISCAL',COLABORACION:'COLABORACION_FISCAL',DONACION:'DONACION_FISCAL'};
+        window.SIFERInventoryLedgers.applyFiscalMovement(S,{eventId:'FISCAL-'+doc+':'+p.code,type:fiscalTypes[concept]||'RETIRO_FISCAL',dir:'OUT',code:p.code,qty:fiscalQty,cost:Number(fiscalBalance.cost??p.cost)||0,document:doc,reason,sourceId:doc,timestamp:ts,cashbox:currentCaja(),user:user.name||user.username||currentCajero()});
+      }
+    }catch(error){restoreStateSnapshotIfNeeded(null,rollback);msg('No se pudo registrar el movimiento dual: '+String(error&&error.message||error),'bad');return false;}
     const persisted=await save();if(!persisted||!persisted.ok){restoreStateSnapshotIfNeeded(persisted,rollback);msg('SQLite no confirmó el ajuste; se restauró el inventario durable.','bad');return false;}
-    renderAll();msg((dir==='IN'?'Entrada':'Salida')+' registrada en Kardex: '+fq(qty)+' '+p.unit+' de '+p.desc+'.','ok');closeWin();return true;
+    renderAll();msg((dir==='IN'?'Entrada':'Salida')+' registrada en Kardex'+(fiscalQty>0?' y libro fiscal ('+fq(fiscalQty)+' unidades fiscales)':'')+': '+fq(qty)+' '+p.unit+' de '+p.desc+'.','ok');closeWin();return true;
   }}],onOpen:()=>$('#ixProduct',el).focus()});
 }
 /* ---------- SECCIÓN DE CONTEO DE INVENTARIO CON FILTROS, MOTIVOS Y GUARDADO MASIVO ---------- */
@@ -7435,6 +7449,7 @@ function cashboxList(){
 }
 function persistCashboxes(boxes){localStorage.setItem(BOXES_STORAGE_KEY,JSON.stringify(boxes));}
 function showPosScreen(){
+  const openingPage=$('#cashOpeningPage');if(openingPage)openingPage.remove();
   const session=activeUser();
   if(session.role==='cajero'){
     const opening=readActiveOpening();
@@ -7582,28 +7597,76 @@ function openCashboxDlg(){
     }
     openWin({title:'Caja ya abierta · '+box,w:430,body:h('<div class="form"><h3>El turno ya está abierto</h3><p class="hint">Caja '+esc(box)+' · Apertura '+esc(fmtDT(existing.openedAt))+'</p><p>Para hacer el arqueo y cerrar la jornada, entra a Corte Z.</p></div>'),foot:[{label:'Ir al POS',primary:true,fn:()=>{showPosScreen();return true;}},{label:'Cerrar'}]});return;
   }
-  const body=h('<div class="form"><div class="hint">Registra y confirma los fondos físicos reales antes de vender. La apertura se asociará exclusivamente al usuario y a la caja asignada.</div><div class="newgrid"><div class="f"><label>'+(isCashier?'Cajero':'Administrador')+'</label><input class="fld" value="'+esc(user.name||user.username)+'" readonly></div><div class="f"><label>Caja asignada</label><input class="fld" value="'+esc(boxMeta.name+' ('+box+')')+'" readonly></div><div class="f"><label for="posOpenBs">Apertura inicial en efectivo (Bs.)</label><input class="fld r" id="posOpenBs" value="" placeholder="Ingrese monto, puede ser 0" inputmode="decimal" required></div><div class="f"><label for="posOpenUsd">Apertura inicial en efectivo (USD)</label><input class="fld r" id="posOpenUsd" value="" placeholder="Ingrese monto, puede ser 0" inputmode="decimal" required></div><div class="f"><label for="posOpenRate">Tasa BCV inicial (Bs./USD)</label><input class="fld r" id="posOpenRate" value="'+esc(nf(Number(S.cfg.rate)||0))+'" placeholder="Ingrese tasa BCV" inputmode="decimal" required></div></div><div class="hint" id="posOpenError" role="status"></div></div>');
-  const confirmOpening=async()=>{
-    const parse=v=>{const text=String(v??'').trim();if(!text)return null;const raw=text.replace(/\s/g,'').replace(/\./g,'').replace(',','.');const n=Number(raw);return Number.isFinite(n)&&n>=0?n:null;};
-    const bs=parse($('#posOpenBs',body).value),usd=parse($('#posOpenUsd',body).value),rate=parse($('#posOpenRate',body).value);
-    if(bs===null||usd===null||rate===null||rate<=0){$('#posOpenError',body).textContent='Complete los tres campos. Los fondos pueden ser 0,00; la tasa BCV debe ser mayor que cero.';return false;}
-    const openedAt=new Date().toISOString(),op={id:'OPEN-'+box.replace(/\W/g,'')+'-'+Date.now(),invoiceStart:'FAC-'+String(currentCajaInvoice()).padStart(8,'0'),cashier:user.name||user.username,username:user.username,cashbox:box,bs,usd,rate,openedAt,status:'abierta'};
+  const parseOpeningAmount=v=>{
+    const raw=String(v??'').trim().replace(/\\s/g,'');
+    if(!raw)return null;
+    let normalized=raw;
+    if(raw.includes(',')&&raw.includes('.'))normalized=raw.lastIndexOf(',')>raw.lastIndexOf('.')?raw.replace(/\\./g,'').replace(',','.'):raw.replace(/,/g,'');
+    else if(raw.includes(','))normalized=raw.replace(/\\./g,'').replace(',','.');
+    else if(/^\\d{1,3}(?:\\.\\d{3})+$/.test(raw))normalized=raw.replace(/\\./g,'');
+    const value=Number(normalized);
+    return Number.isFinite(value)&&value>=0?value:null;
+  };
+  const saveOpening=async(body,errorNode,button)=>{
+    const bs=parseOpeningAmount($('#posOpenBs',body).value),usd=parseOpeningAmount($('#posOpenUsd',body).value),rate=parseOpeningAmount($('#posOpenRate',body).value);
+    if(bs===null||usd===null||rate===null){
+      errorNode.textContent='Complete los tres campos. Los tres valores admiten 0,00.';
+      return false;
+    }
+    button.disabled=true;
+    const openedAt=new Date().toISOString(),op={id:'OPEN-'+box.replace(/\\W/g,'')+'-'+Date.now(),invoiceStart:'FAC-'+String(currentCajaInvoice()).padStart(8,'0'),cashier:user.name||user.username,username:user.username,cashbox:box,bs,usd,rate,openedAt,status:'abierta'};
     if(!Array.isArray(S.openings))S.openings=[];
+    const previousRate=S.cfg.rate;
     S.openings.push(op);
     S.cfg.rate=rate;
-    const persisted=await save();
-    if(!persisted||!persisted.ok){$('#posOpenError',body).textContent='SQLite/servidor no confirmó la apertura. No se habilitó el POS; revise la conexión y vuelva a intentar.';return false;}
+    let persisted;
+    try{persisted=await save();}catch(error){persisted={ok:false,error};}
+    if(!persisted||!persisted.ok){
+      S.openings=S.openings.filter(item=>item.id!==op.id);
+      S.cfg.rate=previousRate;
+      errorNode.textContent='SQLite no confirmó la apertura. El POS permanece bloqueado; revise el almacenamiento e inténtelo nuevamente.';
+      button.disabled=false;
+      return false;
+    }
     writeActiveOpening(op);
     try{localStorage.setItem('sifer360_bcv_rate',String(rate));}catch(e){}
     const context={username:user.username,name:user.name||user.username,role:user.role,cashbox:box,openingId:op.id,openedAt,bs,usd,rate,status:'abierta'};
-    sessionStorage.setItem('sifer360_active_box',JSON.stringify(context));sessionStorage.setItem('sifer360_active_opening',JSON.stringify(op));
+    sessionStorage.setItem('sifer360_active_box',JSON.stringify(context));
+    sessionStorage.setItem('sifer360_active_opening',JSON.stringify(op));
     if(!isCashier)localStorage.setItem('sifer360_active_box',JSON.stringify(context));
-    applyCashierWorkspace();showPosScreen();msg('Apertura de caja '+box+' confirmada en SQLite. Ya puedes operar en el POS.','ok');return true;
+    if(isCashier)applyCashierWorkspace();
+    showPosScreen();msg('Apertura de caja '+box+' confirmada en SQLite. Ya puedes operar en el POS.','ok');return true;
   };
-  openWin({title:(isCashier?'POS · Apertura obligatoria de caja ':'POS · Apertura de caja ')+box,w:560,body,foot:(isCashier?[]:[{label:'Cancelar'}]).concat([{label:'Confirmar apertura e ingresar al POS',primary:true,fn:confirmOpening}]),onClose:isCashier?()=>{}:undefined});
+  if(isCashier){
+    const main=$('.main'),left=$('.left'),dashboard=$('#adminDashboard');
+    if(!main)return;
+    if(left)left.hidden=true;
+    if(dashboard)dashboard.hidden=true;
+    main.classList.remove('dashboard-mode');
+    document.body.classList.add('cashier-pending');
+    let page=$('#cashOpeningPage');
+    if(page)page.remove();
+    page=document.createElement('section');
+    page.id='cashOpeningPage';
+    page.setAttribute('aria-labelledby','cashOpeningTitle');
+    page.style.cssText='display:flex;align-items:center;justify-content:center;width:100%;min-height:calc(100vh - 180px);padding:24px;box-sizing:border-box;';
+    page.appendChild(h('<div style="width:min(100%,680px);background:var(--panel,#fff);border:1px solid var(--line,#dce3ea);border-radius:18px;padding:clamp(20px,4vw,36px);box-shadow:0 12px 36px rgba(20,40,60,.09)"><div style="font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted,#64748b);margin-bottom:10px">Inicio de jornada</div><h1 id="cashOpeningTitle" style="font-size:clamp(25px,4vw,34px);margin:0 0 8px;color:var(--text,#172b42)">Apertura de Caja</h1><p style="color:var(--muted,#64748b);margin:0 0 24px;line-height:1.5">Verifica tus datos y registra los fondos físicos iniciales. Debes completar los tres campos antes de ingresar al punto de venta.</p><div class="newgrid"><div class="f"><label for="posOpenCashier">Cajero</label><input class="fld" id="posOpenCashier" value="'+esc(user.name||user.username)+'" readonly></div><div class="f"><label for="posOpenBox">Nro. de caja asignada</label><input class="fld" id="posOpenBox" value="'+esc(boxMeta.name+' ('+box+')')+'" readonly></div><div class="f"><label for="posOpenBs">Apertura inicial en efectivo (Bs.)</label><input class="fld r" id="posOpenBs" value="" placeholder="0,00" inputmode="decimal" autocomplete="off" required></div><div class="f"><label for="posOpenUsd">Apertura inicial en efectivo (USD)</label><input class="fld r" id="posOpenUsd" value="" placeholder="0,00" inputmode="decimal" autocomplete="off" required></div><div class="f"><label for="posOpenRate">Tasa BCV inicial (Bs./USD)</label><input class="fld r" id="posOpenRate" value="" placeholder="0,00" inputmode="decimal" autocomplete="off" required></div></div><div id="posOpenError" role="status" aria-live="polite" style="min-height:24px;color:#b42318;margin-top:12px"></div><button class="btn primary" id="btnConfirmCashOpening" type="button" style="width:100%;min-height:48px;margin-top:12px">Confirmar apertura y continuar</button><p style="font-size:12px;color:var(--muted,#64748b);margin:14px 0 0;text-align:center">El POS se habilitará únicamente después de confirmar el guardado local.</p></div>'));
+    main.insertBefore(page,left||main.firstChild);
+    const button=$('#btnConfirmCashOpening',page),errorNode=$('#posOpenError',page);
+    button.addEventListener('click',()=>saveOpening(page,errorNode,button));
+    const first=$('#posOpenBs',page);if(first)first.focus();
+    return;
+  }
+  const body=h('<div class="form"><div class="hint">Registra y confirma los fondos físicos reales antes de vender. Los tres campos admiten cero (0).</div><div class="newgrid"><div class="f"><label>Administrador</label><input class="fld" value="'+esc(user.name||user.username)+'" readonly></div><div class="f"><label>Caja asignada</label><input class="fld" value="'+esc(boxMeta.name+' ('+box+')')+'" readonly></div><div class="f"><label for="posOpenBs">Apertura inicial en efectivo (Bs.)</label><input class="fld r" id="posOpenBs" value="" placeholder="0,00" inputmode="decimal" required></div><div class="f"><label for="posOpenUsd">Apertura inicial en efectivo (USD)</label><input class="fld r" id="posOpenUsd" value="" placeholder="0,00" inputmode="decimal" required></div><div class="f"><label for="posOpenRate">Tasa BCV inicial (Bs./USD)</label><input class="fld r" id="posOpenRate" value="" placeholder="0,00" inputmode="decimal" required></div></div><div class="hint" id="posOpenError" role="status"></div></div>');
+  const confirmOpening=async()=>{
+    const errorNode=$('#posOpenError',body),button=$('.btn.primary',W&&W.el||document);
+    return saveOpening(body,errorNode,button);
+  };
+  openWin({title:'POS · Apertura de caja '+box,w:560,body,foot:[{label:'Cancelar'},{label:'Confirmar apertura e ingresar al POS',primary:true,fn:confirmOpening}]});
 }
 function applyCashierWorkspace(){
   const user=activeUser();
+  const artButton=$('#toolbar [data-tb="art177"]');if(artButton)artButton.hidden=user.role!=='admin';
   document.body.classList.toggle('cashier-mode',user.role==='cajero');
   document.body.classList.remove('cashier-pending');
   const toolbar=$('#toolbar');
@@ -7615,6 +7678,7 @@ function addAdminToolbarItems(){
   if(!TB.some(t=>Array.isArray(t)&&t[0]==='pos')){const idx=TB.findIndex(t=>Array.isArray(t)&&t[0]==='usuarios');TB.splice(idx<0?TB.length:idx,0,['pos','POS','',openCashboxDlg],['usuarios','Usuarios','',usersManagementDlg],['cajas','Gestión cajas','',cashboxesManagementDlg],'-');}
 }
 window.SIFERDashboard={show:showDashboardScreen,showPos:showPosScreen,refresh:showDashboardScreen};
+window.SIFERArt177Data={get:()=>{if(activeUser().role!=='admin')throw new Error('Acceso restringido al administrador.');S.art177Periods=Array.isArray(S.art177Periods)?S.art177Periods:[];return JSON.parse(JSON.stringify({cfg:S.cfg,products:S.products,kardex:S.kardex||[],fiscalInventory:S.fiscalInventory||{balances:{},movements:[]},sales:S.sales||[],purchases:S.purchases||[],returns:S.returns||[],periods:S.art177Periods}));},savePeriod:async period=>{if(activeUser().role!=='admin')throw new Error('Acceso restringido al administrador.');S.art177Periods=Array.isArray(S.art177Periods)?S.art177Periods:[];const key=String(period.key||'');if(!key)throw new Error('Período inválido.');if(S.art177Periods.some(x=>x.key===key))throw new Error('El período ya fue guardado.');S.art177Periods.push(period);const result=await save();if(!result||!result.ok){S.art177Periods.pop();throw new Error('SQLite no confirmó el guardado del período.');}return true;}};
 
 /* ---------- menús y barra de herramientas ---------- */
 const focusEntry=()=>$('#entry').focus();
@@ -8174,7 +8238,7 @@ const TB=[
  ['suspender','Suspender','F5',suspend],['recuperar','Recuperar','F6',recoverDlg],['descuento','Descuento','F7',discountDlg],['quitar','Quitar','Supr',removeSel],
  '-',['inventario','Inventario','F8',inventoryDlg],['conteo','Conteo','F11',()=>conteoDlg()],['kardex','Kardex','',()=>kardexDlg()],['libroInventario','Libro inventario','',()=>seniatSudebanDlg('inventario')],['salidas','Ajustes inventario','',inventoryAdjustmentDlg],
  '-',['compras','Compras','F10',()=>comprasDlg('new')],['cxc','CxC','',()=>cxcDlg()],['cxp','CxP','',()=>cxpDlg()],['divisas','USD/Zelle','',()=>divisasDlg()],['cashea','Cashea','',()=>casheaDlg()],
- '-',['ventas','Ventas día','F9',salesDlg],['cortez','Corte Z','',corteZDlg],['seniat','Fiscal','',()=>seniatSudebanDlg()],['documentos','Documentos','',()=>fiscalDocumentsDlg()],['basedatos','Base de datos','',()=>databaseSettingsDlg()],['tasa','Tasa BCV','',()=>activeUser().role==='cajero'?tasaBcvDlg():cfgDlg('cRate')]
+ '-',['ventas','Ventas día','F9',salesDlg],['cortez','Corte Z','',corteZDlg],['seniat','Fiscal','',()=>seniatSudebanDlg()],['art177','Art. 177','',()=>window.SIFERArt177&&window.SIFERArt177.open()],['documentos','Documentos','',()=>fiscalDocumentsDlg()],['basedatos','Base de datos','',()=>databaseSettingsDlg()],['tasa','Tasa BCV','',()=>activeUser().role==='cajero'?tasaBcvDlg():cfgDlg('cRate')]
 ];
 function buildChrome(){
   addAdminToolbarItems();

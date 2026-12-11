@@ -79,3 +79,18 @@ test('purchase void blocks recorded supplier payments before changing stock or f
  assert.match(code,/Array\.isArray\(x\.payments\)&&x\.payments\.length>0/);
  assert.match(code,/Primero debe reversarse y conciliarse cada pago/);
 });
+
+test('operational stock exits allocate only their fiscal-origin quantity to the fiscal ledger',()=>{
+ assert.match(pos,/id="ixFiscalQty"/);
+ assert.match(pos,/if\(fiscalQty>Number\(fiscalBalance\.stock\|\|0\)\+1e-9\)/);
+ assert.match(pos,/if\(fiscalQty>0\)\{/);
+ assert.match(pos,/CONSUMO_PROPIO:'AUTOCONSUMO_FISCAL'/);
+ assert.match(pos,/COLABORACION:'COLABORACION_FISCAL'/);
+ assert.match(pos,/DONACION:'DONACION_FISCAL'/);
+ assert.match(pos,/type:fiscalTypes\[concept\]\|\|'RETIRO_FISCAL'/);
+ assert.match(pos,/restoreStateSnapshotIfNeeded\(null,rollback\)/);
+});
+test('fiscal-origin exit quantity cannot exceed total operational exit or fiscal available balance',()=>{
+ assert.match(pos,/if\(fiscalQty>qty\+1e-9\)/);
+ assert.match(pos,/if\(fiscalQty>Number\(fiscalBalance\.stock\|\|0\)\+1e-9\)/);
+});

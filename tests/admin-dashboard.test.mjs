@@ -320,7 +320,8 @@ test('ajustes de inventario incluyen entrada, salida, colaboración, consumo pro
   for (const concept of ['ENTRADA_AJUSTE','SALIDA_AJUSTE','COLABORACION','CONSUMO_PROPIO','DONACION']) assert.ok(adjustment.includes(concept), 'Falta concepto '+concept);
   assert.match(adjustment, /textarea class="fld" id="ixReason"[^>]*maxlength="500"/);
   assert.match(adjustment, /if\(!reason\)\{msg\('El motivo\/detalle editable es obligatorio\.'/);
-  assert.match(adjustment, /addKardex\(\{ts,code:p\.code,type:concept,dir,doc:/);
+  assert.match(adjustment, /const doc='AJU-'/);
+  assert.match(adjustment, /addKardex\(\{ts,code:p\.code,type:concept,dir,doc,party:/);
   assert.match(adjustment, /SQLite no confirmó el ajuste/);
 });
 
