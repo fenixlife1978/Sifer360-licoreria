@@ -17,7 +17,7 @@ const EMISSION_CAPABILITIES = Object.freeze([
 const BUILTIN_PROFILES = Object.freeze([]);
 
 function normalizeModel(value) {
-  return String(value || '').trim().toUpperCase().replace(/[\\s_-]+/g, '');
+  return String(value || '').trim().toUpperCase().replace(/[\s_-]+/g, '')
 }
 
 function normalizeFirmware(value) {
