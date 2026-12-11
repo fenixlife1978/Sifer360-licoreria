@@ -6406,20 +6406,20 @@ async function fiscalPrinterConfigDlg(){
     hasar:{label:'Hasar',files:[]},
     cgtechs:{label:'CGtechs / Máquina Fiscal CG',files:[]}
   };
-  const readSavedDraft=boxId=>{const saved=(S.cfg.fiscalPrinters&&S.cfg.fiscalPrinters[boxId])||{};return{provider:saved.provider||'hka',catalogDriverId:saved.catalogDriverId||'',model:saved.model||'',port:saved.port||'',diagnosticStatus:saved.diagnosticStatus||'pending',diagnosticAt:saved.diagnosticAt||null,baudRate:saved.baudRate||9600,dataBits:saved.dataBits||8,parity:saved.parity||'none',stopBits:saved.stopBits||1,timeoutMs:saved.timeoutMs||8000,bridgePath:saved.bridgePath||'',sdkPaths:Object.assign({},saved.sdkPaths||{}),enabled:saved.enabled===true};};
+  const readSavedDraft=boxId=>{const saved=(S.cfg.fiscalPrinters&&S.cfg.fiscalPrinters[boxId])||{};return{provider:saved.provider||'hka',catalogDriverId:saved.catalogDriverId||'',model:saved.model||'',firmwareVersion:saved.firmwareVersion||'',port:saved.port||'',diagnosticStatus:saved.diagnosticStatus||'pending',diagnosticAt:saved.diagnosticAt||null,baudRate:saved.baudRate||9600,dataBits:saved.dataBits||8,parity:saved.parity||(saved.provider==='hka'?'even':'none'),stopBits:saved.stopBits||1,timeoutMs:saved.timeoutMs||8000,bridgePath:saved.bridgePath||'',sdkPaths:Object.assign({},saved.sdkPaths||{}),enabled:saved.enabled===true};};
   let draft=readSavedDraft(box);
   const drafts={[box]:draft};
   const boxOptions=boxes.map(x=>'<option value="'+esc(x.id)+'" '+(String(x.id)===box?'selected':'')+'>'+esc(x.id)+' — '+esc(x.name||('Caja '+x.id))+'</option>').join('');
   const el=h('<div class="form"><div class="hint"><b>Configuración de impresoras fiscales</b>. Los parámetros se guardan en SQLite y quedan asociados a cada caja. La impresora física y el SDK/puerto COM deben configurarse en el equipo servidor que la tiene conectada. Las cajas cliente envían las facturas por la cola fiscal LAN autenticada.</div><div class="f"><label for="fpCashbox">Caja a configurar</label><select class="fld" id="fpCashbox">'+boxOptions+'</select></div><div class="newgrid">'+
     '<div class="f"><label for="fpCatalogDriver">Catálogo de drivers y modelos</label><select class="fld" id="fpCatalogDriver"><option value="">Seleccione modelo del catálogo</option></select><button class="btn mini2" id="fpLoadCatalog" type="button">Cargar catálogo integrado</button></div>'+ '<div class="f"><label for="fpProvider">Fabricante / ecosistema</label><select class="fld" id="fpProvider">'+Object.keys(providerCatalog).map(k=>'<option value="'+k+'" '+(draft.provider===k?'selected':'')+'>'+providerCatalog[k].label+'</option>').join('')+'</select></div>'+
     '<div class="f"><label for="fpModel">Modelo exacto</label><input class="fld" id="fpModel" maxlength="120" value="'+esc(draft.model)+'" placeholder="Ej. HKA80, MP-4000 TH FI"></div>'+
-    '<div class="f"><label for="fpPort">Puerto USB-Serial / COM</label><input class="fld mono" id="fpPort" list="fpPortList" value="'+esc(draft.port)+'" placeholder="COM4"><datalist id="fpPortList"></datalist></div>'+
+    '<div class="f"><label for="fpFirmware">Firmware detectado (si se conoce)</label><input class="fld" id="fpFirmware" maxlength="80" value="'+esc(draft.firmwareVersion||'')+'" placeholder="Se consulta o registra al identificar el equipo"></div>'+ '<div class="f"><label for="fpPort">Puerto USB-Serial / COM</label><input class="fld mono" id="fpPort" list="fpPortList" value="'+esc(draft.port)+'" placeholder="COM4"><datalist id="fpPortList"></datalist></div>'+
     '<div class="f"><label for="fpBaud">Velocidad (baudios)</label><select class="fld" id="fpBaud">'+[9600,19200,38400,57600,115200,230400].map(v=>'<option value="'+v+'" '+(Number(draft.baudRate)===v?'selected':'')+'>'+v+'</option>').join('')+'</select></div>'+
     '<div class="f"><label for="fpBits">Bits de datos</label><select class="fld" id="fpBits"><option value="8" '+(Number(draft.dataBits)===8?'selected':'')+'>8</option><option value="7" '+(Number(draft.dataBits)===7?'selected':'')+'>7</option></select></div>'+
     '<div class="f"><label for="fpParity">Paridad</label><select class="fld" id="fpParity">'+['none','even','odd','mark','space'].map(v=>'<option value="'+v+'" '+(draft.parity===v?'selected':'')+'>'+v.toUpperCase()+'</option>').join('')+'</select></div>'+
     '<div class="f"><label for="fpStop">Bits de parada</label><select class="fld" id="fpStop"><option value="1" '+(Number(draft.stopBits)===1?'selected':'')+'>1</option><option value="2" '+(Number(draft.stopBits)===2?'selected':'')+'>2</option></select></div>'+
     '<div class="f"><label for="fpTimeout">Tiempo de espera (ms)</label><input class="fld r" id="fpTimeout" type="number" min="1000" max="60000" value="'+esc(draft.timeoutMs)+'"></div>'+
-    '</div><div class="row" style="flex-wrap:wrap;margin:8px 0"><button class="btn" id="fpDetect">Detectar puertos COM y controladores</button><button class="btn" id="fpTestPort">Probar apertura del puerto</button><button class="btn" id="fpTestPnp" hidden>Consultar estado fiscal PNP</button></div><div class="group" id="fpCompatibility" aria-live="polite"><div class="gtitle">Asistente de compatibilidad</div><p class="hint">Al detectar el equipo se mostrarán VID/PID, controlador USB-Serial probable y el siguiente paso recomendado. La identificación del adaptador USB no identifica por sí sola la marca o modelo fiscal.</p></div>'+
+    '</div><div class="row" style="flex-wrap:wrap;margin:8px 0"><button class="btn" id="fpDetect">Detectar puertos COM y controladores</button><button class="btn" id="fpTestPort">Probar apertura del puerto</button><button class="btn" id="fpTestHka" hidden>Consultar estado HKA (solo lectura)</button><button class="btn" id="fpTestPnp" hidden>Consultar estado fiscal PNP</button></div><div class="group" id="fpCompatibility" aria-live="polite"><div class="gtitle">Asistente de compatibilidad</div><p class="hint">Al detectar el equipo se mostrarán VID/PID, controlador USB-Serial probable y el siguiente paso recomendado. La identificación del adaptador USB no identifica por sí sola la marca o modelo fiscal.</p></div>'+
     '<div class="group"><div class="gtitle">SDK del fabricante</div><div id="fpSdkFields"></div><div class="hint">Selecciona únicamente archivos originales entregados por el fabricante o distribuidor autorizado. Detectar un DLL no significa que el protocolo esté integrado.</div></div>'+
     '<div class="group"><div class="gtitle">Descargas públicas y portales oficiales</div><p class="hint">Abre la fuente oficial para localizar el SDK o controlador que corresponda al modelo y al chipset detectado. El administrador puede abrir la fuente pública, descargar el paquete gratuito que corresponda y seleccionarlo en esta pantalla. SIFER no altera el paquete ni lo instala silenciosamente; solicita confirmación antes de cualquier instalación.</p><div class="row" style="flex-wrap:wrap"><button class="btn mini2" data-fiscal-download="pnpSdk32">SDK PNP 32 bits</button><button class="btn mini2" data-fiscal-download="pnpSdk64">SDK PNP 64 bits</button><button class="btn mini2" data-fiscal-download="pnpProtocol">Protocolo PNP 0141</button><button class="btn mini2" data-fiscal-download="bematech">DLL y drivers Bematech MP-4000</button><button class="btn mini2" data-fiscal-download="bematechMP4200">DLL y driver Bematech MP-4200</button><button class="btn mini2" data-fiscal-download="prolific">Driver Prolific PL2303</button><button class="btn mini2" data-fiscal-download="ftdi">Driver FTDI VCP</button><button class="btn mini2" data-fiscal-download="silabs">Driver Silicon Labs CP210x</button><button class="btn mini2" data-fiscal-download="hka">Herramientas gratuitas HKA</button><button class="btn mini2" data-fiscal-download="epson">Portal Epson Developers</button><button class="btn mini2" data-fiscal-download="quorion">Portal Quorion</button><button class="btn mini2" data-fiscal-download="aclas">Portal Aclas</button><button class="btn mini2" data-fiscal-download="cgtechs">Portal CGtechs</button><button class="btn mini2" data-fiscal-download="cgtechsSimulator">Simulador CG para integradores POS</button></div><p class="hint">Para Bematech MP-4000, el portal publica paquetes DLL de 10 y 13 dígitos, varias versiones de BemaFI/BemaMFD y drivers USB. Para MP-4200 existe una página de descargas separada con archivos DLL y manual de instalación. Seleccione el paquete según modelo, firmware y longitud de dígitos fiscales.</p></div>'+
     '<div class="group"><div class="gtitle">Puente de comunicación fiscal</div><div class="f"><label for="fpBridge">Ejecutable adaptador del fabricante</label><input class="fld" id="fpBridge" readonly value="'+esc(draft.bridgePath)+'"></div><div class="row" style="flex-wrap:wrap;margin-top:8px"><button class="btn" id="fpChooseBridge">Seleccionar adaptador .exe</button><button class="btn" id="fpTestBridge">Comprobar adaptador</button></div><p class="hint">El adaptador debe implementar sifer-fiscal-bridge/v1 y usar el SDK oficial. No se envían comandos fiscales desde esta prueba.</p></div>'+
@@ -6428,7 +6428,7 @@ async function fiscalPrinterConfigDlg(){
     '<div class="group" style="border-color:#d7a44b;background:#fff9e9"><b>Importante:</b> la prueba COM solo abre y cierra el puerto. No emite facturas ni modifica la memoria fiscal. No se habilitará emisión fiscal real hasta instalar y validar el adaptador específico del modelo con el fabricante.</div></div>');
   const profile=()=>{
     const provider=$('#fpProvider',el).value;
-    return {provider,catalogDriverId:draft.catalogDriverId||'',diagnosticStatus:draft.diagnosticStatus||'pending',diagnosticAt:draft.diagnosticAt||null,model:$('#fpModel',el).value.trim(),port:$('#fpPort',el).value.trim(),baudRate:Number($('#fpBaud',el).value),dataBits:Number($('#fpBits',el).value),parity:$('#fpParity',el).value,stopBits:Number($('#fpStop',el).value),timeoutMs:Number($('#fpTimeout',el).value),bridgePath:$('#fpBridge',el).value.trim(),sdkPaths:Object.assign({},draft.sdkPaths),enabled:$('#fpEnabled',el).checked};
+    return {provider,catalogDriverId:draft.catalogDriverId||'',diagnosticStatus:draft.diagnosticStatus||'pending',diagnosticAt:draft.diagnosticAt||null,model:$('#fpModel',el).value.trim(),firmwareVersion:$('#fpFirmware',el).value.trim(),port:$('#fpPort',el).value.trim(),baudRate:Number($('#fpBaud',el).value),dataBits:Number($('#fpBits',el).value),parity:$('#fpParity',el).value,stopBits:Number($('#fpStop',el).value),timeoutMs:Number($('#fpTimeout',el).value),bridgePath:$('#fpBridge',el).value.trim(),sdkPaths:Object.assign({},draft.sdkPaths),enabled:$('#fpEnabled',el).checked};
   };
   const drawPendingJobs=()=>{
     const jobs=(S.fiscalPrinterJobs||[]).filter(job=>String(job.cashbox)===String(box)&&['pending','uncertain'].includes(job.status));
@@ -6438,7 +6438,7 @@ async function fiscalPrinterConfigDlg(){
   };
   const drawSdk=()=>{
     const p=profile(),files=providerCatalog[p.provider].files;
-    const pnpTest=$('#fpTestPnp',el);if(pnpTest)pnpTest.hidden=p.provider!=='pnp';
+    const pnpTest=$('#fpTestPnp',el);if(pnpTest)pnpTest.hidden=p.provider!=='pnp';const hkaTest=$('#fpTestHka',el);if(hkaTest)hkaTest.hidden=p.provider!=='hka';
     $('#fpSdkFields',el).innerHTML=files.map(file=>'<div class="row" style="gap:6px;margin:5px 0;align-items:center"><div style="flex:1;min-width:0"><b>'+esc(file)+'</b><div class="hint" style="overflow-wrap:anywhere">'+esc(draft.sdkPaths[file]||'No seleccionado')+'</div></div><button class="btn mini2" data-sdk-file="'+esc(file)+'">Buscar archivo</button></div>').join('');
   };
   const status=async()=>{
@@ -6473,6 +6473,7 @@ async function fiscalPrinterConfigDlg(){
     $('#fpCatalogDriver',el).value=draft.catalogDriverId||'';
     $('#fpProvider',el).value=draft.provider;
     $('#fpModel',el).value=draft.model;
+    $('#fpFirmware',el).value=draft.firmwareVersion||'';
     $('#fpPort',el).value=draft.port;
     $('#fpBaud',el).value=String(draft.baudRate);
     $('#fpBits',el).value=String(draft.dataBits);
@@ -6499,7 +6500,7 @@ async function fiscalPrinterConfigDlg(){
   });
   el.addEventListener('click',async e=>{
     if(e.target.id==='fpLoadCatalog'){try{const result=await window.posDesktop.fiscalAutoCatalog();const drivers=result&&result.drivers||[];window.__SIFER_FISCAL_DRIVER_CATALOG=drivers;$('#fpCatalogDriver',el).innerHTML='<option value="">Seleccione modelo del catálogo</option>'+drivers.map(d=>'<option value="'+esc(d.id)+'">'+esc(d.brand)+' — '+esc((d.models||[]).join(', '))+(d.verifiedPackage===false?' · SDK no verificado':'')+'</option>').join('');$('#fpCatalogDriver',el).value=draft.catalogDriverId||'';$('#fpStatus',el).textContent='Catálogo integrado cargado ('+(result.catalogVersion||'versión local')+'). La selección identifica el fabricante/modelo; no certifica el SDK ni autoriza emisión fiscal.';}catch(error){$('#fpStatus',el).textContent='No se pudo cargar el catálogo: '+error.message;}return;}
-    if(isLanClient&&(e.target.closest('[data-sdk-file]')||['fpDetect','fpTestPnp','fpTestPort','fpChooseBridge','fpTestBridge'].includes(e.target.id))){msg('La comunicación física y el SDK se administran exclusivamente en el servidor fiscal. En esta terminal solo puede conciliar emisiones pendientes.','bad');return;}
+    if(isLanClient&&(e.target.closest('[data-sdk-file]')||['fpDetect','fpTestPnp','fpTestHka','fpTestPort','fpChooseBridge','fpTestBridge'].includes(e.target.id))){msg('La comunicación física y el SDK se administran exclusivamente en el servidor fiscal. En esta terminal solo puede conciliar emisiones pendientes.','bad');return;}
     const sdk=e.target.closest('[data-sdk-file]');
     if(sdk){
       try{const file=await window.posDesktop.fiscalPrinterSelectFile('sdk');if(file){draft.sdkPaths[sdk.dataset.sdkFile]=file;drawSdk();await status();}}
@@ -6595,6 +6596,19 @@ async function fiscalPrinterConfigDlg(){
       return;
     }
     if(e.target.id==='fpDetect'){await detect();return;}
+    if(e.target.id==='fpTestHka'){
+      try{
+        const p=profile();
+        const r=await window.posDesktop.fiscalPrinterReadiness(p);
+        draft.diagnosticStatus=r&&r.deviceConnected?'hka-diagnostic-response':'hka-diagnostic-failed';
+        draft.diagnosticAt=Date.now();drafts[box]=draft;
+        $('#fpStatus',el).textContent=(r&&r.deviceConnected?'Respuesta serial HKA recibida. ':'Sin respuesta HKA. ')+(r&&r.message||'No se pudo completar el diagnóstico.');
+      }catch(err){
+        draft.diagnosticStatus='hka-diagnostic-failed';draft.diagnosticAt=Date.now();drafts[box]=draft;
+        $('#fpStatus',el).textContent='Diagnóstico HKA no completado: '+err.message;
+      }
+      return;
+    }
     if(e.target.id==='fpTestPnp'){
       try{const r=await window.posDesktop.fiscalPrinterTestPnp(profile());draft.diagnosticStatus='success';draft.diagnosticAt=Date.now();drafts[box]=draft;$('#fpStatus',el).textContent='Respuesta PNP recibida. Estado impresora: '+r.printerStatus+' · Estado fiscal: '+r.fiscalStatus+' · Última factura: '+r.currentInvoice+' · Último Z: '+r.lastZ+'. '+r.message;}
       catch(err){draft.diagnosticStatus='failed';draft.diagnosticAt=Date.now();drafts[box]=draft;$('#fpStatus',el).textContent=err.message;}
