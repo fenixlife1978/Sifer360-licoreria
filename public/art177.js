@@ -22,7 +22,7 @@ function officialPlanilla(kind,source=data){
   for(const m of moves){
    const t=String(m.concept||'').toUpperCase(),cost=n(m.cost),value=m.qty*cost;
    if(m.in){if(t.includes('APERTURA')||t.includes('INICIAL'))continue;entries+=m.in;entryValue+=value;}
-   if(m.out){if(t.includes('VENTA')){sales+=m.out;salesValue+=value;}else if(t.includes('AUTOCONSUMO')){auto+=m.out;autoValue+=value;}else{withdraw+=m.out;withdrawValue+=value;}}
+   if(m.out){if(t.includes('VENTA')){sales+=m.out;salesValue+=value;}else if(t.includes('AUTOCONSUMO')||t.includes('CONSUMO_PROPIO')){auto+=m.out;autoValue+=value;}else{withdraw+=m.out;withdrawValue+=value;}}
   }
   const initialCost=lastBefore?n(lastBefore.cost):first?n(first.cost):(kind==='fiscal'?n((source.fiscalInventory?.balances||{})[p.code]?.cost):n(p.cost));
   const initialValue=opening*initialCost,average=(opening+entries)>0?(initialValue+entryValue)/(opening+entries):initialCost;
