@@ -223,7 +223,7 @@ function seed(){
     suppliers:[],
     sales:[],held:[],purchases:[],returns:[],fiscalInventory:{version:1,balances:{},movements:[]},cxc:[],cxp:[],cortesZ:[],openings:[],movimientosCaja:[],kardex:[],counts:[],
     lotesSudeban:[],retencionesIva:[],retencionesIslr:[],cambiosDivisas:[],rateAudit:[],bcvRates:{},casheaMovimientos:[],casheaLiquidaciones:[],documents:[],fiscalPrinterJobs:[],
-    invoice:1,purchaseSeq:1,countSeq:1,
+    invoice:1,purchaseSeq:1,countSeq:1,art177Periods:[],
     cart:[],sel:-1,cat:'Todas',query:'',catSel:null
   };
   S.client=S.clients[0];
@@ -234,7 +234,7 @@ function stateSnapshot(){
     sales:S.sales,held:S.held,purchases:S.purchases,returns:S.returns||[],fiscalInventory:S.fiscalInventory||{version:1,balances:{},movements:[]},cxc:S.cxc,cxp:S.cxp,cortesZ:S.cortesZ||[],openings:S.openings||[],movimientosCaja:S.movimientosCaja||[],
     kardex:S.kardex,counts:S.counts,lotesSudeban:S.lotesSudeban,retencionesIva:S.retencionesIva,retencionesIslr:S.retencionesIslr||[],cambiosDivisas:S.cambiosDivisas,rateAudit:S.rateAudit||[],bcvRates:S.bcvRates||{},
     casheaMovimientos:S.casheaMovimientos||[],casheaLiquidaciones:S.casheaLiquidaciones||[],documents:S.documents||[],fiscalPrinterJobs:S.fiscalPrinterJobs||[],
-    invoice:S.invoice,purchaseSeq:S.purchaseSeq,countSeq:S.countSeq
+    invoice:S.invoice,purchaseSeq:S.purchaseSeq,countSeq:S.countSeq,art177Periods:S.art177Periods||[]
   };
 }
 function persistenceError(err){
@@ -7604,6 +7604,7 @@ function openCashboxDlg(){
 }
 function applyCashierWorkspace(){
   const user=activeUser();
+  const artButton=$('#toolbar [data-tb="art177"]');if(artButton)artButton.hidden=user.role!=='admin';
   document.body.classList.toggle('cashier-mode',user.role==='cajero');
   document.body.classList.remove('cashier-pending');
   const toolbar=$('#toolbar');
@@ -7615,6 +7616,7 @@ function addAdminToolbarItems(){
   if(!TB.some(t=>Array.isArray(t)&&t[0]==='pos')){const idx=TB.findIndex(t=>Array.isArray(t)&&t[0]==='usuarios');TB.splice(idx<0?TB.length:idx,0,['pos','POS','',openCashboxDlg],['usuarios','Usuarios','',usersManagementDlg],['cajas','Gestión cajas','',cashboxesManagementDlg],'-');}
 }
 window.SIFERDashboard={show:showDashboardScreen,showPos:showPosScreen,refresh:showDashboardScreen};
+window.SIFERArt177Data={get:()=>{S.art177Periods=Array.isArray(S.art177Periods)?S.art177Periods:[];return JSON.parse(JSON.stringify({cfg:S.cfg,products:S.products,kardex:S.kardex||[],fiscalInventory:S.fiscalInventory||{balances:{},movements:[]},sales:S.sales||[],purchases:S.purchases||[],returns:S.returns||[],periods:S.art177Periods}));},savePeriod:async period=>{S.art177Periods=Array.isArray(S.art177Periods)?S.art177Periods:[];const key=String(period.key||'');if(!key)throw new Error('Período inválido.');if(S.art177Periods.some(x=>x.key===key))throw new Error('El período ya fue guardado.');S.art177Periods.push(period);const result=await save();if(!result||!result.ok){S.art177Periods.pop();throw new Error('SQLite no confirmó el guardado del período.');}return true;}};
 
 /* ---------- menús y barra de herramientas ---------- */
 const focusEntry=()=>$('#entry').focus();
@@ -8174,7 +8176,7 @@ const TB=[
  ['suspender','Suspender','F5',suspend],['recuperar','Recuperar','F6',recoverDlg],['descuento','Descuento','F7',discountDlg],['quitar','Quitar','Supr',removeSel],
  '-',['inventario','Inventario','F8',inventoryDlg],['conteo','Conteo','F11',()=>conteoDlg()],['kardex','Kardex','',()=>kardexDlg()],['libroInventario','Libro inventario','',()=>seniatSudebanDlg('inventario')],['salidas','Ajustes inventario','',inventoryAdjustmentDlg],
  '-',['compras','Compras','F10',()=>comprasDlg('new')],['cxc','CxC','',()=>cxcDlg()],['cxp','CxP','',()=>cxpDlg()],['divisas','USD/Zelle','',()=>divisasDlg()],['cashea','Cashea','',()=>casheaDlg()],
- '-',['ventas','Ventas día','F9',salesDlg],['cortez','Corte Z','',corteZDlg],['seniat','Fiscal','',()=>seniatSudebanDlg()],['documentos','Documentos','',()=>fiscalDocumentsDlg()],['basedatos','Base de datos','',()=>databaseSettingsDlg()],['tasa','Tasa BCV','',()=>activeUser().role==='cajero'?tasaBcvDlg():cfgDlg('cRate')]
+ '-',['ventas','Ventas día','F9',salesDlg],['cortez','Corte Z','',corteZDlg],['seniat','Fiscal','',()=>seniatSudebanDlg()],['art177','Art. 177','',()=>window.SIFERArt177&&window.SIFERArt177.open()],['documentos','Documentos','',()=>fiscalDocumentsDlg()],['basedatos','Base de datos','',()=>databaseSettingsDlg()],['tasa','Tasa BCV','',()=>activeUser().role==='cajero'?tasaBcvDlg():cfgDlg('cRate')]
 ];
 function buildChrome(){
   addAdminToolbarItems();
