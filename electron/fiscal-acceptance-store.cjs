@@ -42,9 +42,15 @@ function createFiscalAcceptanceStore({run,one,all,persistMutation,now=()=>new Da
  }
  function getById(id){const row=one('SELECT * FROM fiscal_device_acceptances WHERE id=?',[String(id||'')]);return row?publicRow(row):null;}
  function getCurrent(cashbox,identity){
+  const box=String(cashbox||'');
   const fingerprint=identityFingerprint(identity);
-  const row=one('SELECT * FROM fiscal_device_acceptances WHERE cashbox=? AND identity_fingerprint=? AND active=1 ORDER BY accepted_at DESC LIMIT 1',[String(cashbox||''),fingerprint]);
-  return row?publicRow(row):null;
+  const row=one('SELECT * FROM fiscal_device_acceptances WHERE cashbox=? AND active=1 ORDER BY accepted_at DESC LIMIT 1',[box]);
+  if(!row)return null;
+  if(row.identity_fingerprint!==fingerprint){
+   persistMutation(()=>run('UPDATE fiscal_device_acceptances SET active=0,invalidated_at=?,invalidation_reason=? WHERE cashbox=? AND active=1',[now(),'Cambió la identidad física, firmware, SDK, puente o revisión del perfil',box]));
+   return null;
+  }
+  return publicRow(row);
  }
  function isAccepted(cashbox,identity){return !!getCurrent(cashbox,identity);}
  function invalidate(cashbox,reason='Invalidada por el administrador'){
