@@ -69,7 +69,7 @@ test('HKA capabilities are independent per model profile and never inherited fro
   firmware:{verifiedVersions:['2.0']},
   serial:{baudRate:9600,dataBits:8,parity:'even',stopBits:1},
   evidence:'vendor manual section 2',
-  commands:{status:'documented'},paymentMethods:{},statusMap:{ready:'00'},
+  commands:{reportX:'documented'},paymentMethods:{},statusMap:{ready:'00'},
   capabilities:{invoice:false,reportX:true},
   validation:{physicalTested:true,approved:true,testedAt:'2026-12-11',testEvidence:'test-2'}
  };
@@ -78,4 +78,17 @@ test('HKA capabilities are independent per model profile and never inherited fro
  assert.equal(result.diagnosticOnly,false);
  assert.equal(result.canEmitFiscalDocuments,false);
  assert.equal(result.profile.capabilities.reportX,true);
+});
+
+test('HKA rejects a capability when its own command is missing',()=>{
+ const incomplete={
+  id:'hka-missing-command',model:'HKA MISSING COMMAND',protocol:'mia-cint-01',
+  firmware:{verifiedVersions:['3.0']},
+  serial:{baudRate:9600,dataBits:8,parity:'even',stopBits:1},
+  evidence:'vendor manual section 3',
+  commands:{status:'documented'},paymentMethods:{cash:'01'},statusMap:{ready:'00'},
+  capabilities:{invoice:true},
+  validation:{physicalTested:true,approved:true,testedAt:'2026-12-11',testEvidence:'test-missing-command'}
+ };
+ assert.throws(()=>Profiles.validateProfile(incomplete),/no tiene un comando específico documentado/);
 });
