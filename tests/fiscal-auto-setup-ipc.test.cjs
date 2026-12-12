@@ -112,7 +112,7 @@ test('fiscal download assistant gives one-click manufacturer portals and exact n
  const ui=fs.readFileSync(path.join(root,'public/main.js'),'utf8');
  const main=fs.readFileSync(path.join(root,'electron/main.cjs'),'utf8');
  assert.match(ui,/id="fpDownloadGuide"/);
- assert.match(ui,/Abra automáticamente su página oficial en el navegador/);
+ assert.match(ui,/SIFER360 abrirá automáticamente su página oficial en el navegador/);
  assert.match(ui,/Al terminar, vuelva a SIFER360/);
  assert.match(ui,/data-fiscal-download/);
  assert.match(ui,/window\.posDesktop\.fiscalPrinterOpenDownload\(key\)/);
