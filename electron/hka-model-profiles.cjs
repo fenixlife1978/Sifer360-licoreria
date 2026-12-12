@@ -56,7 +56,7 @@ function validateProfile(profile) {
   }
   const needsPayments = profile.capabilities?.invoice === true || profile.capabilities?.creditNote === true;
   if (needsPayments && !isNonEmptyMap(profile.paymentMethods)) {
-    throw new Error('El perfil HKA requiere medios de pago documentados para emitir facturas o notas de crédito.');
+    throw new Error('El perfil HKA requiere comandos, medios de pago y mapa de estados completos para emitir facturas o notas de crédito.');
   }
   const firmwareVersions = profile.firmware.verifiedVersions.map(value => String(value).trim());
   if (new Set(firmwareVersions).size !== firmwareVersions.length) {
