@@ -18,6 +18,7 @@ const { migrateCashboxSequenceCategories } = require('./cashbox-sequence-migrati
 const { createPasswordHash, verifyPassword, normalizeLegacyUser, publicUser } = require('./auth-credentials.cjs');
 const FiscalPrinterManager = require('./fiscal-printer-manager.cjs');
 const FiscalAutoSetup = require('./fiscal-auto-setup-service.cjs');
+const { createFiscalAcceptanceStore } = require('./fiscal-acceptance-store.cjs');
 const { createGoogleDriveBackup } = require('./google-drive-backup.cjs');
 const { sqliteDatabaseToJson } = require('./sqlite-json-export.cjs');
 const { createLegacyBackupTaskRetirer } = require('./legacy-backup-task.cjs');
@@ -273,6 +274,50 @@ function all(sql, params = []) {
     return rows;
   } finally { stmt.free(); }
 }
+function fiscalAcceptanceStore(){
+  return createFiscalAcceptanceStore({run,one,all,persistMutation});
+}
+function fiscalAcceptanceProfile(cashbox){
+  const row=one('SELECT payload FROM app_state WHERE id=1');
+  const state=row?JSON.parse(row.payload||'{}'):{};
+  const profile=state&&state.cfg&&state.cfg.fiscalPrinters&&state.cfg.fiscalPrinters[String(cashbox)];
+  if(!profile)throw new Error('No existe un perfil de impresora fiscal configurado para la caja '+String(cashbox||'')+'.');
+  return {...profile};
+}
+function sha256File(filePath){
+  if(!filePath||!fs.existsSync(filePath)||!fs.statSync(filePath).isFile())return '';
+  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
+async function resolveFiscalDeviceIdentity(profile){
+  const provider=String(profile&&profile.provider||'').toLowerCase();
+  const providerInfo=FiscalPrinterManager.PROVIDERS[provider];
+  if(!providerInfo)throw new Error('Fabricante fiscal no reconocido; no se puede consultar aceptación.');
+  const model=String(profile.model||'').trim();
+  const firmware=String(profile.firmwareVersion||'').trim();
+  if(!model||!firmware)throw new Error('Identidad incompleta: SIFER360 necesita modelo y firmware exactos confirmados por el dispositivo.');
+  let serial=String(profile.fiscalSerial||profile.serial||'').trim();
+  if(provider==='pnp'){
+    const physical=await FiscalPrinterManager.getPnpFiscalIdentity(profile);
+    serial=String(physical&&physical.machineSerial||'').trim();
+    if(!serial)throw new Error('La impresora PNP no confirmó su serial fiscal físico.');
+  }
+  const sdkFiles=Object.entries(profile.sdkPaths||{}).sort(([a],[b])=>a.localeCompare(b)).map(([name,file])=>({name,sha256:sha256File(file)}));
+  const sdkVersion=provider==='pnp'?'native-pnp-protocol-v5.4':crypto.createHash('sha256').update(JSON.stringify(sdkFiles)).digest('hex');
+  const bridgeVersion=profile.bridgePath?sha256File(profile.bridgePath):provider==='pnp'?'native-pnp-serial-transport-v5.4':'';
+  if(!sdkVersion||!bridgeVersion)throw new Error('No se pudo identificar la versión exacta del SDK o del puente fiscal.');
+  const revisionPayload={provider,model,firmware,port:String(profile.port||''),baudRate:Number(profile.baudRate||9600),dataBits:Number(profile.dataBits||8),stopBits:Number(profile.stopBits||1),parity:String(profile.parity||''),sdkVersion,bridgeVersion};
+  const profileRevision=crypto.createHash('sha256').update(JSON.stringify(revisionPayload)).digest('hex');
+  return {provider,brand:providerInfo.label,model,serial,firmware,sdkVersion,bridgeVersion,profileRevision};
+}
+async function requireFiscalAcceptance(profile,cashbox){
+  const identity=await resolveFiscalDeviceIdentity(profile);
+  const accepted=fiscalAcceptanceStore().getCurrent(cashbox,identity);
+  if(!accepted){
+    const error=new Error('Emisión fiscal bloqueada: esta caja no tiene una aceptación vigente en SQLite para la identidad física, firmware, SDK, puente y perfil actuales. Abra el asistente fiscal, complete las siete verificaciones obligatorias y registre la aceptación del administrador.');
+    error.outcomeUnknown=false;error.doNotRetry=true;throw error;
+  }
+  return accepted;
+}
 function initializeSchema() {
   db.run(`
     PRAGMA foreign_keys = ON;
@@ -371,6 +416,28 @@ function initializeSchema() {
     );
     CREATE INDEX IF NOT EXISTS idx_fiscal_network_jobs_status_created
       ON fiscal_network_jobs(status, created_at);
+    CREATE TABLE IF NOT EXISTS fiscal_device_acceptances (
+      id TEXT PRIMARY KEY,
+      cashbox TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      brand TEXT NOT NULL,
+      model TEXT NOT NULL,
+      serial TEXT NOT NULL,
+      firmware TEXT NOT NULL,
+      sdk_version TEXT NOT NULL,
+      bridge_version TEXT NOT NULL,
+      profile_revision TEXT NOT NULL,
+      identity_fingerprint TEXT NOT NULL,
+      report_hash TEXT NOT NULL,
+      report_json TEXT NOT NULL,
+      accepted_at TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+      invalidated_at TEXT,
+      invalidation_reason TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_fiscal_device_acceptance_current
+      ON fiscal_device_acceptances(cashbox,identity_fingerprint,active,accepted_at);
+
   `);
   // Desactivar perfiles heredados no admitidos y evitar que recuperen permisos al iniciar.
   run("UPDATE app_users SET active=0,updated_at=CURRENT_TIMESTAMP WHERE role NOT IN ('admin','cajero')");
@@ -446,9 +513,9 @@ function ensureFiscalNetworkQueue() {
       const row=one('SELECT payload FROM app_state WHERE id=1');
       const state=row?JSON.parse(row.payload||'{}'):{};
       const profile=state&&state.cfg&&state.cfg.fiscalPrinters&&state.cfg.fiscalPrinters[String(cashbox)];
-      return profile?{...profile}:null;
+      return profile?{...profile,_acceptanceCashbox:String(cashbox)}:null;
     },
-    emitInvoice: (profile,invoice) => FiscalPrinterManager.emitInvoice(profile,invoice)
+    emitInvoice: async (profile,invoice) => { await requireFiscalAcceptance(profile,profile._acceptanceCashbox); return FiscalPrinterManager.emitInvoice(profile,invoice); }
   });
   return fiscalNetworkQueue;
 }
@@ -1267,6 +1334,21 @@ function registerIpc() {
   ipcMain.handle('fiscal-auto:test-port', async (_event, profile = {}, options = {}) => FiscalAutoSetup.testPort(profile, options));
   ipcMain.handle('fiscal-auto:diagnose', async (_event, profile = {}, options = {}) => FiscalAutoSetup.diagnose(profile, options));
   ipcMain.handle('fiscal-auto:acceptance-report', async (_event, input = {}) => FiscalAutoSetup.buildAcceptanceReport(input));
+  ipcMain.handle('fiscal-auto:save-acceptance', async (_event, input = {}) => {
+    const cashbox=String(input.cashbox||'').trim();
+    const profile=fiscalAcceptanceProfile(cashbox);
+    const identity=await resolveFiscalDeviceIdentity(profile);
+    const report=input.report;
+    if(!report||report.enabled!==true||report.status!=='accepted')throw new Error('La aceptación no está completa; no se guardó en SQLite.');
+    const saved=fiscalAcceptanceStore().save({cashbox,identity,report});
+    return {ok:true,acceptance:saved};
+  });
+  ipcMain.handle('fiscal-auto:get-acceptance', async (_event, cashbox) => {
+    const profile=fiscalAcceptanceProfile(cashbox);
+    const identity=await resolveFiscalDeviceIdentity(profile);
+    return fiscalAcceptanceStore().getCurrent(cashbox,identity);
+  });
+  ipcMain.handle('fiscal-auto:invalidate-acceptance', async (_event, input = {}) => fiscalAcceptanceStore().invalidate(input.cashbox,input.reason));
   ipcMain.handle('fiscal-auto:validate-payload', async (_event, payload = {}) => FiscalAutoSetup.validateFiscalPayload(payload));
   ipcMain.handle('fiscal-auto:verify-package', async (_event, filePath, manifest = {}) => FiscalAutoSetup.verifyPackage(filePath, manifest));
   ipcMain.handle('fiscal-auto:normalize-status', async (_event, raw = {}, context = {}) => FiscalAutoSetup.normalizeDeviceStatus(raw, context));
@@ -1283,7 +1365,7 @@ function registerIpc() {
   ipcMain.handle('fiscal-printer:test-pnp', async (_e, profile = {}) => FiscalPrinterManager.testPnpFiscalStatus(profile));
   ipcMain.handle('fiscal-printer:readiness', async (_e, profile = {}) => FiscalPrinterManager.checkFiscalReadiness(profile));
   ipcMain.handle('fiscal-printer:test-bridge', async (_e, profile = {}) => FiscalPrinterManager.testBridge(profile));
-  ipcMain.handle('fiscal-printer:emit-invoice', async (_e, profile = {}, invoice = {}) => FiscalPrinterManager.emitInvoice(profile, invoice));
+  ipcMain.handle('fiscal-printer:emit-invoice', async (_e, profile = {}, invoice = {}) => { const cashbox=String(profile.cashbox||invoice.cashbox||invoice.origin&&invoice.origin.cashbox||'').trim(); await requireFiscalAcceptance(profile,cashbox); return FiscalPrinterManager.emitInvoice(profile,invoice); });
   ipcMain.handle('app:version', () => app.getVersion());
   ipcMain.handle('app-update:check', async () => {
     if (!app.isPackaged) return { ok: false, reason: 'development-build' };
