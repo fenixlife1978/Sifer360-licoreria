@@ -32,7 +32,7 @@ async function invokeIntTFHKA(profile,method,parameter='',options={}){
  const before=(()=>{try{return fs.statSync(path.join(path.dirname(exe),'STATUS_ERROR.txt')).mtimeMs;}catch{return 0;}})();
  const args=[method];if(parameter!=='')args.push(String(parameter));
  const {stdout,stderr}=await (options.execFileAsync||execFileAsync)(exe,args,{cwd:path.dirname(exe),windowsHide:true,timeout,maxBuffer:1024*1024});
- let statusFile=null;try{const file=path.join(path.dirname(exe),'STATUS_ERROR.txt');const stat=fs.statSync(file);if(stat.mtimeMs>=before)statusFile=fs.readFileSync(file,'utf8').trim();}catch{}
+ let statusFile=null;try{const file=path.join(path.dirname(exe),'STATUS_ERROR.txt');const stat=fs.statSync(file);if(stat.mtimeMs>before)statusFile=fs.readFileSync(file,'utf8').trim();}catch{}
  if(!statusFile&&!String(stdout||'').trim())throw new Error('IntTFHKA no devolvió stdout ni STATUS_ERROR.txt actualizado; resultado no verificable.');
  const status=statusFile?statusFile.split(/[|;\\t]/).map(x=>x.trim()):[];
  const ok=/^(true|1)$/i.test(status[0]||String(stdout||'').trim());
