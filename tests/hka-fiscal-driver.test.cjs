@@ -31,6 +31,15 @@ test('HKA vendor IntTFHKA wrapper allows read-only status and rejects generic co
   }
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+test('HKA vendor wrapper rejects stale STATUS_ERROR.txt when SDK returns no fresh status',async()=>{
+ const fs=require('node:fs');const os=require('node:os');const path=require('node:path');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'inttfhka-stale-'));
+ try{
+  const exe=path.join(dir,'IntTFHKA.exe');const status=path.join(dir,'STATUS_ERROR.txt');
+  fs.writeFileSync(exe,'vendor fixture');fs.writeFileSync(status,'TRUE|0|0');
+  const oldTime=new Date(Date.now()-60000);fs.utimesSync(status,oldTime,oldTime);
+  await assert.rejects(HKA.invokeIntTFHKA({provider:'hka',sdkPaths:{'IntTFHKA.exe':exe}},'ReadFpStatus','',{execFileAsync:async()=>({stdout:'',stderr:''})}),/resultado no verificable/);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
 test('HKA vendor wrapper requires official local executable and blocks multiline fiscal commands',async()=>{
  await assert.rejects(HKA.invokeIntTFHKA({provider:'hka'},'ReadFpStatus'),/No se encontró IntTFHKA/);
  const fs=require('node:fs');const os=require('node:os');const path=require('node:path');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'inttfhka-'));
