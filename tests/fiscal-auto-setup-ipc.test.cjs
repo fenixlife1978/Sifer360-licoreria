@@ -106,3 +106,17 @@ test('existing fiscal invoice path uses the hardened shared bridge client',()=>{
  assert.match(manager,/return FiscalBridgeClient\.invoke\(p\.bridgePath,request/);
  assert.doesNotMatch(manager,/child\.stdin\.end\(JSON\.stringify\(request\)\+'\\\\n'\)/);
 });
+
+
+test('fiscal download assistant gives one-click manufacturer portals and exact next-step guidance',()=>{
+ const ui=fs.readFileSync(path.join(root,'public/main.js'),'utf8');
+ const main=fs.readFileSync(path.join(root,'electron/main.cjs'),'utf8');
+ assert.match(ui,/id="fpDownloadGuide"/);
+ assert.match(ui,/Abra automáticamente su página oficial en el navegador/);
+ assert.match(ui,/Al terminar, vuelva a SIFER360/);
+ assert.match(ui,/data-fiscal-download/);
+ assert.match(ui,/window\.posDesktop\.fiscalPrinterOpenDownload\(key\)/);
+ assert.match(ui,/No sustituya el SDK por uno parecido/);
+ for(const key of ['pnpSdk32','pnpSdk64','pnpProtocol','bematech','bematechMP4200','hka','epson','quorion','aclas','cgtechs'])
+  assert.match(main,new RegExp(key+": 'https://"));
+});
