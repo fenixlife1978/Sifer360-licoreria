@@ -1265,6 +1265,7 @@ function registerIpc() {
   ipcMain.handle('fiscal-auto:scan-ports', async (_event, options = {}) => FiscalAutoSetup.scanPorts(options));
   ipcMain.handle('fiscal-auto:test-port', async (_event, profile = {}, options = {}) => FiscalAutoSetup.testPort(profile, options));
   ipcMain.handle('fiscal-auto:diagnose', async (_event, profile = {}, options = {}) => FiscalAutoSetup.diagnose(profile, options));
+  ipcMain.handle('fiscal-auto:acceptance-report', async (_event, input = {}) => FiscalAutoSetup.buildAcceptanceReport(input));
   ipcMain.handle('fiscal-auto:validate-payload', async (_event, payload = {}) => FiscalAutoSetup.validateFiscalPayload(payload));
   ipcMain.handle('fiscal-auto:verify-package', async (_event, filePath, manifest = {}) => FiscalAutoSetup.verifyPackage(filePath, manifest));
   ipcMain.handle('fiscal-auto:normalize-status', async (_event, raw = {}, context = {}) => FiscalAutoSetup.normalizeDeviceStatus(raw, context));
