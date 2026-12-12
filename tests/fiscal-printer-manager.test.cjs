@@ -349,3 +349,18 @@ test('HKA incomplete tax/payment data is blocked before any hardware call',async
   return true;
  });
 });
+
+test('PNP emission rejects a disabled fiscal printer before any serial I/O',async()=>{
+ await assert.rejects(()=>manager.emitInvoice({provider:'pnp',model:'PF-220A',port:'COM4',enabled:false},{idempotencyKey:'disabled-pnp-01',customer:{name:'Cliente'},lines:[{quantity:1,unitPriceVes:10,netVes:10,taxRate:0}],totals:{taxableBaseVes:10,totalVes:10},payments:[]},{platform:'win32',serialExchange:async()=>{throw new Error('No debe transmitir');}}),error=>error.doNotRetry===true&&error.outcomeUnknown===false&&/no está habilitada/.test(error.message));
+});
+test('PNP mapping rejects invalid quantities before status probe',()=>{
+ for(const quantity of [0,-1,NaN,Infinity]){
+  assert.throws(()=>manager.mapInvoiceToPnp({idempotencyKey:'qty-invalid',customer:{name:'Cliente'},lines:[{quantity,unitPriceVes:10,netVes:10,taxRate:0}],totals:{taxableBaseVes:10,totalVes:10}}),/Cantidad inválida/);
+ }
+});
+test('PNP IGTF reconciliation rejects malformed or negative payment amounts and currencies',()=>{
+ const base={idempotencyKey:'igtf-invalid-payment',customer:{name:'Cliente'},exchangeRate:10,lines:[{quantity:1,unitPriceVes:100,netVes:100,taxRate:0}],totals:{taxableBaseVes:100,totalVes:100,totalUsd:10,igtfVes:0.30}};
+ for(const payment of [{id:'efUSD',cur:'USD',amount:-1},{id:'efUSD',cur:'USD',amount:'not-a-number'},{id:'efUSD',cur:'EUR',amount:10}]){
+  assert.throws(()=>manager.mapInvoiceToPnp({...base,payments:[payment]}),/Pago inválido para conciliar IGTF/);
+ }
+});
