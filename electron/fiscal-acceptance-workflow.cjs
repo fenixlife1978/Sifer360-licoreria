@@ -25,8 +25,29 @@ function normalizeCheck(key, raw) {
     passed,
     status: passed ? 'passed' : value.status === 'pending' ? 'pending' : 'failed',
     message: String(value.message || (passed ? 'Verificación aprobada.' : 'No se pudo verificar este requisito.')),
-    remediation: String(value.remediation || (passed ? '' : 'Complete esta verificación y vuelva a ejecutar el diagnóstico.')),
+    remediation: normalizeRemediation(value.remediation, passed),
     evidence: value.evidence && typeof value.evidence === 'object' ? value.evidence : null
+  };
+}
+
+function normalizeRemediation(raw, passed) {
+  if (passed) return { summary: '', steps: [], retryLabel: 'Volver a comprobar' };
+  const fallback = 'SIFER360 no recibió instrucciones específicas del adaptador. Consulte el detalle del diagnóstico antes de continuar.';
+  if (typeof raw === 'string') return { summary: raw || fallback, steps: [], retryLabel: 'Repetir diagnóstico' };
+  const value = raw && typeof raw === 'object' ? raw : {};
+  const steps = Array.isArray(value.steps) ? value.steps.filter(step =>
+    step && typeof step.instruction === 'string' && step.instruction.trim()
+  ).map(step => ({
+    title: String(step.title || 'Paso requerido'),
+    instruction: String(step.instruction),
+    url: typeof step.url === 'string' && /^https:\/\//i.test(step.url) ? step.url : null,
+    buttonLabel: String(step.buttonLabel || (step.url ? 'Abrir página oficial' : '')),
+    requiresRestart: step.requiresRestart === true
+  })) : [];
+  return {
+    summary: String(value.summary || fallback),
+    steps,
+    retryLabel: String(value.retryLabel || 'Repetir diagnóstico')
   };
 }
 
@@ -43,7 +64,7 @@ function buildAcceptanceReport(input = {}) {
       ? 'La impresora física superó todas las verificaciones obligatorias y su prueba fiscal real fue conciliada.'
       : 'SIFER360 detectó requisitos pendientes o fallidos. La emisión fiscal permanece deshabilitada para este dispositivo.',
     device: deviceName || 'Impresora fiscal no identificada',
-    issues: failed.map(check => ({ step: check.label, status: check.status, problem: check.message, action: check.remediation })),
+    issues: failed.map(check => ({ step: check.label, status: check.status, problem: check.message, remediation: check.remediation })),
     actions: enabled
       ? ['Usar impresora fiscal']
       : ['Corregir los requisitos indicados', 'Volver a detectar la impresora', 'Repetir las pruebas de aceptación']
