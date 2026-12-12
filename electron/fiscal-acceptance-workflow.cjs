@@ -54,6 +54,7 @@ function normalizeRemediation(raw, passed) {
 }
 
 function buildAcceptanceReport(input = {}) {
+  const identity = input.identity && typeof input.identity === 'object' ? input.identity : {};
   const checks = REQUIRED_CHECKS.map(([key]) => normalizeCheck(key, input.checks && input.checks[key]));
   const identityComplete = ['brand','model','serial','firmware'].every(key => String(identity[key] || '').trim());
   const identityCheck = checks.find(check => check.key === 'identity');
@@ -72,7 +73,6 @@ function buildAcceptanceReport(input = {}) {
   }
   const failed = checks.filter(check => !check.passed);
   const enabled = failed.length === 0;
-  const identity = input.identity && typeof input.identity === 'object' ? input.identity : {};
   const deviceName = [identity.brand, identity.model].filter(Boolean).join(' ');
   const dialog = {
     title: enabled ? 'Impresora fiscal habilitada' : 'No se puede habilitar todavía la impresora fiscal',
