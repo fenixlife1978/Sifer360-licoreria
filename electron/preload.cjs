@@ -47,6 +47,7 @@ contextBridge.exposeInMainWorld('posDesktop', {
   fiscalAutoScanPorts: options => ipcRenderer.invoke('fiscal-auto:scan-ports', options || {}),
   fiscalAutoTestPort: (profile, options) => ipcRenderer.invoke('fiscal-auto:test-port', profile || {}, options || {}),
   fiscalAutoDiagnose: (profile, options) => ipcRenderer.invoke('fiscal-auto:diagnose', profile || {}, options || {}),
+  fiscalAutoAcceptanceReport: input => ipcRenderer.invoke('fiscal-auto:acceptance-report', input || {}),
   fiscalAutoValidatePayload: payload => ipcRenderer.invoke('fiscal-auto:validate-payload', payload || {}),
   fiscalAutoVerifyPackage: (filePath, manifest) => ipcRenderer.invoke('fiscal-auto:verify-package', filePath, manifest || {}),
   fiscalAutoNormalizeStatus: (raw, context) => ipcRenderer.invoke('fiscal-auto:normalize-status', raw || {}, context || {}),
