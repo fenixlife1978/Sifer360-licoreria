@@ -79,11 +79,20 @@ namespace SiferBematechBridge
             // starts may leave an open coupon or an already processed command.
             return Reply(new { protocol="sifer-fiscal-bridge/v1", requestId=requestId, ok=false, error=ex.Message, outcomeUnknown=true, doNotRetry=true });
           }
-          string number = ReadIdentity(lib, "Bematech_FI_NumeroCupom", 7);
-          string serialNo = ReadIdentity(lib, "Bematech_FI_NumeroSerie", 15);
-          if (String.IsNullOrWhiteSpace(number) || String.IsNullOrWhiteSpace(serialNo))
-            return Reply(new { protocol="sifer-fiscal-bridge/v1", requestId=requestId, ok=false, error="Cierre ejecutado, pero DLL no confirmó número de cupón y serial fiscal.", outcomeUnknown=true, doNotRetry=true });
-          return Reply(new { protocol="sifer-fiscal-bridge/v1", requestId=requestId, ok=true, fiscalDocumentNumber=number, fiscalSerial=serialNo, outcomeUnknown=false });
+          // The coupon close has already been accepted. If either identity query
+          // fails, the fiscal document may exist but cannot be safely reconciled.
+          try
+          {
+            string number = ReadIdentity(lib, "Bematech_FI_NumeroCupom", 7);
+            string serialNo = ReadIdentity(lib, "Bematech_FI_NumeroSerie", 15);
+            if (String.IsNullOrWhiteSpace(number) || String.IsNullOrWhiteSpace(serialNo))
+              return Reply(new { protocol="sifer-fiscal-bridge/v1", requestId=requestId, ok=false, error="Cierre ejecutado, pero DLL no confirmó número de cupón y serial fiscal.", outcomeUnknown=true, doNotRetry=true });
+            return Reply(new { protocol="sifer-fiscal-bridge/v1", requestId=requestId, ok=true, fiscalDocumentNumber=number, fiscalSerial=serialNo, outcomeUnknown=false });
+          }
+          catch (Exception ex)
+          {
+            return Reply(new { protocol="sifer-fiscal-bridge/v1", requestId=requestId, ok=false, error="Cierre fiscal ejecutado, pero falló la consulta de identidad del documento: " + ex.Message, outcomeUnknown=true, doNotRetry=true });
+          }
         }
         finally { Native.FreeLibrary(lib); }
       }
