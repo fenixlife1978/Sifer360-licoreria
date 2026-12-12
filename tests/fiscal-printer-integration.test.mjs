@@ -116,14 +116,14 @@ test('el modo interno deja explícita la modalidad sin emisión fiscal', () => {
 test('las descargas externas solo pueden abrir destinos oficiales permitidos', () => {
   assert.match(electronMain, /fiscal-printer:open-download/);
   assert.match(electronMain, /const downloads = \{/);
-  assert.match(electronMain, /if \(!url\) throw new Error\('Descarga no reconocida/);
+  assert.match(electronMain, /if \(!url\) throw new Error\('Destino no reconocido/);
   assert.match(electronMain, /shell\.openExternal\(url\)/);
   assert.match(main, /data-fiscal-download="pnpSdk32"/);
   assert.match(main, /data-fiscal-download="prolific"/);
 });
 
 
-test('la configuración fiscal expone fuentes públicas Bematech y protocolo PNP con destinos cerrados', () => {
+test('la configuración fiscal identifica enlaces Bematech de terceros y protocolo PNP oficial', () => {
   assert.match(electronMain, /bematech: 'https:\/\/posvenezuela\.com\/librerias-dll\//);
   assert.match(electronMain, /bematechDownloads: 'https:\/\/posvenezuela\.com\/descargas-2\//);
   assert.match(electronMain, /pnpProtocol: 'https:\/\/desarrollospnp\.com\/archivos\/PROTOCOLO0141\.pdf'/);
@@ -135,7 +135,7 @@ test('la configuración fiscal expone fuentes públicas Bematech y protocolo PNP
 test('la configuración fiscal incluye descargas Bematech separadas para MP-4000 y MP-4200', () => {
   assert.match(electronMain, /bematechMP4200: 'https:\/\/posvenezuela\.com\/descargas-mp4200\//);
   assert.match(main, /data-fiscal-download="bematechMP4200"/);
-  assert.match(main, /DLL y driver Bematech MP-4200/);
+  assert.match(main, /Bematech MP-4200 · distribuidor/);
 });
 
 
@@ -156,4 +156,12 @@ test('la modalidad elegida en el asistente se recuerda tras cerrar sesión y vol
   assert.ok(setupSave >= 0 && localPersist > setupSave, 'el marcador local solo se escribe después de confirmar el guardado SQLite');
   assert.match(main, /const configured=S&&S\.cfg&&\['FISCAL_PRINTER','DUAL_PRINTER','INTERNAL_THERMAL','NO_PRINTER','LEGACY'\]\.includes\(S\.cfg\.printMode\)/);
   assert.match(main, /if\(event\.detail&&event\.detail\.role==='admin'&&S&&S\.cfg&&!configured&&S\.cfg\.printMode==='NOT_CONFIGURED'\)/);
+});
+
+test('la guía fiscal muestra la URL exacta abierta y diferencia documentación HKA del SDK',()=>{
+  assert.match(main,/Enlace abierto: '\+/);
+  assert.match(main,/URL: '\+\(urls\[key\]\|\|'no disponible'\)/);
+  assert.match(main,/data-fiscal-download="hkaDocs"/);
+  assert.match(electronMain,/hkaDocs: 'https:\/\/wiki\.thefactoryhka\.com\.ve\/doku\.php\?id=start'/);
+  assert.match(main,/no equivale al SDK local IntTFHKA/);
 });

@@ -119,6 +119,12 @@ El usuario/instalador autorizado debe instalar el paquete firmado que correspond
 Hasta completar estas pruebas, una familia se considera «configurable/preparada para adaptador», no «compatibilidad fiscal certificada».
 
 
+## Simulador fiscal para desarrollo y pruebas
+
+El módulo `electron/fiscal-printer-simulator.cjs` ofrece escenarios reproducibles sin impresora física: listo, desconectado, sin papel, tapa abierta, memoria fiscal llena, documento abierto, estado desconocido, timeout y NAK. La suite `tests/fiscal-printer-simulator.test.cjs` verifica diagnóstico, errores y reintentos idempotentes.
+
+El simulador es una herramienta de desarrollo/pruebas automatizadas. Sus respuestas incluyen `simulated: true`, serial y número de documento ficticios con prefijo `SIM-`. No abre puertos, no carga DLL, no transmite comandos y no genera comprobantes fiscales. Un resultado positivo del simulador no acredita compatibilidad física ni habilitación fiscal de un fabricante/modelo.
+
 ## Instalación inicial: fiscal, térmica genérica o sin impresora
 
 SIFER360-LICORERIA ofrece tres modos de trabajo configurables y persistidos en SQLite:
@@ -187,3 +193,66 @@ La retención de IVA solo se calcula si la empresa tiene confirmada la designaci
 El precio de venta se propone automáticamente cuando el producto tiene motor de precios en modo automático: usa el costo promedio proyectado después de la recepción y respeta el motor configurado (markup sobre costo, margen sobre venta o brecha BCV/paralelo). El usuario puede desactivar el cálculo automático por renglón y editar el precio manualmente. Las presentaciones y escalas de precio automático se actualizan junto al precio base.
 
 El registro conserva tipo de documento, elegibilidad de crédito fiscal, tasa BCV y fecha valor, importes en USD/Bs., retenciones, y precio de venta propuesto. La tasa y la retención quedan congeladas en la compra para que cambios posteriores de tasa o configuración no alteren operaciones históricas.
+
+
+## Perfiles multimodelo The Factory HKA
+
+La integración HKA se diseña como una familia extensible, no como una lista cerrada de impresoras. El administrador podrá identificar/configurar el nombre de cualquier modelo, pero la mera selección del fabricante o una respuesta ENQ válida no habilitan emisión.
+
+Cada perfil HKA aprobado se identifica por:
+- modelo exacto y alias comerciales;
+- versiones de firmware verificadas explícitamente (no se aceptan rangos inferidos);
+- transporte y parámetros seriales documentados;
+- versión del protocolo y comandos por función;
+- mapa de estados/errores para ese modelo y firmware;
+- identificadores fiscales de medios de pago y reglas de importes;
+- capacidades probadas por separado: factura, nota de crédito, anulación de documento abierto, reportes X/Z, pagos mixtos, moneda extranjera, IGTF y consulta del último documento;
+- referencia documental y evidencia de aceptación física con fecha.
+
+La pantalla de configuración de impresoras permite introducir libremente el modelo HKA y la versión de firmware, guardar esos datos por caja en SQLite y ejecutar una consulta serial HKA de solo lectura desde Windows. Esta consulta no exige instalar previamente el SDK ni configurar un puente fiscal; permite comprobar comunicación sin transmitir una factura. El puerto COM, velocidad, bits, paridad y parada se conservan como parte de la configuración local. La versión de firmware se registra para resolver el perfil; no se considera detectada automáticamente si el dispositivo no la informa por el protocolo disponible.\n\nEl registro de perfiles está en `electron/hka-model-profiles.cjs`. Un modelo todavía no catalogado, un firmware no identificado exactamente o un perfil sin aprobación física se clasifica como **solo diagnóstico**. La emisión permanece deshabilitada. No se heredan capacidades de otro modelo de la marca ni se supone que dos equipos que usan MIA-CINT-01 comparten comandos de cierre, mapas de pago o bits de estado.
+
+El esquema permite incorporar nuevos modelos sin cambiar la arquitectura del POS ni la base SQLite. Cada perfil se puede versionar y distribuir con una actualización de la aplicación; la configuración concreta del dispositivo (modelo/firmware detectados, puerto, serial fiscal y perfil asignado) se conserva localmente. La aprobación de un perfil no certifica automáticamente otros modelos o versiones de firmware.
+
+
+## Procedimiento de aceptación en equipo físico
+
+Este procedimiento separa la verificación de comunicación de la emisión fiscal. Debe ejecutarse con autorización del responsable del establecimiento y conservando evidencia por cada combinación de fabricante, modelo y firmware.
+
+### A. Preparación segura
+
+1. Cerrar SIFER360 y realizar una copia de seguridad de la base SQLite local. No borrar ni reemplazar la base existente.
+2. Anotar fabricante, modelo exacto, serial de fábrica, versión de firmware (si el equipo la muestra), tipo de conexión y versión de Windows.
+3. Instalar únicamente el controlador firmado que corresponda al VID/PID del adaptador USB-Serial. Comprobar en el Administrador de dispositivos que Windows asignó el puerto COM esperado.
+4. Confirmar que no exista otro programa ocupando el puerto. Cerrar el software del fabricante antes de probar SIFER360.
+5. En SIFER360, seleccionar la caja correcta, fabricante, modelo, puerto y parámetros seriales publicados para ese modelo. No copiar parámetros de otra impresora por similitud de marca.
+
+### B. Pruebas de comunicación sin emisión
+
+1. Ejecutar **Detectar puertos** y comprobar que el COM esperado aparece. Esto solo demuestra que Windows expone un puerto.
+2. Ejecutar **Probar puerto COM**. El resultado positivo confirma que Windows pudo abrir y cerrar el puerto; no confirma protocolo ni estado fiscal.
+3. Ejecutar **Consultar estado / Probar conexión** del adaptador específico. Guardar respuesta, código de estado y hora. No enviar factura durante esta etapa.
+4. Leer y registrar el serial fiscal y firmware únicamente cuando el protocolo/modelo permitan obtenerlos de forma documentada.
+5. Repetir la consulta de estado después de desconectar y reconectar el cable. Una desconexión debe detectarse como tal, sin dejar un estado “listo” antiguo.
+
+### C. Pruebas por familia
+
+- **PNP:** verificar primero consulta de estado 0x38 y lectura de serial 0x80. Comparar los datos con la etiqueta/evidencia del equipo. Revisar que los errores de papel, tapa, memoria y estado desconocido se reflejen correctamente. La emisión real solo se prueba después de acordar el documento de prueba, tasas, pagos y procedimiento de cierre/anulación con el responsable fiscal.
+- **The Factory HKA:** ejecutar únicamente diagnóstico serial de lectura. Registrar respuesta, modelo y firmware por separado. El perfil permanece en diagnóstico hasta que el fabricante/distribuidor entregue los comandos y mapas exactos de cierre, medios de pago, estados y respuesta S2, y se complete una aceptación física documentada. No intentar emitir facturas desde el perfil genérico.
+- **Bematech:** verificar arquitectura del puente y DLL, ejecutar primero la acción status y test, y confirmar ACK/estado tras cada llamada. La emisión requiere DLL/INI del modelo y firmware exactos, secuencia de cierre probada y confirmación del número fiscal/serial real. No usar DLL de otra arquitectura ni de otro modelo como sustituto.
+- **Epson, CGtechs, Quorion, Aclas y Hasar:** no transmitir comandos hasta disponer del manual/SDK oficial del modelo y un puente que implemente el contrato. Validar primero identidad, lectura de estado y respuestas de error. Una entrada en el catálogo no representa compatibilidad certificada.
+
+### D. Prueba de emisión controlada (solo con perfil aprobado)
+
+1. Respaldar SQLite y verificar que el equipo esté en modo de prueba autorizado o que el responsable haya aprobado expresamente el documento fiscal de aceptación.
+2. Registrar el identificador de venta POS y un requestId único. Verificar artículos, cantidades, tasas, descuentos, impuestos y medios de pago antes de transmitir.
+3. Enviar una sola operación. No pulsar emitir de nuevo si hay timeout o se pierde la respuesta.
+4. Comparar el número fiscal, serial de máquina, total y desglose del documento físico con la respuesta del adaptador y la venta SQLite.
+5. Si el resultado es incierto, detener nuevos intentos para esa operación y consultar la memoria/último documento de la máquina. Conciliar antes de cualquier reintento; nunca asumir que timeout significa “no emitido”.
+6. Verificar que el POS no marque como fiscal una venta que no tenga confirmación física y que una falla fiscal no impida las ventas internas en modalidad sin impresora o ticket interno.
+7. Guardar evidencia: foto/escaneo del documento autorizado, salida del diagnóstico, modelo, firmware, serial, configuración serial, versión de SIFER360 y resultado de cada caso.
+
+### E. Criterio para declarar una combinación compatible
+
+Una combinación solo pasa a **aprobada para las capacidades probadas** cuando se han confirmado físicamente identidad, firmware, parámetros, lectura de estado, emisión autorizada, conciliación de importes y recuperación de resultado incierto. Las funciones no probadas (nota de crédito, pagos mixtos, moneda extranjera, IGTF, reportes X/Z, anulación) permanecen deshabilitadas individualmente; esto no deshabilita el POS, la caja ni los demás fabricantes.
+
+El simulador automatizado no sustituye ninguno de estos pasos físicos. Sus comprobantes SIM-* no son documentos fiscales y nunca deben registrarse como ventas fiscales reales.

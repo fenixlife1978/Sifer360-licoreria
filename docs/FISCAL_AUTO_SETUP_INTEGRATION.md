@@ -43,3 +43,17 @@ Para identidad y conciliación, el manual documenta `Bematech_FI_NumeroCupom` (b
 El `BemaFI32.ini` es obligatorio y configura puerto, directorio `Path`, modelo y protocolo; `ProtocoloUnico=1` se documenta específicamente para MP-4200 TH FI. No se debe sobrescribir silenciosamente un INI existente ni asignar ese valor a otros modelos. La DLL BemaFI32 es de 32 bits, por lo que el adaptador debe ser un proceso x86 separado de Electron x64. El repositorio no distribuye DLL propietarias: se configuran desde el paquete legítimo del fabricante.
 
 **Estado:** generador de llamadas y validación del payload implementados; el executor x86 de la DLL, lectura fiable de estado/serial/número de cupón y pruebas físicas siguen pendientes. La factura no se marca fiscalmente emitida hasta que el puente confirme los identificadores auténticos.
+
+
+## Asistencia correctiva paso a paso (aceptación por dispositivo)
+
+Cada verificación fallida debe entregar una remediación estructurada al diálogo de configuración:
+- resumen del problema y de la solución;
+- pasos ordenados, con instrucciones concretas (qué abrir, dónde pulsar, qué instalar/configurar y qué esperar);
+- URL HTTPS oficial del fabricante/distribuidor cuando esté confirmada para ese modelo, firmware y sistema operativo;
+- texto del botón para abrir el recurso, y aviso si hace falta reiniciar;
+- acción para volver a detectar y repetir únicamente las pruebas que correspondan.
+
+No se deben inventar enlaces ni mostrar URLs genéricas como si fueran descargas directas del SDK. Si el fabricante requiere credenciales, solicitud comercial o paquete de distribuidor, el diálogo debe decirlo expresamente y proporcionar el canal oficial confirmado. Los enlaces inseguros o no verificados no se abren desde el asistente. La instalación de SDK/puentes siempre requiere consentimiento del administrador; nunca se ejecuta un instalador descargado en segundo plano.
+
+El informe de aceptación usa `remediation.summary`, `remediation.steps[]`, `remediation.steps[].url`, `buttonLabel`, `requiresRestart` y `retryLabel`. La capa de aceptación solo presenta las instrucciones entregadas por el adaptador; no declara instalado un componente hasta comprobar su presencia, versión e integridad.

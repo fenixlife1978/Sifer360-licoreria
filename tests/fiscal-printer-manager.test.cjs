@@ -22,10 +22,12 @@ test('registra las familias fiscales solicitadas y sus SDK esperados', () => {
 });
 
 test('normaliza configuración COM y parámetros seriales', () => {
-  const p = manager.normalizeProfile({provider:'hka',model:'HKA80',port:'com7',baudRate:9600,dataBits:8,parity:'none',stopBits:1});
+  const p = manager.normalizeProfile({provider:'hka',model:'HKA80',firmwareVersion:'FW-2.1',port:'com7',baudRate:9600,dataBits:8,stopBits:1});
   assert.equal(p.port, 'COM7');
   assert.equal(p.provider, 'hka');
   assert.equal(p.baudRate, 9600);
+  assert.equal(p.parity, 'even', 'HKA debe usar paridad par por defecto (8E1)');
+  assert.equal(p.firmwareVersion, 'FW-2.1');
 });
 
 test('rechaza puertos COM y protocolos seriales inválidos', () => {
@@ -49,7 +51,7 @@ test('informa qué SDK está presente sin fingir que el adaptador está listo', 
   }
 });
 
-test('la emisión exige clave idempotente y puente autorizado', async () => {
+test('la emisión HKA exige clave idempotente y permanece bloqueada hasta completar el perfil fiscal', async () => {
   await assert.rejects(() => manager.emitInvoice(
     {provider:'hka',port:'COM4'},
     {total:10}
@@ -57,7 +59,12 @@ test('la emisión exige clave idempotente y puente autorizado', async () => {
   await assert.rejects(() => manager.emitInvoice(
     {provider:'hka',model:'HKA80',port:'COM4'},
     {idempotencyKey:'sale-01',customer:{name:'Cliente'},lines:[{description:'Producto',quantity:1,unitPriceVes:10,netVes:10,taxRate:0}],totals:{taxableBaseVes:10,totalVes:10},payments:[]}
-  ), /Puente fiscal local no encontrado/);
+  ), error => {
+    assert.match(error.message,/Emisión HKA bloqueada de forma preventiva/);
+    assert.equal(error.outcomeUnknown,false);
+    assert.equal(error.doNotRetry,true);
+    return true;
+  });
 });
 
 
@@ -119,7 +126,7 @@ test('el estado PNP marca fuera de línea, falta de papel y errores fiscales com
 test('la emisión PNP se bloquea antes de llamar al adaptador cuando el estado fiscal no está listo', async () => {
   const protocol = require('../electron/pnp-protocol.cjs');
   await assert.rejects(() => manager.emitInvoice(
-    {provider:'pnp',model:'PF-220A',port:'COM4',bridgePath:path.join(os.tmpdir(),'bridge-no-ejecutado.exe')},
+    {provider:'pnp',model:'PF-220A',port:'COM4',enabled:true,bridgePath:path.join(os.tmpdir(),'bridge-no-ejecutado.exe')},
     {idempotencyKey:'sale-pnp-01',customer:{name:'Cliente'},lines:[{description:'Producto',quantity:1,unitPriceVes:10,netVes:10,taxRate:0}],totals:{taxableBaseVes:10,totalVes:10},payments:[]},
     {platform:'win32',execFileAsync:async(_command,args)=>{
       const script=Buffer.from(args[args.length-1],'base64').toString('utf16le');
@@ -305,13 +312,65 @@ test('maps authenticated caja, cashier and terminal to PNP fiscal footer lines',
  assert.deepEqual(mapped.footerLines,['CAJA: 02','CAJERO: Cajero 02','TERMINAL: POS-02']);
 });
 
-test('HKA POS invoice validates item protocol and proceeds to the configured local bridge for real hardware emission',async()=>{
+test('HKA no transmite facturas: bloquea antes de construir comandos o invocar el puente',async()=>{
  const invoice={idempotencyKey:'SIFER-HKA-TEST-01',customer:{rif:'J-12345678-9',name:'Cliente'},lines:[{code:'123',description:'Producto',quantity:1,unitPriceVes:10,netVes:10,taxRate:0}],totals:{taxableBaseVes:10,totalVes:10},payments:[{id:'cash',amount:10}]};
- await assert.rejects(()=>manager.emitInvoice({provider:'hka',model:'HKA80',port:'COM4',enabled:true,bridgePath:path.join(os.tmpdir(),'hka-bridge-not-installed.exe')},invoice,{platform:'win32'}),error=>{
-  assert.match(error.message,/Puente fiscal local no encontrado/);assert.equal(error.outcomeUnknown,undefined);return true;
+ await assert.rejects(()=>manager.emitInvoice({provider:'hka',model:'HKA80',port:'COM4',enabled:true,bridgePath:path.join(os.tmpdir(),'hka-bridge-not-installed.exe')},invoice,{platform:'win32',execFileAsync:async()=>{throw new Error('No debe invocar el puente ni el hardware');}}),error=>{
+  assert.match(error.message,/Emisión HKA bloqueada de forma preventiva/);
+  assert.equal(error.outcomeUnknown,false);
+  assert.equal(error.doNotRetry,true);
+  return true;
  });
 });
-test('HKA POS invoice rejects unsupported tax rate before any hardware call',async()=>{
+test('Epson fiscal emission stays gated before invoking an unvalidated SDK bridge',async()=>{
+ const invoice={idempotencyKey:'SIFER-EPSON-GATE-01',customer:{name:'Cliente',epsonDocumentType:0,epsonResponsibilityId:5},lines:[{description:'Producto',quantity:1,unitPriceVes:10,taxRate:0,epsonTaxId:1}],totals:{totalVes:10},payments:[{id:'cash',amount:10,epsonPaymentCode:8}]};
+ await assert.rejects(()=>manager.emitInvoice({provider:'epson',model:'TM-T900FA',port:'COM4',enabled:true,bridgePath:path.join(os.tmpdir(),'epson-bridge-not-installed.exe')},invoice,{platform:'win32',execFileAsync:async()=>{throw new Error('No debe invocar puente ni hardware');}}),error=>{
+  assert.match(error.message,/Emisión Epson no habilitada todavía/);
+  assert.equal(error.outcomeUnknown,false);
+  assert.equal(error.doNotRetry,true);
+  return true;
+ });
+});
+
+test('HKA readiness consulta puerto serial sin exigir SDK ni puente y mantiene emisión bloqueada',async()=>{
+ const result=await manager.checkFiscalReadiness({provider:'hka',model:'HKA80',port:'COM4',enabled:true},{platform:'win32',hkaStatusProbe:async()=>({ok:true,deviceConnected:true,responseReceived:true,ready:true,modelSupported:false,diagnosticOnly:true,firmwareVersion:'FW-UNKNOWN',message:'Respuesta HKA válida.'}),bridgeProbe:async()=>{throw new Error('No debe exigir puente');}});
+ assert.equal(result.ready,false);
+ assert.equal(result.deviceConnected,true);
+ assert.equal(result.fiscalReady,true);
+ assert.equal(result.canEmitFiscalDocuments,false);
+ assert.equal(result.diagnosticOnly,true);
+ assert.equal(result.modelSupported,false);
+ assert.match(result.message,/emisión fiscal permanece deshabilitada/);
+});
+test('HKA no anuncia emisión lista aunque un puente declare capacidad fiscal',async()=>{
+ let bridgeCalled=false;
+ const result=await manager.checkFiscalReadiness({provider:'hka',model:'HKA80',port:'COM4',enabled:true},{platform:'win32',hkaStatusProbe:async()=>({deviceConnected:true,responseReceived:true,ready:true,modelSupported:false,diagnosticOnly:true}),bridgeProbe:async()=>{bridgeCalled=true;return{deviceConnected:true,fiscalReady:true,canEmitFiscalDocuments:true};}});
+ assert.equal(result.ready,false);
+ assert.equal(result.deviceConnected,true);
+ assert.equal(result.canEmitFiscalDocuments,false);
+ assert.equal(result.diagnosticOnly,true);
+ assert.equal(bridgeCalled,false,'HKA diagnóstico no depende de un puente ni debe confundirlo con aprobación del perfil');
+ assert.match(result.message,/perfil exacto de modelo y firmware/);
+});
+test('HKA incomplete tax/payment data is blocked before any hardware call',async()=>{
  const invoice={idempotencyKey:'SIFER-HKA-TEST-02',customer:{name:'Cliente'},lines:[{description:'Producto',quantity:1,unitPriceVes:10,netVes:10,taxRate:12}],totals:{taxableBaseVes:10,totalVes:10},payments:[{id:'cash',amount:10}]};
- await assert.rejects(()=>manager.emitInvoice({provider:'hka',model:'HKA80',port:'COM4',enabled:true},invoice,{platform:'win32',execFileAsync:async()=>{throw new Error('No debe llamar hardware');}}),/Alícuota 12%/);
+ await assert.rejects(()=>manager.emitInvoice({provider:'hka',model:'HKA80',port:'COM4',enabled:true},invoice,{platform:'win32',execFileAsync:async()=>{throw new Error('No debe llamar hardware');}}),error=>{
+  assert.match(error.message,/Emisión HKA bloqueada de forma preventiva/);
+  assert.equal(error.outcomeUnknown,false);
+  return true;
+ });
+});
+
+test('PNP emission rejects a disabled fiscal printer before any serial I/O',async()=>{
+ await assert.rejects(()=>manager.emitInvoice({provider:'pnp',model:'PF-220A',port:'COM4',enabled:false},{idempotencyKey:'disabled-pnp-01',customer:{name:'Cliente'},lines:[{quantity:1,unitPriceVes:10,netVes:10,taxRate:0}],totals:{taxableBaseVes:10,totalVes:10},payments:[]},{platform:'win32',serialExchange:async()=>{throw new Error('No debe transmitir');}}),error=>error.doNotRetry===true&&error.outcomeUnknown===false&&/no está habilitada/.test(error.message));
+});
+test('PNP mapping rejects invalid quantities before status probe',()=>{
+ for(const quantity of [0,-1,NaN,Infinity]){
+  assert.throws(()=>manager.mapInvoiceToPnp({idempotencyKey:'qty-invalid',customer:{name:'Cliente'},lines:[{quantity,unitPriceVes:10,netVes:10,taxRate:0}],totals:{taxableBaseVes:10,totalVes:10}}),/Cantidad inválida/);
+ }
+});
+test('PNP IGTF reconciliation rejects malformed or negative payment amounts and currencies',()=>{
+ const base={idempotencyKey:'igtf-invalid-payment',customer:{name:'Cliente'},exchangeRate:10,lines:[{quantity:1,unitPriceVes:100,netVes:100,taxRate:0}],totals:{taxableBaseVes:100,totalVes:100,totalUsd:10,igtfVes:0.30}};
+ for(const payment of [{id:'efUSD',cur:'USD',amount:-1},{id:'efUSD',cur:'USD',amount:'not-a-number'},{id:'efUSD',cur:'EUR',amount:10}]){
+  assert.throws(()=>manager.mapInvoiceToPnp({...base,payments:[payment]}),/Pago inválido para conciliar IGTF/);
+ }
 });

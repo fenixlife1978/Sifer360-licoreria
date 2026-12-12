@@ -7,9 +7,9 @@ const { promisify } = require('node:util');
 const PnpProtocol = require('./pnp-protocol.cjs');
 const PnpSerialTransport = require('./pnp-serial-transport.cjs');
 const FiscalBridgeClient = require('./fiscal-bridge-client.cjs');
-const HKAInvoiceCommands = require('./hka-invoice-commands.cjs');
 const BematechInvoiceCommands = require('./bematech-fiscal-commands.cjs');
 const EpsonInvoiceCommands = require('./epson-fiscal-commands.cjs');
+const HkaFiscalDriver = require('./hka-fiscal-driver.cjs');
 const BinaryArchitecture = require('./binary-architecture.cjs');
 const execFileAsync = promisify(execFile);
 
@@ -38,10 +38,10 @@ function normalizeProfile(input={}){
   if(!Number.isInteger(baudRate)||baudRate<300||baudRate>921600)throw new Error('Velocidad serial no válida.');
   const dataBits=Number(input.dataBits||8);if(![7,8].includes(dataBits))throw new Error('Bits de datos no válidos.');
   const stopBits=Number(input.stopBits||1);if(![1,2].includes(stopBits))throw new Error('Bits de parada no válidos.');
-  const parity=cleanText(input.parity||'none',10).toLowerCase();if(!['none','even','odd','mark','space'].includes(parity))throw new Error('Paridad serial no válida.');
+  const parity=cleanText(input.parity||(provider.id==='hka'?'even':'none'),10).toLowerCase();if(!['none','even','odd','mark','space'].includes(parity))throw new Error('Paridad serial no válida.');
   const sdkPaths={};for(const filename of provider.sdkFiles){const candidate=cleanText(input.sdkPaths&&input.sdkPaths[filename],1024);if(candidate)sdkPaths[filename]=path.resolve(candidate);}
   const bridgePath=cleanText(input.bridgePath,1024);
-  return {provider:provider.id,model:cleanText(input.model,120),port,baudRate,dataBits,stopBits,parity,timeoutMs:Math.min(60000,Math.max(1000,Number(input.timeoutMs)||8000)),bridgePath:bridgePath?path.resolve(bridgePath):'',sdkPaths,enabled:input.enabled===true};
+  return {provider:provider.id,model:cleanText(input.model,120),firmwareVersion:cleanText(input.firmwareVersion,80),port,baudRate,dataBits,stopBits,parity,timeoutMs:Math.min(60000,Math.max(1000,Number(input.timeoutMs)||8000)),bridgePath:bridgePath?path.resolve(bridgePath):'',sdkPaths,enabled:input.enabled===true};
 }
 function getSdkStatus(profile){
   const normalized=normalizeProfile(profile),provider=providerInfo(normalized.provider);
@@ -129,6 +129,7 @@ function mapInvoiceToPnp(invoice) {
   if (!lines.length) throw new Error('La factura no contiene renglones para la impresora PNP.');
   const items = lines.map((line,index) => {
     const quantity = Number(line.quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) throw new Error('Cantidad inválida en renglón ' + (index + 1) + '.');
     const unitPrice = Number(line.unitPriceVes);
     let rate = Number(line.taxRate || 0);
     if (rate > 0 && rate <= 1) rate *= 100;
@@ -148,10 +149,19 @@ function mapInvoiceToPnp(invoice) {
   if (!Number.isFinite(expectedBase) || !Number.isFinite(expectedTotal)) throw new Error('La factura no contiene totales en bolívares para conciliación PNP.');
   const igtfVes = Number(totals.igtfVes || 0);
   const payments = Array.isArray(invoice.payments) ? invoice.payments : [];
+  if (igtfVes > 0.01) {
+    for (const [index,payment] of payments.entries()) {
+      const amount=Number(payment&&payment.amount);
+      const currency=String(payment&&payment.cur||'').toUpperCase();
+      if (!Number.isFinite(amount) || amount < 0 || !['VES','USD'].includes(currency)) {
+        throw new Error('Pago inválido para conciliar IGTF PNP en el renglón de pago ' + (index + 1) + '.');
+      }
+    }
+  }
   const foreignCurrencyAmount = payments.reduce((sum,payment) => {
     const id = String(payment.id || '').toLowerCase();
-    if (payment.cur !== 'USD' || !['efusd','zelle'].includes(id)) return sum;
-    return sum + Math.max(0,Number(payment.amount) || 0);
+    if (String(payment.cur||'').toUpperCase() !== 'USD' || !['efusd','zelle'].includes(id)) return sum;
+    return sum + Number(payment.amount);
   },0);
   if (igtfVes > 0.01) {
     const rate = Number(invoice.exchangeRate);
@@ -188,6 +198,12 @@ async function emitInvoice(profile,invoice,options={}){
   try { normalized = normalizeProfile(profile); }
   catch(error) { if(typeof error.outcomeUnknown!=='boolean')error.outcomeUnknown=false;throw error; }
   if (normalized.provider === 'pnp') {
+    if (normalized.enabled !== true) {
+      const error = new Error('Emisión PNP no disponible: la impresora no está habilitada para esta caja.');
+      error.outcomeUnknown = false;
+      error.doNotRetry = true;
+      throw error;
+    }
     let pnpInvoice;
     try {
       pnpInvoice = mapInvoiceToPnp(invoice);
@@ -209,13 +225,28 @@ async function emitInvoice(profile,invoice,options={}){
     }
     return {ok:true,fiscalDocumentNumber:issued.fiscalDocumentNumber,fiscalSerial:issued.fiscalSerial,authorization:'',raw:issued};
   }
-  const hkaCommands=normalized.provider==='hka'?HKAInvoiceCommands.buildInvoiceItemCommands(normalized,invoice):undefined;
+  if (normalized.provider === 'hka') {
+    const error = new Error(
+      'Emisión HKA bloqueada de forma preventiva: falta completar y validar el cierre fiscal, ' +
+      'la identificación de cada medio de pago por modelo/firmware y la conciliación S2. ' +
+      'La conexión o respuesta del puente no autoriza a emitir ni a reintentar esta factura.'
+    );
+    error.outcomeUnknown = false;
+    error.doNotRetry = true;
+    throw error;
+  }
+  if (normalized.provider === 'epson') {
+    const error = new Error(
+      'Emisión Epson no habilitada todavía: el plan de comandos no sustituye el puente SDK ejecutable ni la homologación fiscal venezolana del modelo, firmware, RIF, tasas y medios de pago. ' +
+      'Se conserva la configuración y el diagnóstico; no se envía ningún comando de facturación hasta validar esos elementos con el fabricante y el equipo físico.'
+    );
+    error.outcomeUnknown = false;
+    error.doNotRetry = true;
+    throw error;
+  }
   const bematechCalls=normalized.provider==='bematech'?BematechInvoiceCommands.buildInvoiceCalls(normalized,invoice):undefined;
   const epsonCalls=normalized.provider==='epson'?EpsonInvoiceCommands.buildInvoiceCalls(normalized,invoice):undefined;
-  // HKA emisión habilitada para prueba con impresora real: el puente fiscal oficial
-  // recibe la factura completa y los comandos documentados. Su respuesta se concilia
-  // abajo; no se considera emitida si faltan número fiscal o serial de máquina.
-  const response=await runBridge(normalized,'emitInvoice',{...invoice,requestId,...(hkaCommands?{hkaCommands,hkaProtocol:'MIA-CINT-01'}:{}),...(bematechCalls?{bematechCalls,bematechSdk:'BemaFI32.dll',bematechProtocol:'BemaFI32-ECF'}:{}),...(epsonCalls?{epsonCalls,epsonSdk:'EpsonFiscalInterface.dll',epsonProtocol:'EpsonFiscalInterface-01.09.00'}:{})},options);
+  const response=await runBridge(normalized,'emitInvoice',{...invoice,requestId,...(bematechCalls?{bematechCalls,bematechSdk:'BemaFI32.dll',bematechProtocol:'BemaFI32-ECF'}:{}),...(epsonCalls?{epsonCalls,epsonSdk:'EpsonFiscalInterface.dll',epsonProtocol:'EpsonFiscalInterface-01.09.00'}:{})},options);
   if(response&&response.ok===false){const error=new Error(cleanText(response.error||response.message,500)||'El puente fiscal rechazó la emisión.');error.outcomeUnknown=response.outcomeUnknown===true;error.doNotRetry=response.doNotRetry===true;throw error;}
   const fiscalDocumentNumber=cleanText(response.fiscalDocumentNumber||response.documentNumber,80),fiscalSerial=cleanText(response.fiscalSerial||response.serialNumber,100);
   if(!fiscalDocumentNumber||!fiscalSerial)throw new Error('El adaptador no confirmó número de documento fiscal y serial de máquina. No se considera emitida.');
@@ -370,6 +401,22 @@ async function checkFiscalReadiness(profile,options={}){
     if(!identity||!identity.machineSerial)return{ready:false,message:'La impresora PNP no confirmó su serial fiscal.'};
     return{ready:true,provider:p.provider,model:p.model,port:p.port,serial:identity.machineSerial,deviceConnected:true,fiscalReady:true,canEmitFiscalDocuments:true,message:'Impresora PNP conectada por protocolo nativo v5.4, lista y con serial fiscal confirmado.'};
   }
+  if(p.provider==='hka') {
+    const hkaProbe=options.hkaStatusProbe||HkaFiscalDriver.queryStatus;
+    const diagnostic=await hkaProbe(p,options);
+    if(!diagnostic||diagnostic.deviceConnected!==true||diagnostic.responseReceived!==true) {
+      return {ready:false,provider:'hka',model:p.model,port:p.port,deviceConnected:false,fiscalReady:false,canEmitFiscalDocuments:false,diagnosticOnly:true,message:diagnostic&&diagnostic.message?diagnostic.message:'HKA no confirmó respuesta al diagnóstico serial.'};
+    }
+    return {
+      ready:false,provider:'hka',model:p.model,port:p.port,
+      deviceConnected:true,fiscalReady:diagnostic.ready===true,
+      canEmitFiscalDocuments:false,diagnosticOnly:true,
+      modelSupported:diagnostic.modelSupported===true,
+      firmwareVersion:diagnostic.firmwareVersion||'',
+      modelProfileReason:diagnostic.modelProfileReason||'Perfil HKA pendiente de validación.',
+      message:'Comunicación HKA confirmada. El equipo está identificado para diagnóstico, pero la emisión fiscal permanece deshabilitada hasta aprobar el perfil exacto de modelo y firmware, incluidos pagos y conciliación S2.'
+    };
+  }
   const sdk=getSdkStatus(p);
   if(!sdk.configured)return{ready:false,message:'Falta configuración básica para probar la impresora fiscal: seleccione el puerto, el puente y los archivos SDK requeridos. '+sdk.note};
   // La arquitectura PE es un diagnóstico preventivo, no una barrera de emisión.
@@ -377,6 +424,7 @@ async function checkFiscalReadiness(profile,options={}){
   const bridgeProbe=options.bridgeProbe||((normalized)=>runBridge(normalized,'status',{requestId:crypto.randomUUID()},options));
   const bridge=await bridgeProbe(p,options);
   if(!bridge||bridge.deviceConnected!==true||bridge.fiscalReady!==true||bridge.canEmitFiscalDocuments!==true)return{ready:false,message:'El puente fiscal no confirmó dispositivo conectado, estado fiscal listo y capacidad real de emitir documentos fiscales.'};
+  if(p.provider==='hka')return{ready:false,provider:p.provider,model:p.model,port:p.port,deviceConnected:true,fiscalReady:true,canEmitFiscalDocuments:false,message:'HKA responde al diagnóstico, pero SIFER360 mantiene bloqueada la emisión fiscal hasta completar el cierre/pagos por modelo y validar la conciliación S2. La conexión no equivale a disponibilidad de emisión.'};
   return{ready:true,provider:p.provider,model:p.model,port:p.port,architectureVerified:sdk.architectureVerified,architectureIssues:sdk.architectureIssues,message:sdk.architectureVerified?'Impresora fiscal conectada, operativa y habilitada para emitir documentos fiscales.':'La comunicación real confirmó la impresora y la capacidad de emisión. Advertencia de arquitectura: '+(sdk.architectureIssues||[]).join(' ')};
  } catch(error) {
   return{ready:false,message:'No se pudo validar la impresora fiscal: '+(error&&error.message?error.message:String(error))};

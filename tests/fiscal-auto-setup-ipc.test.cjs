@@ -7,12 +7,12 @@ const root=path.resolve(__dirname,'..');
 test('Electron main registers the fiscal auto-setup service IPC endpoints',()=>{
  const main=fs.readFileSync(path.join(root,'electron/main.cjs'),'utf8');
  assert.match(main,/require\('\.\/fiscal-auto-setup-service\.cjs'\)/);
- for(const channel of ['catalog','get-driver','scan-ports','test-port','diagnose','validate-payload','verify-package','normalize-status'])
+ for(const channel of ['catalog','get-driver','scan-ports','test-port','diagnose','acceptance-report','save-acceptance','get-acceptance','invalidate-acceptance','validate-payload','verify-package','normalize-status'])
   assert.match(main,new RegExp("fiscal-auto:"+channel));
 });
 test('isolated preload exposes matching fiscal auto-setup API',()=>{
  const preload=fs.readFileSync(path.join(root,'electron/preload.cjs'),'utf8');
- for(const method of ['fiscalAutoCatalog','fiscalAutoGetDriver','fiscalAutoScanPorts','fiscalAutoTestPort','fiscalAutoDiagnose','fiscalAutoValidatePayload','fiscalAutoVerifyPackage','fiscalAutoNormalizeStatus'])
+ for(const method of ['fiscalAutoCatalog','fiscalAutoGetDriver','fiscalAutoScanPorts','fiscalAutoTestPort','fiscalAutoDiagnose','fiscalAutoAcceptanceReport','fiscalAutoSaveAcceptance','fiscalAutoGetAcceptance','fiscalAutoInvalidateAcceptance','fiscalAutoValidatePayload','fiscalAutoVerifyPackage','fiscalAutoNormalizeStatus'])
   assert.match(preload,new RegExp(method+':'));
  assert.match(preload,/contextIsolation:\s*true|contextBridge\.exposeInMainWorld/);
 });
@@ -105,4 +105,48 @@ test('existing fiscal invoice path uses the hardened shared bridge client',()=>{
  assert.match(manager,/require\('\.\/fiscal-bridge-client\.cjs'\)/);
  assert.match(manager,/return FiscalBridgeClient\.invoke\(p\.bridgePath,request/);
  assert.doesNotMatch(manager,/child\.stdin\.end\(JSON\.stringify\(request\)\+'\\\\n'\)/);
+});
+
+
+test('fiscal download assistant gives one-click manufacturer portals and exact next-step guidance',()=>{
+ const ui=fs.readFileSync(path.join(root,'public/main.js'),'utf8');
+ const main=fs.readFileSync(path.join(root,'electron/main.cjs'),'utf8');
+ assert.match(ui,/id="fpDownloadGuide"/);
+ assert.match(ui,/SIFER360 abrirá automáticamente su página oficial en el navegador/);
+ assert.match(ui,/Al terminar, vuelva a SIFER360/);
+ assert.match(ui,/data-fiscal-download/);
+ assert.match(ui,/window\.posDesktop\.fiscalPrinterOpenDownload\(key\)/);
+ assert.match(ui,/no sustituya el SDK por uno parecido/);
+ for(const key of ['pnpSdk32','pnpSdk64','pnpProtocol','bematech','bematechMP4200','hka','epson','quorion','aclas','cgtechs'])
+  assert.match(main,new RegExp(key+": 'https://"));
+});
+
+test('fiscal acceptance is persisted in local SQLite and bound to exact device identity',()=>{
+ const main=fs.readFileSync(path.join(root,'electron/main.cjs'),'utf8');
+ const store=fs.readFileSync(path.join(root,'electron/fiscal-acceptance-store.cjs'),'utf8');
+ assert.match(main,/CREATE TABLE IF NOT EXISTS fiscal_device_acceptances/);
+ assert.match(main,/resolveFiscalDeviceIdentity/);
+ assert.match(main,/requireFiscalAcceptance\(profile/);
+ assert.match(main,/await requireFiscalAcceptance\(profile,profile\._acceptanceCashbox\)/);
+ assert.match(main,/await requireFiscalAcceptance\(profile,cashbox\)/);
+ assert.match(store,/identity_fingerprint/);
+ assert.match(store,/profile_revision/);
+ assert.match(store,/realHardware!==true/);
+});
+test('fiscal configuration changes invalidate earlier local acceptance',()=>{
+ const ui=fs.readFileSync(path.join(root,'public/main.js'),'utf8');
+ assert.match(ui,/fiscalAutoInvalidateAcceptance/);
+ assert.match(ui,/identityChanged/);
+ assert.match(ui,/fpCheckAcceptance/);
+ assert.match(ui,/fpInvalidateAcceptance/);
+});
+
+test('fiscal acceptance UI evaluates all mandatory checks without manufacturing physical evidence',()=>{
+ const ui=fs.readFileSync(path.join(root,'public/main.js'),'utf8');
+ assert.match(ui,/id="fpEvaluateAcceptance"/);
+ assert.match(ui,/fiscalAutoAcceptanceReport\(\{identity:/);
+ assert.match(ui,/checks:\{\}/);
+ assert.match(ui,/no registra aceptación ni reemplaza las pruebas del equipo físico/);
+ assert.match(ui,/fiscalSerial:saved\.fiscalSerial\|\|''/);
+ assert.match(ui,/fiscalSerial:\$\('#fpSerial',el\)\.value\.trim\(\)/);
 });

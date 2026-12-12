@@ -4,6 +4,7 @@ const Contract=require('./fiscal-device-contract.cjs');
 const Bridge=require('./fiscal-bridge-client.cjs');
 const Manager=require('./fiscal-printer-manager.cjs');
 const HKA=require('./hka-fiscal-driver.cjs');
+const Acceptance=require('./fiscal-acceptance-workflow.cjs');
 
 /**
  * Facade for the automatic fiscal setup wizard.
@@ -31,7 +32,8 @@ async function diagnose(profile,options={}){
  }
  return {catalogVersion:Catalog.list().catalogVersion,configuration:basic,physical,ready:!!(physical&&(physical.ready===true||physical.status&&physical.status.readyToPrint===true))};
 }
+function buildAcceptanceReport(input={}){return Acceptance.buildAcceptanceReport(input);}
 function verifyPackage(file,manifest){if(!manifest||!manifest.sha256||!Number.isFinite(Number(manifest.sizeBytes)))throw new Error('El manifiesto debe incluir SHA-256 y tamaño exacto; no se acepta instalación sin integridad.');return Bridge.verifyPackage(file,manifest.sha256,manifest.sizeBytes);}
 function validateFiscalPayload(payload){return Contract.validatePayload(payload);}
 function normalizeDeviceStatus(raw,context){return Contract.normalizeStatus(raw,context);}
-module.exports={catalog,getDriver,scanPorts,testPort,diagnose,verifyPackage,validateFiscalPayload,normalizeDeviceStatus};
+module.exports={catalog,getDriver,scanPorts,testPort,diagnose,buildAcceptanceReport,verifyPackage,validateFiscalPayload,normalizeDeviceStatus};
