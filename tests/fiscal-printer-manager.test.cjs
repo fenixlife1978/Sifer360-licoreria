@@ -321,6 +321,16 @@ test('HKA no transmite facturas: bloquea antes de construir comandos o invocar e
   return true;
  });
 });
+test('Epson fiscal emission stays gated before invoking an unvalidated SDK bridge',async()=>{
+ const invoice={idempotencyKey:'SIFER-EPSON-GATE-01',customer:{name:'Cliente',epsonDocumentType:0,epsonResponsibilityId:5},lines:[{description:'Producto',quantity:1,unitPriceVes:10,taxRate:0,epsonTaxId:1}],totals:{totalVes:10},payments:[{id:'cash',amount:10,epsonPaymentCode:8}]};
+ await assert.rejects(()=>manager.emitInvoice({provider:'epson',model:'TM-T900FA',port:'COM4',enabled:true,bridgePath:path.join(os.tmpdir(),'epson-bridge-not-installed.exe')},invoice,{platform:'win32',execFileAsync:async()=>{throw new Error('No debe invocar puente ni hardware');}}),error=>{
+  assert.match(error.message,/Emisión Epson no habilitada todavía/);
+  assert.equal(error.outcomeUnknown,false);
+  assert.equal(error.doNotRetry,true);
+  return true;
+ });
+});
+
 test('HKA readiness consulta puerto serial sin exigir SDK ni puente y mantiene emisión bloqueada',async()=>{
  const result=await manager.checkFiscalReadiness({provider:'hka',model:'HKA80',port:'COM4',enabled:true},{platform:'win32',hkaStatusProbe:async()=>({ok:true,deviceConnected:true,responseReceived:true,ready:true,modelSupported:false,diagnosticOnly:true,firmwareVersion:'FW-UNKNOWN',message:'Respuesta HKA válida.'}),bridgeProbe:async()=>{throw new Error('No debe exigir puente');}});
  assert.equal(result.ready,false);
