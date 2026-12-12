@@ -18,15 +18,17 @@ test('HKA direct status transport is Windows-only',async()=>{
  await assert.rejects(HKA.queryStatus({provider:'hka',port:'COM1'},{platform:'linux'}),/requiere Windows/);
 });
 
-test('HKA vendor IntTFHKA wrapper invokes only documented allowlisted methods and parses status file',async()=>{
+test('HKA vendor IntTFHKA wrapper allows read-only status and rejects generic command execution',async()=>{
  const fs=require('node:fs');const os=require('node:os');const path=require('node:path');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'inttfhka-'));
  try{
   const exe=path.join(dir,'IntTFHKA.exe');const status=path.join(dir,'STATUS_ERROR.txt');fs.writeFileSync(exe,'vendor fixture');
-  const result=await HKA.invokeIntTFHKA({provider:'hka',sdkPaths:{'IntTFHKA.exe':exe}},'SendCmd','3',{execFileAsync:async(_exe,args,opts)=>{
-   assert.deepEqual(args,['SendCmd','3']);assert.equal(opts.cwd,dir);fs.writeFileSync(status,'TRUE|0|0');return{stdout:'',stderr:''};
+  const result=await HKA.invokeIntTFHKA({provider:'hka',sdkPaths:{'IntTFHKA.exe':exe}},'ReadFpStatus','',{execFileAsync:async(_exe,args,opts)=>{
+   assert.deepEqual(args,['ReadFpStatus']);assert.equal(opts.cwd,dir);fs.writeFileSync(status,'TRUE|0|0');return{stdout:'',stderr:''};
   }});
   assert.equal(result.ok,true);assert.equal(result.statusCode,'0');assert.equal(result.errorCode,'0');
-  await assert.rejects(HKA.invokeIntTFHKA({provider:'hka',sdkPaths:{'IntTFHKA.exe':exe}},'UnknownCommand','',{execFileAsync:async()=>{throw new Error('must not run')}}),/no permitida/);
+  for(const method of ['SendCmd','SendFileCmd','UnknownCommand']){
+   await assert.rejects(HKA.invokeIntTFHKA({provider:'hka',sdkPaths:{'IntTFHKA.exe':exe}},method,'3',{execFileAsync:async()=>{throw new Error('must not run')}}),/no permitida|deshabilitados/);
+  }
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('HKA vendor wrapper requires official local executable and blocks multiline fiscal commands',async()=>{
