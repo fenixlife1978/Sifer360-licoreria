@@ -64,3 +64,41 @@ test('bridge client marca como incierta una respuesta corrupta o de otra operaci
     error => error.outcomeUnknown === true && error.doNotRetry === true
   );
 });
+
+test('bridge client marks timeout as uncertain and prevents automatic retry', async t => {
+  const bridgePath = fixtureBridge(t);
+  let killed = false;
+  const spawn = () => {
+    const child = new EventEmitter();
+    child.stdin = new EventEmitter();
+    child.stdin.end = () => {};
+    child.stdout = new EventEmitter();
+    child.stdout.setEncoding = () => {};
+    child.stderr = new EventEmitter();
+    child.kill = () => { killed = true; };
+    return child;
+  };
+  await assert.rejects(
+    BridgeClient.invoke(bridgePath, request(), { spawn, timeoutMs: 1000 }),
+    error => error.outcomeUnknown === true && error.doNotRetry === true && /Timeout/.test(error.message)
+  );
+  assert.equal(killed, true);
+});
+
+test('bridge client marks stdin transport errors as uncertain', async t => {
+  const bridgePath = fixtureBridge(t);
+  const spawn = () => {
+    const child = new EventEmitter();
+    child.stdin = new EventEmitter();
+    child.stdin.end = () => setImmediate(() => child.stdin.emit('error', new Error('pipe closed')));
+    child.stdout = new EventEmitter();
+    child.stdout.setEncoding = () => {};
+    child.stderr = new EventEmitter();
+    child.kill = () => {};
+    return child;
+  };
+  await assert.rejects(
+    BridgeClient.invoke(bridgePath, request(), { spawn }),
+    error => error.outcomeUnknown === true && error.doNotRetry === true && /resultado puede ser incierto/.test(error.message)
+  );
+});
