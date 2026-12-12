@@ -5,7 +5,7 @@ const {identityFingerprint,createFiscalAcceptanceStore}=require('../electron/fis
 function fixture(){
  const rows=[];const store=createFiscalAcceptanceStore({
   run(sql,p=[]){if(sql.startsWith('UPDATE')){for(const r of rows)if(r.cashbox===p[2]&&r.active===1){r.active=0;r.invalidated_at=p[0];r.invalidation_reason=p[1];}}else if(sql.startsWith('INSERT')){const keys=['id','cashbox','provider','brand','model','serial','firmware','sdk_version','bridge_version','profile_revision','identity_fingerprint','report_hash','report_json','accepted_at','active'];rows.push(Object.fromEntries(keys.map((k,i)=>[k,p[i]])));}},
-  one(sql,p=[]){if(sql.includes('COUNT(*)'))return{total:rows.filter(r=>r.cashbox===p[0]&&r.active===1).length};const r=rows.find(x=>x.id===p[0]||(x.cashbox===p[0]&&x.identity_fingerprint===p[1]&&x.active===1));return r||null;},
+  one(sql,p=[]){if(sql.includes('COUNT(*)'))return{total:rows.filter(r=>r.cashbox===p[0]&&r.active===1).length};if(sql.includes('WHERE cashbox=? AND active=1'))return rows.find(x=>x.cashbox===p[0]&&x.active===1)||null;const r=rows.find(x=>x.id===p[0]||(x.cashbox===p[0]&&x.identity_fingerprint===p[1]&&x.active===1));return r||null;},
   all(){return rows;},persistMutation(fn){fn();}
  });
  return {store,rows};
@@ -21,6 +21,7 @@ test('acceptance is saved locally and only matches the exact device identity and
  assert.equal(store.isAccepted('Caja 1',identity),true);
  assert.equal(store.isAccepted('Caja 2',identity),false);
  assert.equal(store.isAccepted('Caja 1',{...identity,firmware:'5.4.2'}),false);
+ assert.equal(store.rows?.[0]?.active,0);
  assert.equal(store.isAccepted('Caja 1',{...identity,sdkVersion:'other-sdk'}),false);
 });
 test('a report with no required physical evidence cannot be persisted as accepted',()=>{ const {store}=fixture();assert.throws(()=>store.save({cashbox:'Caja 1',identity,report:{...report,checks:[]}}),/evidencia verificable/); });
