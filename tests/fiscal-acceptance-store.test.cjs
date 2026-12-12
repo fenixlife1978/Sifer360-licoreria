@@ -17,11 +17,11 @@ test('fingerprint is stable and changes when firmware, SDK, bridge or profile re
  for(const key of ['firmware','sdkVersion','bridgeVersion','profileRevision','serial','model'])assert.notEqual(base,identityFingerprint({...identity,[key]:identity[key]+'-changed'}));
 });
 test('acceptance is saved locally and only matches the exact device identity and cashbox',()=>{
- const {store}=fixture();store.save({cashbox:'Caja 1',identity,report});
+ const {store,rows}=fixture();store.save({cashbox:'Caja 1',identity,report});
  assert.equal(store.isAccepted('Caja 1',identity),true);
  assert.equal(store.isAccepted('Caja 2',identity),false);
  assert.equal(store.isAccepted('Caja 1',{...identity,firmware:'5.4.2'}),false);
- assert.equal(store.rows?.[0]?.active,0);
+ assert.equal(rows[0].active,0);
  assert.equal(store.isAccepted('Caja 1',{...identity,sdkVersion:'other-sdk'}),false);
 });
 test('a report with no required physical evidence cannot be persisted as accepted',()=>{ const {store}=fixture();assert.throws(()=>store.save({cashbox:'Caja 1',identity,report:{...report,checks:[]}}),/evidencia verificable/); });
