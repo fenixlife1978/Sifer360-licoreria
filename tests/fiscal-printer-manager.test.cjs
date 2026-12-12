@@ -126,7 +126,7 @@ test('el estado PNP marca fuera de línea, falta de papel y errores fiscales com
 test('la emisión PNP se bloquea antes de llamar al adaptador cuando el estado fiscal no está listo', async () => {
   const protocol = require('../electron/pnp-protocol.cjs');
   await assert.rejects(() => manager.emitInvoice(
-    {provider:'pnp',model:'PF-220A',port:'COM4',bridgePath:path.join(os.tmpdir(),'bridge-no-ejecutado.exe')},
+    {provider:'pnp',model:'PF-220A',port:'COM4',enabled:true,bridgePath:path.join(os.tmpdir(),'bridge-no-ejecutado.exe')},
     {idempotencyKey:'sale-pnp-01',customer:{name:'Cliente'},lines:[{description:'Producto',quantity:1,unitPriceVes:10,netVes:10,taxRate:0}],totals:{taxableBaseVes:10,totalVes:10},payments:[]},
     {platform:'win32',execFileAsync:async(_command,args)=>{
       const script=Buffer.from(args[args.length-1],'base64').toString('utf16le');
