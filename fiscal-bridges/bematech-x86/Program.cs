@@ -73,6 +73,12 @@ namespace SiferBematechBridge
           {
             return Reply(new { protocol="sifer-fiscal-bridge/v1", requestId=requestId, ok=false, error=ex.Message, outcomeUnknown=ex.CouponMayBeOpen, doNotRetry=true });
           }
+          catch (Exception ex)
+          {
+            // Any unexpected interop/status exception after the fiscal sequence
+            // starts may leave an open coupon or an already processed command.
+            return Reply(new { protocol="sifer-fiscal-bridge/v1", requestId=requestId, ok=false, error=ex.Message, outcomeUnknown=true, doNotRetry=true });
+          }
           string number = ReadIdentity(lib, "Bematech_FI_NumeroCupom", 7);
           string serialNo = ReadIdentity(lib, "Bematech_FI_NumeroSerie", 15);
           if (String.IsNullOrWhiteSpace(number) || String.IsNullOrWhiteSpace(serialNo))
