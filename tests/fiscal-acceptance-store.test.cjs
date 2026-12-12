@@ -45,3 +45,20 @@ test('administrator invalidation revokes active acceptance',()=>{
  assert.deepEqual(store.invalidate('Caja 1'),{invalidated:1});
  assert.equal(store.isAccepted('Caja 1',identity),false);
 });
+
+test('a modified or unreadable stored acceptance report is revoked before it can authorize fiscal emission',()=>{
+ const {store,rows}=fixture();
+ store.save({cashbox:'Caja 1',identity,report});
+ assert.equal(store.isAccepted('Caja 1',identity),true);
+ rows[0].report_json=JSON.stringify({...report,checks:[]});
+ assert.equal(store.isAccepted('Caja 1',identity),false);
+ assert.equal(rows[0].active,0);
+ assert.match(rows[0].invalidation_reason,/Integridad del informe/);
+});
+test('a corrupted acceptance report hash is revoked fail-closed',()=>{
+ const {store,rows}=fixture();
+ store.save({cashbox:'Caja 1',identity,report});
+ rows[0].report_hash='0'.repeat(64);
+ assert.equal(store.isAccepted('Caja 1',identity),false);
+ assert.equal(rows[0].active,0);
+});
