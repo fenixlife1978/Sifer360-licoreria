@@ -18,7 +18,9 @@ const REQUIRED_CHECKS = Object.freeze([
 
 function normalizeCheck(key, raw) {
   const value = raw && typeof raw === 'object' ? raw : {};
-  const passed = value.passed === true;
+  const evidence = value.evidence && typeof value.evidence === 'object' ? value.evidence : null;
+  const hasEvidence = !!evidence && Object.keys(evidence).length > 0;
+  const passed = value.passed === true && hasEvidence;
   return {
     key,
     label: REQUIRED_CHECKS.find(([id]) => id === key)?.[1] || key,
@@ -26,7 +28,7 @@ function normalizeCheck(key, raw) {
     status: passed ? 'passed' : value.status === 'pending' ? 'pending' : 'failed',
     message: String(value.message || (passed ? 'Verificación aprobada.' : 'No se pudo verificar este requisito.')),
     remediation: normalizeRemediation(value.remediation, passed),
-    evidence: value.evidence && typeof value.evidence === 'object' ? value.evidence : null
+    evidence
   };
 }
 
@@ -53,6 +55,21 @@ function normalizeRemediation(raw, passed) {
 
 function buildAcceptanceReport(input = {}) {
   const checks = REQUIRED_CHECKS.map(([key]) => normalizeCheck(key, input.checks && input.checks[key]));
+  const identityComplete = ['brand','model','serial','firmware'].every(key => String(identity[key] || '').trim());
+  const identityCheck = checks.find(check => check.key === 'identity');
+  if (!identityComplete && identityCheck) {
+    identityCheck.passed = false;
+    identityCheck.status = 'failed';
+    identityCheck.message = 'Falta confirmar marca, modelo, serial fiscal y firmware exactos del dispositivo físico.';
+  }
+  const physicalCheck = checks.find(check => check.key === 'physicalTest');
+  const physicalEvidence = physicalCheck && physicalCheck.evidence || {};
+  const realFiscalTest = physicalEvidence.realHardware === true && physicalEvidence.simulated !== true && physicalEvidence.reconciled === true && String(physicalEvidence.fiscalDocumentNumber || '').trim() && String(physicalEvidence.fiscalSerial || '').trim() === String(identity.serial || '').trim();
+  if (physicalCheck && physicalCheck.passed && !realFiscalTest) {
+    physicalCheck.passed = false;
+    physicalCheck.status = 'failed';
+    physicalCheck.message = 'La evidencia no demuestra una prueba fiscal real, no simulada y conciliada con el serial físico de esta impresora.';
+  }
   const failed = checks.filter(check => !check.passed);
   const enabled = failed.length === 0;
   const identity = input.identity && typeof input.identity === 'object' ? input.identity : {};
