@@ -235,6 +235,15 @@ async function emitInvoice(profile,invoice,options={}){
     error.doNotRetry = true;
     throw error;
   }
+  if (normalized.provider === 'epson') {
+    const error = new Error(
+      'Emisión Epson no habilitada todavía: el plan de comandos no sustituye el puente SDK ejecutable ni la homologación fiscal venezolana del modelo, firmware, RIF, tasas y medios de pago. ' +
+      'Se conserva la configuración y el diagnóstico; no se envía ningún comando de facturación hasta validar esos elementos con el fabricante y el equipo físico.'
+    );
+    error.outcomeUnknown = false;
+    error.doNotRetry = true;
+    throw error;
+  }
   const bematechCalls=normalized.provider==='bematech'?BematechInvoiceCommands.buildInvoiceCalls(normalized,invoice):undefined;
   const epsonCalls=normalized.provider==='epson'?EpsonInvoiceCommands.buildInvoiceCalls(normalized,invoice):undefined;
   const response=await runBridge(normalized,'emitInvoice',{...invoice,requestId,...(bematechCalls?{bematechCalls,bematechSdk:'BemaFI32.dll',bematechProtocol:'BemaFI32-ECF'}:{}),...(epsonCalls?{epsonCalls,epsonSdk:'EpsonFiscalInterface.dll',epsonProtocol:'EpsonFiscalInterface-01.09.00'}:{})},options);
