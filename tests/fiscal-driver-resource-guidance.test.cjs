@@ -30,5 +30,5 @@ test('HKA documentation link is explicitly separate from local printer SDK acces
  const docs=hka.resources.find(r=>r.id==='integration-docs');
  assert.ok(docs);
  assert.equal(docs.url,'https://wiki.thefactoryhka.com.ve/doku.php?id=start');
- assert.match(docs.verification,/no sustituye el SDK local/);
+ assert.match(docs.verification,/no equivale al SDK local IntTFHKA/);
 });
