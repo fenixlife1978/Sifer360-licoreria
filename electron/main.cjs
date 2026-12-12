@@ -1245,6 +1245,7 @@ function registerIpc() {
       ftdi: 'https://ftdichip.com/drivers/',
       silabs: 'https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers',
       hka: 'https://thefactoryhka.com/ve/',
+      hkaDocs: 'https://wiki.thefactoryhka.com.ve/doku.php?id=start',
       epson: 'https://epson.com.ve/developers-products',
       quorion: 'https://quorionus.com/downloads/',
       aclas: 'https://www.aclas.com/',
@@ -1252,7 +1253,7 @@ function registerIpc() {
       cgtechsSimulator: 'https://www.nubetechno.com.ve/'
     };
     const url = downloads[String(key || '')];
-    if (!url) throw new Error('Descarga no reconocida. Solo se permiten portales oficiales incluidos en SIFER360.');
+    if (!url) throw new Error('Destino no reconocido. Solo se permiten enlaces previamente revisados e incluidos en SIFER360.');
     await shell.openExternal(url);
     return { ok: true };
   });
