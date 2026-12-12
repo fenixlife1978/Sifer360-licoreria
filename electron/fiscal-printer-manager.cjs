@@ -129,6 +129,7 @@ function mapInvoiceToPnp(invoice) {
   if (!lines.length) throw new Error('La factura no contiene renglones para la impresora PNP.');
   const items = lines.map((line,index) => {
     const quantity = Number(line.quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) throw new Error('Cantidad inválida en renglón ' + (index + 1) + '.');
     const unitPrice = Number(line.unitPriceVes);
     let rate = Number(line.taxRate || 0);
     if (rate > 0 && rate <= 1) rate *= 100;
@@ -148,10 +149,19 @@ function mapInvoiceToPnp(invoice) {
   if (!Number.isFinite(expectedBase) || !Number.isFinite(expectedTotal)) throw new Error('La factura no contiene totales en bolívares para conciliación PNP.');
   const igtfVes = Number(totals.igtfVes || 0);
   const payments = Array.isArray(invoice.payments) ? invoice.payments : [];
+  if (igtfVes > 0.01) {
+    for (const [index,payment] of payments.entries()) {
+      const amount=Number(payment&&payment.amount);
+      const currency=String(payment&&payment.cur||'').toUpperCase();
+      if (!Number.isFinite(amount) || amount < 0 || !['VES','USD'].includes(currency)) {
+        throw new Error('Pago inválido para conciliar IGTF PNP en el renglón de pago ' + (index + 1) + '.');
+      }
+    }
+  }
   const foreignCurrencyAmount = payments.reduce((sum,payment) => {
     const id = String(payment.id || '').toLowerCase();
-    if (payment.cur !== 'USD' || !['efusd','zelle'].includes(id)) return sum;
-    return sum + Math.max(0,Number(payment.amount) || 0);
+    if (String(payment.cur||'').toUpperCase() !== 'USD' || !['efusd','zelle'].includes(id)) return sum;
+    return sum + Number(payment.amount);
   },0);
   if (igtfVes > 0.01) {
     const rate = Number(invoice.exchangeRate);
@@ -188,6 +198,12 @@ async function emitInvoice(profile,invoice,options={}){
   try { normalized = normalizeProfile(profile); }
   catch(error) { if(typeof error.outcomeUnknown!=='boolean')error.outcomeUnknown=false;throw error; }
   if (normalized.provider === 'pnp') {
+    if (normalized.enabled !== true) {
+      const error = new Error('Emisión PNP no disponible: la impresora no está habilitada para esta caja.');
+      error.outcomeUnknown = false;
+      error.doNotRetry = true;
+      throw error;
+    }
     let pnpInvoice;
     try {
       pnpInvoice = mapInvoiceToPnp(invoice);
