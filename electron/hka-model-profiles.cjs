@@ -54,9 +54,23 @@ function validateProfile(profile) {
   if (!isNonEmptyMap(profile.commands) || !isNonEmptyMap(profile.statusMap)) {
     throw new Error('El perfil HKA requiere mapas no vacíos de comandos y mapa de estados documentados.');
   }
-  const needsPayments = profile.capabilities?.invoice === true || profile.capabilities?.creditNote === true;
+  // Cada capacidad habilitada debe apuntar a su propio comando documentado.
+  // Un comando genérico (por ejemplo, status) no puede habilitar otra función.
+  const enabledCapabilities = EMISSION_CAPABILITIES.filter(key => profile.capabilities?.[key] === true);
+  for (const capability of enabledCapabilities) {
+    if (!Object.prototype.hasOwnProperty.call(profile.commands, capability) ||
+        profile.commands[capability] === null ||
+        profile.commands[capability] === undefined ||
+        profile.commands[capability] === '' ||
+        profile.commands[capability] === false) {
+      throw new Error('La capacidad HKA ' + capability + ' no tiene un comando específico documentado.');
+    }
+  }
+  const needsPayments = profile.capabilities?.invoice === true ||
+    profile.capabilities?.creditNote === true ||
+    profile.capabilities?.mixedPayments === true;
   if (needsPayments && !isNonEmptyMap(profile.paymentMethods)) {
-    throw new Error('El perfil HKA requiere comandos, medios de pago y mapa de estados completos para emitir facturas o notas de crédito.');
+    throw new Error('El perfil HKA requiere comandos, medios de pago y mapa de estados completos para emitir facturas, notas de crédito o pagos mixtos.');
   }
   const firmwareVersions = profile.firmware.verifiedVersions.map(value => String(value).trim());
   if (new Set(firmwareVersions).size !== firmwareVersions.length) {
