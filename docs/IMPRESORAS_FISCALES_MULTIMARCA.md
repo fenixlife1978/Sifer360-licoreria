@@ -119,6 +119,12 @@ El usuario/instalador autorizado debe instalar el paquete firmado que correspond
 Hasta completar estas pruebas, una familia se considera «configurable/preparada para adaptador», no «compatibilidad fiscal certificada».
 
 
+## Simulador fiscal para desarrollo y pruebas
+
+El módulo `electron/fiscal-printer-simulator.cjs` ofrece escenarios reproducibles sin impresora física: listo, desconectado, sin papel, tapa abierta, memoria fiscal llena, documento abierto, estado desconocido, timeout y NAK. La suite `tests/fiscal-printer-simulator.test.cjs` verifica diagnóstico, errores y reintentos idempotentes.
+
+El simulador es una herramienta de desarrollo/pruebas automatizadas. Sus respuestas incluyen `simulated: true`, serial y número de documento ficticios con prefijo `SIM-`. No abre puertos, no carga DLL, no transmite comandos y no genera comprobantes fiscales. Un resultado positivo del simulador no acredita compatibilidad física ni habilitación fiscal de un fabricante/modelo.
+
 ## Instalación inicial: fiscal, térmica genérica o sin impresora
 
 SIFER360-LICORERIA ofrece tres modos de trabajo configurables y persistidos en SQLite:
