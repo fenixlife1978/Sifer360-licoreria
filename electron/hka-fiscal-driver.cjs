@@ -25,9 +25,9 @@ async function invokeIntTFHKA(profile,method,parameter='',options={}){
  if(profile.provider!=='hka')throw new Error('IntTFHKA solo aplica al fabricante HKA.');
  const exe=String(profile.sdkPaths&&profile.sdkPaths['IntTFHKA.exe']||profile.intTfhkaPath||'').trim();
  if(!exe||!path.isAbsolute(exe)||!fs.existsSync(exe))throw new Error('No se encontró IntTFHKA.exe oficial configurado. Descargue el paquete del fabricante y seleccione su ejecutable.');
- const allowed=new Set(['CheckFprinter','ReadFpStatus','SendCmd','SendFileCmd','UploadReportCmdSplit','UploadStatusCmdSplit']);
+ const allowed=new Set(['CheckFprinter','ReadFpStatus','UploadReportCmdSplit','UploadStatusCmdSplit']);
  if(!allowed.has(method))throw new Error('Función IntTFHKA no permitida.');
- if(method==='SendCmd'&&(!parameter||/[\\r\\n\\x00]/.test(parameter)))throw new Error('Comando HKA vacío o con salto de línea.');
+ if(method==='SendCmd'||method==='SendFileCmd')throw new Error('Los comandos HKA genéricos o de archivo están deshabilitados; solo se permiten operaciones de diagnóstico y reportes expresamente validados.');
  const timeout=Math.min(180000,Math.max(5000,Number(options.timeoutMs)||30000));
  const before=(()=>{try{return fs.statSync(path.join(path.dirname(exe),'STATUS_ERROR.txt')).mtimeMs;}catch{return 0;}})();
  const args=[method];if(parameter!=='')args.push(String(parameter));
