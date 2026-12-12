@@ -50,6 +50,19 @@ test('HKA refuses a profile without physical test approval or a complete payment
  assert.throws(()=>Profiles.validateProfile(missingPayments),/comandos, medios de pago y mapa de estados/);
 });
 
+test('HKA profile rejects duplicate firmware versions',()=>{
+ const base={
+  id:'hka-duplicate-fw',model:'HKA DUPLICATE',protocol:'mia-cint-01',
+  firmware:{verifiedVersions:['1.0','1.0']},
+  serial:{baudRate:9600,dataBits:8,parity:'even',stopBits:1},
+  evidence:'manual section 4',
+  commands:{invoice:'documented'},paymentMethods:{cash:'01'},statusMap:{ready:'00'},
+  capabilities:{invoice:true},
+  validation:{physicalTested:true,approved:true,testedAt:'2026-12-11',testEvidence:'test-duplicate'}
+ };
+ assert.throws(()=>Profiles.validateProfile(base),/no puede repetir versiones/);
+});
+
 test('HKA capabilities are independent per model profile and never inherited from the brand',()=>{
  const profile={
   id:'hka-status-only',model:'HKA STATUS',protocol:'mia-cint-01',
