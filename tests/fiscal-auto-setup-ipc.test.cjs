@@ -140,3 +140,13 @@ test('fiscal configuration changes invalidate earlier local acceptance',()=>{
  assert.match(ui,/fpCheckAcceptance/);
  assert.match(ui,/fpInvalidateAcceptance/);
 });
+
+test('fiscal acceptance UI evaluates all mandatory checks without manufacturing physical evidence',()=>{
+ const ui=fs.readFileSync(path.join(root,'public/main.js'),'utf8');
+ assert.match(ui,/id="fpEvaluateAcceptance"/);
+ assert.match(ui,/fiscalAutoAcceptanceReport\(\{identity:/);
+ assert.match(ui,/checks:\{\}/);
+ assert.match(ui,/no registra aceptación ni reemplaza las pruebas del equipo físico/);
+ assert.match(ui,/fiscalSerial:saved\.fiscalSerial\|\|''/);
+ assert.match(ui,/fiscalSerial:\$\('#fpSerial',el\)\.value\.trim\(\)/);
+});
