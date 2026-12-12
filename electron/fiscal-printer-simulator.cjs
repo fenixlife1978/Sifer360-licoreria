@@ -50,7 +50,9 @@ function createSimulatedFiscalAdapter(options = {}) {
 
   async function emitInvoice(payload = {}) {
     await pause();
-    if (!payload.requestId || !payload.posSaleId) throw new Error('La simulación requiere requestId y posSaleId.');
+    const requestId = String(payload.requestId || '').trim();
+    const posSaleId = String(payload.posSaleId || '').trim();
+    if (!requestId || !posSaleId) throw new Error('La simulación requiere requestId y posSaleId.');
     if (!Array.isArray(payload.items) || payload.items.length === 0) throw new Error('La simulación requiere al menos un artículo.');
     if (scenario !== 'ready') {
       const error = new Error('La emisión simulada no está disponible en el escenario: ' + scenario + '.');
@@ -59,14 +61,30 @@ function createSimulatedFiscalAdapter(options = {}) {
       error.doNotRetry = true;
       throw error;
     }
-    if (issued.has(payload.requestId)) return { ...issued.get(payload.requestId), duplicateRequest: true };
+
+    // La misma clave solo puede representar exactamente la misma operación.
+    // Reutilizarla para otra venta o contenido debe fallar, nunca devolver
+    // silenciosamente el comprobante simulado de una operación distinta.
+    const documentType = String(payload.documentType || 'invoice');
+    const fingerprint = JSON.stringify([posSaleId, documentType, payload.items]);
+    if (issued.has(requestId)) {
+      const previous = issued.get(requestId);
+      if (previous.fingerprint !== fingerprint) {
+        const error = new Error('requestId ya fue utilizado con datos distintos; se rechaza la reutilización de la clave.');
+        error.code = 'SIMULATED_IDEMPOTENCY_KEY_REUSED';
+        error.outcomeUnknown = false;
+        error.doNotRetry = true;
+        throw error;
+      }
+      return { ...previous.result, duplicateRequest: true };
+    }
+
     const result = {
       ...metadata, ok: true, simulated: true, fiscalDocumentNumber: 'SIM-' + String(issued.size + 1).padStart(6, '0'),
-      fiscalSerial: 'SIMULATED-NOT-REAL', posSaleId: String(payload.posSaleId), requestId: String(payload.requestId),
-      documentType: String(payload.documentType || 'invoice'),
+      fiscalSerial: 'SIMULATED-NOT-REAL', posSaleId, requestId, documentType,
       message: 'EMISIÓN SIMULADA: no se creó ni imprimió un documento fiscal real.'
     };
-    issued.set(payload.requestId, result);
+    issued.set(requestId, { fingerprint, result });
     return result;
   }
 
