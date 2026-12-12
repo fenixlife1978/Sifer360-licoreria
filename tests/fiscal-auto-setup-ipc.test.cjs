@@ -116,7 +116,7 @@ test('fiscal download assistant gives one-click manufacturer portals and exact n
  assert.match(ui,/Al terminar, vuelva a SIFER360/);
  assert.match(ui,/data-fiscal-download/);
  assert.match(ui,/window\.posDesktop\.fiscalPrinterOpenDownload\(key\)/);
- assert.match(ui,/No sustituya el SDK por uno parecido/);
+ assert.match(ui,/no sustituya el SDK por uno parecido/);
  for(const key of ['pnpSdk32','pnpSdk64','pnpProtocol','bematech','bematechMP4200','hka','epson','quorion','aclas','cgtechs'])
   assert.match(main,new RegExp(key+": 'https://"));
 });
