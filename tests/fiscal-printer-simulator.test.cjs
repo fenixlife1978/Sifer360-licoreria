@@ -47,6 +47,20 @@ test('emisión simulada es explícita e idempotente por requestId', async () => 
   assert.match(first.message, /no se creó ni imprimió un documento fiscal real/);
 });
 
+test('una requestId reutilizada con otra venta o contenido se rechaza', async () => {
+  const adapter = createSimulatedFiscalAdapter();
+  const original = { requestId: 'req-same', posSaleId: 'sale-1', items: [{ code: 'P1', quantity: 1, unitPrice: 10 }] };
+  await adapter.emitInvoice(original);
+  await assert.rejects(
+    adapter.emitInvoice({ ...original, posSaleId: 'sale-2' }),
+    error => error.code === 'SIMULATED_IDEMPOTENCY_KEY_REUSED' && error.doNotRetry === true
+  );
+  await assert.rejects(
+    adapter.emitInvoice({ ...original, items: [{ code: 'P2', quantity: 2, unitPrice: 20 }] }),
+    error => error.code === 'SIMULATED_IDEMPOTENCY_KEY_REUSED' && error.doNotRetry === true
+  );
+});
+
 test('emisión simulada no se ejecuta en escenarios de fallo y no admite payload vacío', async () => {
   const payload = { requestId: 'req-2', posSaleId: 'sale-2', items: [{ quantity: 1 }] };
   await assert.rejects(createSimulatedFiscalAdapter({ scenario: 'paperOut' }).emitInvoice(payload), error => error.code === 'SIMULATED_DEVICE_NOT_READY');
