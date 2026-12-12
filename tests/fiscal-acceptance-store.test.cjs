@@ -11,7 +11,7 @@ function fixture(){
  return {store,rows};
 }
 const identity={provider:'pnp',brand:'Desarrollos PNP',model:'PF-220A',serial:'PNP-0001',firmware:'5.4.1',sdkVersion:'sha256-sdk',bridgeVersion:'native-pnp-v5.4',profileRevision:'profile-r7'};
-const report={enabled:true,status:'accepted',identity:{brand:identity.brand,model:identity.model,serial:identity.serial,firmware:identity.firmware},acceptedAt:'2026-12-12T00:00:00.000Z',checks:[]};
+const report={enabled:true,status:'accepted',identity:{brand:identity.brand,model:identity.model,serial:identity.serial,firmware:identity.firmware},acceptedAt:'2026-12-12T00:00:00.000Z',checks:['identity','dependencies','connection','fiscalStatus','capabilities','physicalTest','profileApproval'].map(key=>({key,passed:true,evidence:key==='physicalTest'?{realHardware:true,simulated:false,reconciled:true,fiscalDocumentNumber:'F-0001',fiscalSerial:identity.serial}:{source:'verified-test'}}))};
 test('fingerprint is stable and changes when firmware, SDK, bridge or profile revision changes',()=>{
  const base=identityFingerprint(identity);assert.equal(base,identityFingerprint({...identity}));
  for(const key of ['firmware','sdkVersion','bridgeVersion','profileRevision','serial','model'])assert.notEqual(base,identityFingerprint({...identity,[key]:identity[key]+'-changed'}));
@@ -23,6 +23,7 @@ test('acceptance is saved locally and only matches the exact device identity and
  assert.equal(store.isAccepted('Caja 1',{...identity,firmware:'5.4.2'}),false);
  assert.equal(store.isAccepted('Caja 1',{...identity,sdkVersion:'other-sdk'}),false);
 });
+test('a report with no required physical evidence cannot be persisted as accepted',()=>{ const {store}=fixture();assert.throws(()=>store.save({cashbox:'Caja 1',identity,report:{...report,checks:[]}}),/evidencia verificable/); });
 test('a pending or rejected report cannot be persisted as accepted',()=>{
  const {store}=fixture();assert.throws(()=>store.save({cashbox:'Caja 1',identity,report:{...report,enabled:false,status:'pending'}}),/todos los requisitos aprobados/);
 });
