@@ -135,7 +135,7 @@ test('la configuración fiscal expone fuentes públicas Bematech y protocolo PNP
 test('la configuración fiscal incluye descargas Bematech separadas para MP-4000 y MP-4200', () => {
   assert.match(electronMain, /bematechMP4200: 'https:\/\/posvenezuela\.com\/descargas-mp4200\//);
   assert.match(main, /data-fiscal-download="bematechMP4200"/);
-  assert.match(main, /DLL y driver Bematech MP-4200/);
+  assert.match(main, /Bematech MP-4200 · distribuidor/);
 });
 
 
