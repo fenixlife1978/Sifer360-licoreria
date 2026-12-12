@@ -46,6 +46,15 @@ function createFiscalAcceptanceStore({run,one,all,persistMutation,now=()=>new Da
   const fingerprint=identityFingerprint(identity);
   const row=one('SELECT * FROM fiscal_device_acceptances WHERE cashbox=? AND active=1 ORDER BY accepted_at DESC LIMIT 1',[box]);
   if(!row)return null;
+  let reportIntegrity=false;
+  try{
+   const parsed=JSON.parse(row.report_json||'');
+   reportIntegrity=!!parsed&&crypto.createHash('sha256').update(row.report_json).digest('hex')===String(row.report_hash||'');
+  }catch{}
+  if(!reportIntegrity){
+   persistMutation(()=>run('UPDATE fiscal_device_acceptances SET active=0,invalidated_at=?,invalidation_reason=? WHERE cashbox=? AND active=1',[now(),'Integridad del informe de aceptación alterada o ilegible; se revocó por seguridad',box]));
+   return null;
+  }
   if(row.identity_fingerprint!==fingerprint){
    persistMutation(()=>run('UPDATE fiscal_device_acceptances SET active=0,invalidated_at=?,invalidation_reason=? WHERE cashbox=? AND active=1',[now(),'Cambió la identidad física, firmware, SDK, puente o revisión del perfil',box]));
    return null;
