@@ -5,8 +5,8 @@
  *
  * La familia MIA-CINT-01 define el transporte y el encuadre común, pero no
  * convierte automáticamente cada modelo/firmware en compatible para emitir.
- * Los perfiles de emisión se incorporan únicamente con documentación y
- * validación específicas. Un modelo desconocido siempre queda en diagnóstico.
+ * Los perfiles se validan por capacidad: las funciones no relacionadas con
+ * facturación no heredan requisitos de pago que no necesitan.
  */
 const PROFILE_SCHEMA_VERSION = 'hka-model-profile/v1';
 const COMMON_PROTOCOLS = Object.freeze(['mia-cint-01']);
@@ -17,7 +17,7 @@ const EMISSION_CAPABILITIES = Object.freeze([
 const BUILTIN_PROFILES = Object.freeze([]);
 
 function normalizeModel(value) {
-  return String(value || '').trim().toUpperCase().replace(/[\s_-]+/g, '')
+  return String(value || '').trim().toUpperCase().replace(/[\\s_-]+/g, '');
 }
 
 function normalizeFirmware(value) {
@@ -51,8 +51,12 @@ function validateProfile(profile) {
   if (!Array.isArray(profile.firmware.verifiedVersions) || !profile.firmware.verifiedVersions.length || profile.firmware.verifiedVersions.some(value => !String(value || '').trim())) {
     throw new Error('El perfil HKA debe enumerar las versiones de firmware verificadas exactamente.');
   }
-  if (!isNonEmptyMap(profile.commands) || !isNonEmptyMap(profile.paymentMethods) || !isNonEmptyMap(profile.statusMap)) {
-    throw new Error('El perfil HKA requiere mapas no vacíos de comandos, medios de pago y estados documentados.');
+  if (!isNonEmptyMap(profile.commands) || !isNonEmptyMap(profile.statusMap)) {
+    throw new Error('El perfil HKA requiere mapas no vacíos de comandos y mapa de estados documentados.');
+  }
+  const needsPayments = profile.capabilities?.invoice === true || profile.capabilities?.creditNote === true;
+  if (needsPayments && !isNonEmptyMap(profile.paymentMethods)) {
+    throw new Error('El perfil HKA requiere medios de pago documentados para emitir facturas o notas de crédito.');
   }
   const firmwareVersions = profile.firmware.verifiedVersions.map(value => String(value).trim());
   if (new Set(firmwareVersions).size !== firmwareVersions.length) {
@@ -72,14 +76,14 @@ function validateProfile(profile) {
     modelKey: normalizeModel(profile.model),
     aliases: Array.isArray(profile.aliases) ? profile.aliases.map(normalizeModel).filter(Boolean) : [],
     protocol: profile.protocol,
-    firmware: { verifiedVersions },
+    firmware: { verifiedVersions: firmwareVersions },
     serial: {
       baudRate: Number(serial.baudRate), dataBits: Number(serial.dataBits),
       parity: String(serial.parity), stopBits: Number(serial.stopBits)
     },
     evidence: String(profile.evidence).trim(),
     commands: profile.commands,
-    paymentMethods: profile.paymentMethods,
+    paymentMethods: profile.paymentMethods || {},
     statusMap: profile.statusMap,
     capabilities: Object.fromEntries(EMISSION_CAPABILITIES.map(key => [key, profile.capabilities?.[key] === true])),
     validation: {
@@ -101,7 +105,7 @@ function resolveModel(model, firmware, profiles = BUILTIN_PROFILES) {
     return {
       supported: false, diagnosticOnly: true, canEmitFiscalDocuments: false,
       model: String(model || ''), firmware: firmwareVersion,
-      reason: 'Modelo HKA no catalogado. Se permite identificación y diagnóstico; emisión fiscal bloqueada.'
+      reason: 'Modelo HKA no catalogado. Se permite identificación y diagnóstico; emisión fiscal no disponible para este perfil.'
     };
   }
   let verified;
