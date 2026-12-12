@@ -17,6 +17,11 @@ function createFiscalAcceptanceStore({run,one,all,persistMutation,now=()=>new Da
  function save({cashbox,identity,report}){
   const box=String(cashbox||'').trim();if(!box)throw new Error('Debe indicar la caja asociada a la impresora fiscal.');
   if(!report||report.enabled!==true||report.status!=='accepted')throw new Error('SQLite solo puede registrar una aceptación con todos los requisitos aprobados.');
+  const required=['identity','dependencies','connection','fiscalStatus','capabilities','physicalTest','profileApproval'];
+  const checks=new Map((Array.isArray(report.checks)?report.checks:[]).map(check=>[check.key,check]));
+  if(required.some(key=>{const check=checks.get(key);return !check||check.passed!==true||!check.evidence||typeof check.evidence!=='object'||!Object.keys(check.evidence).length;}))throw new Error('El informe no contiene evidencia verificable para cada requisito fiscal obligatorio.');
+  const physical=checks.get('physicalTest').evidence;
+  if(physical.realHardware!==true||physical.simulated===true||physical.reconciled!==true||!String(physical.fiscalDocumentNumber||'').trim()||String(physical.fiscalSerial||'').trim()!==String(identity.serial||'').trim())throw new Error('La aceptación exige una prueba fiscal real, no simulada, conciliada y vinculada al serial físico.');
   const normalized=normalizeIdentity(identity);
   const fingerprint=identityFingerprint(normalized);
   const reportIdentity=report.identity||{};
