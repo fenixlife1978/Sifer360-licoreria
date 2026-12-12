@@ -116,7 +116,7 @@ test('el modo interno deja explícita la modalidad sin emisión fiscal', () => {
 test('las descargas externas solo pueden abrir destinos oficiales permitidos', () => {
   assert.match(electronMain, /fiscal-printer:open-download/);
   assert.match(electronMain, /const downloads = \{/);
-  assert.match(electronMain, /if \(!url\) throw new Error\('Descarga no reconocida/);
+  assert.match(electronMain, /if \(!url\) throw new Error\('Destino no reconocido/);
   assert.match(electronMain, /shell\.openExternal\(url\)/);
   assert.match(main, /data-fiscal-download="pnpSdk32"/);
   assert.match(main, /data-fiscal-download="prolific"/);
@@ -163,5 +163,5 @@ test('la guía fiscal muestra la URL exacta abierta y diferencia documentación 
   assert.match(main,/URL: '\+\(urls\[key\]\|\|'no disponible'\)/);
   assert.match(main,/data-fiscal-download="hkaDocs"/);
   assert.match(electronMain,/hkaDocs: 'https:\/\/wiki\.thefactoryhka\.com\.ve\/doku\.php\?id=start'/);
-  assert.match(main,/no sustituye el SDK fiscal/);
+  assert.match(main,/no equivale al SDK local IntTFHKA/);
 });
