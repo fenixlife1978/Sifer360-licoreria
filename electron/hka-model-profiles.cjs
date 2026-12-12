@@ -24,6 +24,14 @@ function normalizeFirmware(value) {
   return String(value || '').trim();
 }
 
+function isNonEmptyMap(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const entries = Object.entries(value);
+  return entries.length > 0 && entries.every(([key, item]) =>
+    String(key).trim() && item !== null && item !== undefined && item !== '' && item !== false
+  );
+}
+
 function validateProfile(profile) {
   if (!profile || typeof profile !== 'object') throw new Error('Perfil HKA inválido.');
   const required = ['id', 'model', 'protocol', 'firmware', 'evidence'];
@@ -43,8 +51,12 @@ function validateProfile(profile) {
   if (!Array.isArray(profile.firmware.verifiedVersions) || !profile.firmware.verifiedVersions.length || profile.firmware.verifiedVersions.some(value => !String(value || '').trim())) {
     throw new Error('El perfil HKA debe enumerar las versiones de firmware verificadas exactamente.');
   }
-  if (!profile.commands || !profile.paymentMethods || !profile.statusMap) {
-    throw new Error('El perfil HKA requiere comandos, medios de pago y mapa de estados documentados.');
+  if (!isNonEmptyMap(profile.commands) || !isNonEmptyMap(profile.paymentMethods) || !isNonEmptyMap(profile.statusMap)) {
+    throw new Error('El perfil HKA requiere mapas no vacíos de comandos, medios de pago y estados documentados.');
+  }
+  const firmwareVersions = profile.firmware.verifiedVersions.map(value => String(value).trim());
+  if (new Set(firmwareVersions).size !== firmwareVersions.length) {
+    throw new Error('El perfil HKA no puede repetir versiones de firmware verificadas.');
   }
   if (!profile.validation || profile.validation.physicalTested !== true ||
       profile.validation.approved !== true) {
@@ -60,7 +72,7 @@ function validateProfile(profile) {
     modelKey: normalizeModel(profile.model),
     aliases: Array.isArray(profile.aliases) ? profile.aliases.map(normalizeModel).filter(Boolean) : [],
     protocol: profile.protocol,
-    firmware: { verifiedVersions: profile.firmware.verifiedVersions.map(value => String(value).trim()) },
+    firmware: { verifiedVersions },
     serial: {
       baudRate: Number(serial.baudRate), dataBits: Number(serial.dataBits),
       parity: String(serial.parity), stopBits: Number(serial.stopBits)
